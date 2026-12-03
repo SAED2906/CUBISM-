@@ -50,6 +50,7 @@ public final class SeamLayout {
 
 	private static volatile @Nullable SeamLayout clientOverworld;
 	private static volatile @Nullable SeamLayout clientNether;
+	private static volatile Map<ResourceKey<Level>, SeamLayout> clientCompanions = Map.of();
 	/** The cube levels of the running server. Filled as each level is made, emptied when the server stops. */
 	private static final Map<ResourceKey<Level>, SeamLayout> SERVER_LEVELS = new ConcurrentHashMap<>();
 	private static final ThreadLocal<Scope> SCOPE = new ThreadLocal<>();
@@ -74,6 +75,7 @@ public final class SeamLayout {
 	public final int openHeight;
 	/** True for the Nether, whose 3D terrain noise is read in the frame of each face, see {@link SeamDensity}. */
 	public final boolean nether;
+	private final @Nullable CelestialWorlds.Definition celestialWorld;
 	public final SeamFold fold;
 	public final CubeGravity gravity;
 	public final int innerBedrockRadius;
@@ -85,12 +87,14 @@ public final class SeamLayout {
 	public SeamLayout(int diameterChunks) {
 		this(
 			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
-			CubePlanetMath.getInnerBedrockRadius(diameterChunks), false
+			CubePlanetMath.getInnerBedrockRadius(diameterChunks), false, null, null
 		);
 	}
 
-	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, boolean nether) {
+	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, boolean nether,
+		@Nullable CelestialWorlds.Definition celestialWorld, @Nullable SeamLayout home) {
 		this.nether = nether;
+		this.celestialWorld = celestialWorld;
 		this.radius = radius;
 		this.surfaceY = surfaceY;
 		this.centerY = surfaceY - radius;
@@ -107,7 +111,19 @@ public final class SeamLayout {
 			}
 		}
 		this.fold = new SeamFold(this);
-		this.gravity = new CubeGravity(this);
+		this.gravity = celestialWorld == null
+			? new CubeGravity(this)
+			: new CubeGravity(this, SolarSystem.fromCompanion(celestialWorld, java.util.Objects.requireNonNull(home)));
+	}
+
+	/** A companion stores its own six wedges and uses the same space axes as the overworld. */
+	public static SeamLayout companion(CelestialWorlds.Definition definition, SeamLayout home) {
+		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
+			1, false, definition, home);
+	}
+
+	public boolean isCompanion() {
+		return this.celestialWorld != null;
 	}
 
 	/**
@@ -117,7 +133,7 @@ public final class SeamLayout {
 	 */
 	public static SeamLayout nether(SeamLayout overworld) {
 		int radius = overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL;
-		return new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, radius - NETHER_DEPTH_SPAN, true);
+		return new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, radius - NETHER_DEPTH_SPAN, true, null, null);
 	}
 
 	/** The radius of the overworld cube that this cube belongs to. */
@@ -181,7 +197,7 @@ public final class SeamLayout {
 
 	/** True for a generator whose settings store a cube in seam regions. */
 	public static boolean isSeam(NoiseBasedChunkGenerator generator) {
-		return generator.generatorSettings().is(CubismMod.SEAM_SETTINGS) || isNether(generator);
+		return generator.generatorSettings().is(CubismMod.SEAM_SETTINGS) || isNether(generator) || CelestialWorlds.forGenerator(generator) != null;
 	}
 
 	public static boolean isNether(NoiseBasedChunkGenerator generator) {
@@ -210,9 +226,10 @@ public final class SeamLayout {
 	}
 
 	/** The layouts that the server sent to this client, or null. The client sets them on join and clears them on leave. */
-	public static void setClient(@Nullable SeamLayout overworld, @Nullable SeamLayout nether) {
+	public static void setClient(@Nullable SeamLayout overworld, @Nullable SeamLayout nether, Map<ResourceKey<Level>, SeamLayout> companions) {
 		clientOverworld = overworld;
 		clientNether = nether;
+		clientCompanions = Map.copyOf(companions);
 	}
 
 	/** The layout of a server or client level, or null when the level has no seams. */
@@ -223,7 +240,8 @@ public final class SeamLayout {
 		if (!level.isClientSide()) {
 			return null;
 		}
-		return level.dimension() == Level.OVERWORLD ? clientOverworld : level.dimension() == Level.NETHER ? clientNether : null;
+		ResourceKey<Level> dimension = level.dimension();
+		return dimension == Level.OVERWORLD ? clientOverworld : dimension == Level.NETHER ? clientNether : clientCompanions.get(dimension);
 	}
 
 	/** Row-major 3x3 matrix of the rotation that turns the UP face onto {@code face}. */
@@ -697,7 +715,8 @@ public final class SeamLayout {
 	 * storage Y 0. A rounded Nether needs storage below its floor, as the overworld has under its surface.
 	 */
 	public int edgeRounding() {
-		return this.nether ? CubePlanetMath.MIN_EDGE_ROUNDING : CubePlanetMath.edgeRounding();
+		return this.nether ? CubePlanetMath.MIN_EDGE_ROUNDING
+			: this.celestialWorld == null ? CubePlanetMath.edgeRounding() : this.celestialWorld.rounding();
 	}
 
 	/** True when the storage position maps to a cube position below the rounded cube surface. */

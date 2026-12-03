@@ -59,7 +59,7 @@ public final class PlanetView {
 	private static final int TEXTURE_OFFSET = 1024;
 	private static @Nullable DynamicTexture texture;
 
-	private static byte @Nullable [] data;
+	private static final Map<Identifier, byte[]> MAPS = new HashMap<>();
 	private static @Nullable GpuBuffer mesh;
 	private static final int COMPANION_CELLS = 12;
 	static final int COMPANION_VERTICES = SeamLayout.FACES.length * COMPANION_CELLS * COMPANION_CELLS * 6;
@@ -71,10 +71,17 @@ public final class PlanetView {
 
 	private PlanetView() {}
 
-	public static void load(byte[] bytes) {
-		close();
-		data = bytes;
-		LoggerFactory.getLogger("cubism").info("Planet map received: {} bytes, layout {}", bytes.length, SeamClient.layout != null);
+	public static void load(Identifier dimension, byte[] bytes) {
+		int expected = SeamLayout.FACES.length * (PlanetMap.CELLS + 1) * (PlanetMap.CELLS + 1) * PlanetMap.BYTES_PER_NODE;
+		if (bytes.length != expected) {
+			LoggerFactory.getLogger("cubism").warn("Planet map for {} has {} bytes, expected {}", dimension, bytes.length, expected);
+			return;
+		}
+		MAPS.put(dimension, bytes);
+		var level = Minecraft.getInstance().level;
+		if (level != null && level.dimension().identifier().equals(dimension)) {
+			close();
+		}
 	}
 
 	public static void close() {
@@ -90,7 +97,7 @@ public final class PlanetView {
 
 	public static void clear() {
 		close();
-		data = null;
+		MAPS.clear();
 		for (GpuBuffer buffer : companionMeshes.values()) {
 			if (!buffer.isClosed()) {
 				buffer.close();
@@ -108,12 +115,21 @@ public final class PlanetView {
 	/** Builds the mesh and the texture when the data or the layout is new. */
 	static void prepare() {
 		SeamLayout layout = SeamClient.layout;
-		if (data == null || layout == null || (mesh != null && !mesh.isClosed() && builtFor == layout)) {
+		var level = Minecraft.getInstance().level;
+		if (layout == null || level == null) {
 			return;
 		}
-		close();
-		build(layout, data);
-		builtFor = layout;
+		if (mesh != null && !mesh.isClosed() && builtFor == layout) {
+			return;
+		}
+		byte[] data = MAPS.get(level.dimension().identifier());
+		if (builtFor != layout) {
+			close();
+		}
+		if (data != null) {
+			build(layout, data);
+			builtFor = layout;
+		}
 	}
 
 	static int vertices() {
@@ -162,12 +178,6 @@ public final class PlanetView {
 		int cells = PlanetMap.CELLS;
 		int nodes = cells + 1;
 		int faces = SeamLayout.FACES.length;
-		if (bytes.length != faces * nodes * nodes * PlanetMap.BYTES_PER_NODE) {
-			LoggerFactory.getLogger("cubism").warn("Planet map has {} bytes, expected {}", bytes.length, faces * nodes * nodes * PlanetMap.BYTES_PER_NODE);
-			// A map of another version of the mod. Without it, this ran again each frame.
-			data = null;
-			return;
-		}
 		ByteBuffer in = ByteBuffer.wrap(bytes);
 		short[][] nodeHeight = new short[faces][nodes * nodes];
 		int[][] nodeColor = new int[faces][nodes * nodes];

@@ -77,10 +77,10 @@ public final class GravityHud {
 		int fields = home.lengthSqr() > 0.0 ? 1 : 0;
 		List<Line> bodyLines = new ArrayList<>();
 		CelestialBody homeBody = gravity.solarSystem().home();
-		bodyLines.add(new Line(String.format(Locale.ROOT, "Home   %5.3f g   %,.0f blocks   %s",
-			home.length(), position.length(), blend < 1.0 ? "local" : radialStage(homeBody, position.length())), HOME));
+		bodyLines.add(new Line(String.format(Locale.ROOT, "%s   %5.3f g   %,.0f blocks   %s",
+			homeBody.id(), home.length(), position.length(), blend < 1.0 ? "local" : radialStage(homeBody, position.length())), HOME));
 		for (CelestialBody body : gravity.solarSystem().companions()) {
-			Vec3 pull = body.radialPull(position);
+			Vec3 pull = body.radialPull(position).scale(blend);
 			if (pull.lengthSqr() > 0.0) {
 				fields++;
 			}
@@ -112,7 +112,7 @@ public final class GravityHud {
 		panel.add(new Line("Cubism gravity   /cubegravity", WHITE));
 		panel.add(new Line(stage, stageColor));
 		panel.add(new Line(String.format(Locale.ROOT, "Cube level   %,.0f   blend %,.0f to %,.0f",
-			level, layout.stratosphereTop(), gravity.radialTransitionEnd()), DIM));
+			level, gravity.radialTransitionStart(), gravity.radialTransitionEnd()), DIM));
 		panel.addAll(bodyLines);
 		panel.add(new Line(String.format(Locale.ROOT, "Net field   %5.3f g   (%+.3f, %+.3f, %+.3f)",
 			net.length(), net.x, net.y, net.z), WHITE));

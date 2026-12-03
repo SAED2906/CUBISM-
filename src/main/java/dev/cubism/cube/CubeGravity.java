@@ -13,8 +13,12 @@ public final class CubeGravity {
 	private final SolarSystem solarSystem;
 
 	CubeGravity(SeamLayout layout) {
+		this(layout, SolarSystem.forLayout(layout));
+	}
+
+	CubeGravity(SeamLayout layout, SolarSystem solarSystem) {
 		this.layout = layout;
-		this.solarSystem = SolarSystem.forLayout(layout);
+		this.solarSystem = solarSystem;
 	}
 
 	public SolarSystem solarSystem() {
@@ -104,7 +108,7 @@ public final class CubeGravity {
 	private Vec3 spacePull(Vec3 position, double radius) {
 		double blend = this.radialBlend(position);
 		Vec3 home = this.homePull(position, radius, blend);
-		return blend >= 1.0 ? home.add(this.solarSystem.companionPull(position)) : home;
+		return blend > 0.0 ? home.add(this.solarSystem.companionPull(position).scale(blend)) : home;
 	}
 
 	/** The home planet's contribution in the shared frame, before summing the other bodies. */
@@ -114,11 +118,16 @@ public final class CubeGravity {
 
 	/** The current share of radial gravity in the home planet's cube-to-space transition. */
 	public double radialBlend(Vec3 position) {
-		return CelestialBody.smoothstep((boxLevel(position) - this.layout.stratosphereTop()) / SolarSystem.RADIAL_TRANSITION_SPAN);
+		return CelestialBody.smoothstep((boxLevel(position) - this.radialTransitionStart())
+			/ (this.radialTransitionEnd() - this.radialTransitionStart()));
+	}
+
+	public double radialTransitionStart() {
+		return this.layout.isCompanion() ? this.layout.radius + 48.0 : this.layout.stratosphereTop();
 	}
 
 	public double radialTransitionEnd() {
-		return this.layout.stratosphereTop() + SolarSystem.RADIAL_TRANSITION_SPAN;
+		return this.radialTransitionStart() + SolarSystem.RADIAL_TRANSITION_SPAN;
 	}
 
 	private Vec3 homePull(Vec3 position, double radius, double blend) {
@@ -130,11 +139,12 @@ public final class CubeGravity {
 			return Vec3.ZERO;
 		}
 		if (blend <= 0.0) {
-			return box;
+			return box.scale(this.solarSystem.home().gravity());
 		}
 		Vec3 radial = this.solarSystem.home().radialPull(position);
 		Vec3 direction = box.lerp(position.normalize().reverse(), blend).normalize();
-		return direction.scale(1.0 + blend * (radial.length() - 1.0));
+		double local = this.solarSystem.home().gravity();
+		return direction.scale(local + blend * (radial.length() - local));
 	}
 
 	private static double boxLevel(Vec3 position) {
@@ -154,7 +164,7 @@ public final class CubeGravity {
 		if (region == SeamLayout.SPACE) {
 			return this.spacePull(position, radius);
 		}
-		if (boxLevel(position) <= this.layout.stratosphereTop()) {
+		if (boxLevel(position) <= this.radialTransitionStart()) {
 			return null;
 		}
 		Vec3 pull = this.spacePull(position, radius);

@@ -38,7 +38,7 @@ public record CoreCavern() implements Feature {
 	@Override
 	public boolean place(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin) {
 		SeamLayout layout = SeamLayout.of(level.getLevel());
-		if (layout == null || layout.nether || !layout.inRegion(origin.getX(), origin.getZ())) {
+		if (layout == null || layout.nether || layout.isCompanion() || !layout.inRegion(origin.getX(), origin.getZ())) {
 			return false;
 		}
 		int x0 = origin.getX() & ~15;

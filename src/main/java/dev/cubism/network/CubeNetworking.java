@@ -1,6 +1,7 @@
 package dev.cubism.network;
 
 import dev.cubism.CubismMod;
+import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.cube.SeamLayout;
@@ -35,12 +36,13 @@ public final class CubeNetworking {
 	 * Tells the client the shape of the overworld cube, and whether the Nether is a cube too. Worlds made before the cube
 	 * Nether have a vanilla Nether.
 	 */
-	public record SeamPayload(int diameterChunks, int edgeRounding, boolean cubeNether) implements CustomPacketPayload {
+	public record SeamPayload(int diameterChunks, int edgeRounding, boolean cubeNether, List<Identifier> companions) implements CustomPacketPayload {
 		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "seam"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.composite(
 			ByteBufCodecs.VAR_INT, SeamPayload::diameterChunks,
 			ByteBufCodecs.VAR_INT, SeamPayload::edgeRounding,
 			ByteBufCodecs.BOOL, SeamPayload::cubeNether,
+			ByteBufCodecs.collection(ArrayList::new, Identifier.STREAM_CODEC, 128), SeamPayload::companions,
 			SeamPayload::new
 		);
 
@@ -51,9 +53,10 @@ public final class CubeNetworking {
 	}
 
 	/** The coarse map of the surface for the view from space, see {@link dev.cubism.worldgen.PlanetMap}. */
-	public record PlanetPayload(byte[] data) implements CustomPacketPayload {
+	public record PlanetPayload(Identifier dimension, byte[] data) implements CustomPacketPayload {
 		public static final Type<PlanetPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "planet"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, PlanetPayload> CODEC = StreamCodec.composite(
+			Identifier.STREAM_CODEC, PlanetPayload::dimension,
 			ByteBufCodecs.BYTE_ARRAY, PlanetPayload::data,
 			PlanetPayload::new
 		);
@@ -128,17 +131,32 @@ public final class CubeNetworking {
 			if (SeamLayout.of(server.overworld()) != null) {
 				CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
 				ServerLevel nether = server.getLevel(Level.NETHER);
-				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(), nether != null && SeamLayout.of(nether) != null));
-				// The map is made in the background and goes out when it is ready.
-				PlanetMap.of(server.overworld()).thenAccept(data -> server.execute(() -> {
-					if (handler.getPlayer().connection == handler) {
-						ServerPlayNetworking.send(handler.getPlayer(), new PlanetPayload(data));
+				List<Identifier> companions = CelestialWorlds.COMPANIONS.stream()
+					.filter(body -> SeamLayout.ofServerLevel(body.dimension()) != null)
+					.map(CelestialWorlds.Definition::id)
+					.toList();
+				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(),
+					nether != null && SeamLayout.of(nether) != null, companions));
+				sendPlanetMap(server.overworld(), handler);
+				for (CelestialWorlds.Definition body : CelestialWorlds.COMPANIONS) {
+					ServerLevel level = server.getLevel(body.dimension());
+					if (level != null && companions.contains(body.id())) {
+						sendPlanetMap(level, handler);
 					}
-				})).exceptionally(error -> {
-					org.slf4j.LoggerFactory.getLogger("cubism").error("The planet map failed", error);
-					return null;
-				});
+				}
 			}
+		});
+	}
+
+	private static void sendPlanetMap(ServerLevel level, net.minecraft.server.network.ServerGamePacketListenerImpl handler) {
+		PlanetMap.of(level).thenAccept(data -> level.getServer().execute(() -> {
+			ServerPlayer player = handler.getPlayer();
+			if (player.connection == handler && ServerPlayNetworking.canSend(player, PlanetPayload.TYPE)) {
+				ServerPlayNetworking.send(player, new PlanetPayload(level.dimension().identifier(), data));
+			}
+		})).exceptionally(error -> {
+			org.slf4j.LoggerFactory.getLogger("cubism").error("Could not generate planet map for " + level.dimension().identifier(), error);
+			return null;
 		});
 	}
 }

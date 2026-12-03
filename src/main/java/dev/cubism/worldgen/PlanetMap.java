@@ -6,6 +6,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -17,7 +19,6 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
-import org.jspecify.annotations.Nullable;
 
 /**
  * A coarse picture of the surface of the cube for the view from space: for each face a grid of {@link #CELLS} cells,
@@ -39,21 +40,20 @@ public final class PlanetMap {
 		thread.setDaemon(true);
 		return thread;
 	});
-	private static @Nullable CompletableFuture<byte[]> pending;
+	private static final Map<ServerLevel, CompletableFuture<byte[]>> MAPS = new IdentityHashMap<>();
 
 	private PlanetMap() {}
 
-	/** The map of the overworld of a server, made once on a worker thread. */
+	/** Each body has its own coarse terrain map, made once on the worker thread. */
 	public static synchronized CompletableFuture<byte[]> of(ServerLevel level) {
-		if (pending == null) {
-			SeamLayout layout = SeamLayout.of(level);
-			pending = CompletableFuture.supplyAsync(() -> build(level, layout), WORKER);
-		}
-		return pending;
+		return MAPS.computeIfAbsent(level, key -> {
+			SeamLayout layout = java.util.Objects.requireNonNull(SeamLayout.of(key));
+			return CompletableFuture.supplyAsync(() -> build(key, layout), WORKER);
+		});
 	}
 
 	public static synchronized void clear() {
-		pending = null;
+		MAPS.clear();
 	}
 
 	private static byte[] build(ServerLevel level, SeamLayout layout) {
@@ -73,7 +73,7 @@ public final class PlanetMap {
 						boolean water = floor <= sea;
 						int top = water ? sea : floor;
 						Biome biome = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2).value();
-						int rgb = color(biome, x, z, top - sea, water, sea - floor);
+						int rgb = layout.isCompanion() ? 0xA6A39D : color(biome, x, z, top - sea, water, sea - floor);
 						out.writeShort(top - layout.surfaceY);
 						out.writeByte(rgb >> 16);
 						out.writeByte(rgb >> 8);

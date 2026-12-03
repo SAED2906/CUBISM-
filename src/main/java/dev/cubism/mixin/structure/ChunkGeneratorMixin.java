@@ -2,6 +2,7 @@ package dev.cubism.mixin.structure;
 
 import dev.cubism.CubismMod;
 import dev.cubism.cube.CubePlanetMath;
+import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.mixin.worldgen.RandomStateAccessor;
 import dev.cubism.worldgen.CubeDensityFunctions;
@@ -52,6 +53,17 @@ public abstract class ChunkGeneratorMixin {
 			if (settings.shiftsClimate()) {
 				RandomStateAccessor router = (RandomStateAccessor) (Object) randomState;
 				router.cubism$setRouter(CubeDensityFunctions.withClimateShift(router.cubism$getRouter(), settings.temperature(), settings.humidity()));
+			}
+		} else if ((Object) this instanceof NoiseBasedChunkGenerator generator) {
+			CelestialWorlds.Definition definition = CelestialWorlds.forGenerator(generator);
+			if (definition != null) {
+				SeamLayout home = SeamLayout.ofServerLevel(Level.OVERWORLD);
+				if (home == null) {
+					home = new SeamLayout(CubeSettings.DEFAULT.diameterChunks());
+				}
+				SeamLayout layout = SeamLayout.companion(definition, home);
+				((CubeSettings.Holder) (Object) generator).cubism$setLayout(layout);
+				((SeamRandomState) (Object) randomState).cubism$enableSeams(layout);
 			}
 		}
 	}

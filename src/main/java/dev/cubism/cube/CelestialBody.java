@@ -10,6 +10,11 @@ public record CelestialBody(
 	String id, Vec3 center, int radius, double gravity,
 	double referenceDistance, double fadeStart, double fadeEnd
 ) {
+	CelestialBody relativeTo(Vec3 origin) {
+		return new CelestialBody(this.id, this.center.subtract(origin), this.radius, this.gravity,
+			this.referenceDistance, this.fadeStart, this.fadeEnd);
+	}
+
 	/** An inverse-square field with a bounded core and a smooth finite range. */
 	public Vec3 radialPull(Vec3 position) {
 		Vec3 offset = this.center.subtract(position);

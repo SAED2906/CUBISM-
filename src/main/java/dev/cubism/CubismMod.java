@@ -1,6 +1,7 @@
 package dev.cubism;
 
 import dev.cubism.core.CoreBlocks;
+import dev.cubism.cube.CelestialTravel;
 import dev.cubism.core.CoreCavern;
 import dev.cubism.gravity.GravityLock;
 import dev.cubism.loot.ExtraItemSources;
@@ -82,6 +83,7 @@ public class CubismMod implements ModInitializer {
 		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> SeamLight.onChunkLoad(level, chunk));
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			SeamCrossing.tick(level);
+			CelestialTravel.tick(level);
 			if (level.getGameTime() % SeamTrackingView.REFRESH_TICKS == 0) {
 				SeamTrackingView.refreshTickets(level);
 			}

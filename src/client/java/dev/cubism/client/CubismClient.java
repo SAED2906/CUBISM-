@@ -6,6 +6,7 @@ import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.cube.CubePlanetMath;
+import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.network.CubeNetworking;
@@ -26,6 +27,10 @@ import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 
 import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 
 public class CubismClient implements ClientModInitializer {
 	@Override
@@ -61,12 +66,18 @@ public class CubismClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SeamPayload.TYPE, (payload, context) -> {
 			CubePlanetMath.setEdgeRounding(payload.edgeRounding());
 			SeamLayout overworld = new SeamLayout(payload.diameterChunks());
-			SeamLayout.setClient(overworld, payload.cubeNether() ? SeamLayout.nether(overworld) : null);
+			Map<ResourceKey<Level>, SeamLayout> companions = new HashMap<>();
+			for (CelestialWorlds.Definition definition : CelestialWorlds.COMPANIONS) {
+				if (payload.companions().contains(definition.id())) {
+					companions.put(definition.dimension(), SeamLayout.companion(definition, overworld));
+				}
+			}
+			SeamLayout.setClient(overworld, payload.cubeNether() ? SeamLayout.nether(overworld) : null, companions);
 			ClientLevel level = context.client().level;
 			SeamClient.layout = level == null ? null : SeamLayout.of(level);
 		});
 
-		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.data())));
+		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.dimension(), payload.data())));
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> dev.cubism.client.render.PlanetView.clear());
 
 		// The seam chunks of the old level are of another cube, or of none.
@@ -106,7 +117,7 @@ public class CubismClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			LoadTrace.end("disconnected");
 			SeamClient.layout = null;
-			SeamLayout.setClient(null, null);
+			SeamLayout.setClient(null, null, Map.of());
 			SeamRenderer.clear();
 		});
 	}

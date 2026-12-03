@@ -14,19 +14,24 @@ public record SolarSystem(CelestialBody home, List<CelestialBody> companions) {
 	static SolarSystem forLayout(SeamLayout layout) {
 		double top = layout.stratosphereTop();
 		double transitionEnd = top + RADIAL_TRANSITION_SPAN;
-		int moonRadius = Math.max(96, layout.radius / 4);
-		double separation = 3.5 * top + 640.0;
-		// No companion pull reaches the cube-to-radial transition. Farther out the two radial fields overlap.
-		double moonRange = separation - Math.sqrt(3.0) * transitionEnd;
+		List<CelestialBody> companions = layout.hasSpace()
+			? CelestialWorlds.COMPANIONS.stream().map(definition -> definition.body(layout)).toList() : List.of();
+		double separation = companions.stream().mapToDouble(body -> body.center().length()).max().orElse(3.5 * top + 640.0);
+		int largestCompanion = companions.stream().mapToInt(CelestialBody::radius).max().orElse(96);
 		CelestialBody home = new CelestialBody("home", Vec3.ZERO, layout.radius, 1.0,
-			transitionEnd, separation, separation + 6.0 * moonRadius);
-		if (!layout.hasSpace()) {
-			return new SolarSystem(home, List.of());
-		}
-		Vec3 moonCenter = new Vec3(1.0, 0.75, 0.5).normalize().scale(separation);
-		CelestialBody moon = new CelestialBody("moon", moonCenter, moonRadius, 1.0,
-			moonRadius, moonRange * 0.65, moonRange);
-		return new SolarSystem(home, List.of(moon));
+			transitionEnd, separation, separation + 6.0 * largestCompanion);
+		return new SolarSystem(home, companions);
+	}
+
+	/** The same physical system viewed from another body's origin. */
+	static SolarSystem fromCompanion(CelestialWorlds.Definition definition, SeamLayout home) {
+		SolarSystem system = home.gravity.solarSystem();
+		CelestialBody body = definition.body(home);
+		List<CelestialBody> others = java.util.stream.Stream.concat(java.util.stream.Stream.of(system.home()), system.companions().stream())
+			.filter(other -> !other.id().equals(body.id()))
+			.map(other -> other.relativeTo(body.center()))
+			.toList();
+		return new SolarSystem(body.relativeTo(body.center()), others);
 	}
 
 	Vec3 companionPull(Vec3 position) {
