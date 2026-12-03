@@ -75,7 +75,7 @@ public final class SeamLayout {
 	public final int openHeight;
 	/** True for the Nether, whose 3D terrain noise is read in the frame of each face, see {@link SeamDensity}. */
 	public final boolean nether;
-	private final @Nullable CelestialWorlds.Definition celestialWorld;
+	private final CelestialWorlds.@Nullable Definition celestialWorld;
 	public final SeamFold fold;
 	public final CubeGravity gravity;
 	public final int innerBedrockRadius;
@@ -92,7 +92,7 @@ public final class SeamLayout {
 	}
 
 	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, boolean nether,
-		@Nullable CelestialWorlds.Definition celestialWorld, @Nullable SeamLayout home) {
+		CelestialWorlds.@Nullable Definition celestialWorld, @Nullable SeamLayout home) {
 		this.nether = nether;
 		this.celestialWorld = celestialWorld;
 		this.radius = radius;
