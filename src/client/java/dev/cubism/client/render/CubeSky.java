@@ -76,7 +76,10 @@ public final class CubeSky {
 
 	private static @Nullable GpuBuffer box;
 	private static @Nullable DynamicTexture table;
+	private static @Nullable SeamLayout paletteLayout;
+	private static long paletteTick = Long.MIN_VALUE;
 	private static boolean active;
+	private static boolean planetMeshesVisible = true;
 	private static final Matrix4f FRAME = new Matrix4f();
 	private static final Vector3f SUN = new Vector3f();
 	private static float radius;
@@ -228,7 +231,15 @@ public final class CubeSky {
 		return active;
 	}
 
-	/** Brightness of the moon: full at night, faint on a day sky. */
+	public static boolean planetMeshesVisible() {
+		return planetMeshesVisible;
+	}
+
+	public static void setPlanetMeshesVisible(boolean visible) {
+		planetMeshesVisible = visible;
+	}
+
+	/** The brightest sky color in the current palette. */
 	public static Vector3fc daySky() {
 		return DAY_SKY;
 	}
@@ -264,45 +275,6 @@ public final class CubeSky {
 		}
 		// A shader pack reads the texture of the planet on the ground too, for its auroras.
 		PlanetView.prepare();
-		Vec3 sample = layout.ownerStorage(camera);
-		Vec3 planet = new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5);
-		DynamicTexture texture = table;
-		if (texture == null) {
-			texture = new DynamicTexture(() -> "Cube sky colors", TABLE_SIZE, 3, false);
-			table = texture;
-		}
-		float maxStars = 0.0F;
-		float maxSky = 1.0E-4F;
-		for (int i = 0; i < TABLE_SIZE; i++) {
-			long sampleTicks = (long) i * CubeTime.DAY_TICKS / TABLE_SIZE;
-			Vector3fc sky = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.SKY_COLOR, sample, null));
-			Vector3fc fog = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.FOG_COLOR, sample, null));
-			float stars = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.STAR_BRIGHTNESS, sample, null));
-			Vector4fc glow = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.SUNRISE_SUNSET_COLOR, sample, null));
-			if (orbit > 0.0F) {
-				// The colors of a biome belong to the ground under the camera. The planet seen from afar has one set, read
-				// at the same place whatever the camera is over, or the whole sky changes where the camera crosses a biome.
-				Vector3fc planetSky = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.SKY_COLOR, planet, null));
-				Vector3fc planetFog = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.FOG_COLOR, planet, null));
-				float planetStars = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.STAR_BRIGHTNESS, planet, null));
-				Vector4fc planetGlow = time.sampleAt(sampleTicks, () -> level.environmentAttributes().getValue(EnvironmentAttributes.SUNRISE_SUNSET_COLOR, planet, null));
-				sky = new Vector3f(sky).lerp(planetSky, orbit);
-				fog = new Vector3f(fog).lerp(planetFog, orbit);
-				stars = Mth.lerp(orbit, stars, planetStars);
-				glow = new org.joml.Vector4f(glow).lerp(planetGlow, orbit);
-			}
-			texture.getPixels().setPixel(i, 0, ARGB.colorFromFloat(stars, sky.x(), sky.y(), sky.z()));
-			texture.getPixels().setPixel(i, 1, ARGB.colorFromFloat(1.0F, fog.x(), fog.y(), fog.z()));
-			texture.getPixels().setPixel(i, 2, ARGB.colorFromFloat(glow.w(), glow.x(), glow.y(), glow.z()));
-			maxStars = Math.max(maxStars, stars);
-			float brightest = Math.max(sky.x(), Math.max(sky.y(), sky.z()));
-			if (brightest > maxSky) {
-				maxSky = brightest;
-				DAY_SKY.set(sky);
-			}
-		}
-		texture.upload();
-		starMax = Math.max(maxStars, 0.01F);
 		radius = layout.radius;
 		double[] up = CubeTime.surfaceNormal(layout, body.x, body.y, body.z);
 		SURFACE_UP.set((float) up[0], (float) up[1], (float) up[2]).normalize();
@@ -344,7 +316,65 @@ public final class CubeSky {
 		double[] sun = CubeTime.sunDirection(ticks);
 		SUN.set(sun[0], sun[1], sun[2]);
 
-		planetSkyEnd = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_FOG_END_DISTANCE, planet, null);
+		// Atmospheric samples change on game ticks. Camera transforms still update every frame.
+		if (paletteLayout != layout || paletteTick != level.getGameTime()) {
+			Vec3 planet = new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5);
+			Vec3 sample = orbit >= 1.0F ? planet : layout.ownerStorage(camera);
+			updatePalette(time, level, sample, planet);
+			planetSkyEnd = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_FOG_END_DISTANCE, planet, null);
+			paletteLayout = layout;
+			paletteTick = level.getGameTime();
+		}
+	}
+
+	private record SkySample(Vector3fc sky, Vector3fc fog, float stars, Vector4fc glow) {
+		private static SkySample read(ClientLevel level, Vec3 position) {
+			var attributes = level.environmentAttributes();
+			return new SkySample(
+				attributes.getValue(EnvironmentAttributes.SKY_COLOR, position, null),
+				attributes.getValue(EnvironmentAttributes.FOG_COLOR, position, null),
+				attributes.getValue(EnvironmentAttributes.STAR_BRIGHTNESS, position, null),
+				attributes.getValue(EnvironmentAttributes.SUNRISE_SUNSET_COLOR, position, null)
+			);
+		}
+
+		private SkySample blend(SkySample planet, float amount) {
+			return new SkySample(new Vector3f(this.sky).lerp(planet.sky, amount),
+				new Vector3f(this.fog).lerp(planet.fog, amount), Mth.lerp(amount, this.stars, planet.stars),
+				new Vector4f(this.glow).lerp(planet.glow, amount));
+		}
+	}
+
+	private static void updatePalette(CubeTime.State time, ClientLevel level, Vec3 sample, Vec3 planet) {
+		DynamicTexture texture = table;
+		if (texture == null) {
+			texture = new DynamicTexture(() -> "Cube sky colors", TABLE_SIZE, 3, false);
+			table = texture;
+		}
+		float maxStars = 0.0F;
+		float maxSky = 1.0E-4F;
+		boolean blendPlanet = orbit > 0.0F && orbit < 1.0F;
+		for (int i = 0; i < TABLE_SIZE; i++) {
+			long sampleTicks = (long) i * CubeTime.DAY_TICKS / TABLE_SIZE;
+			SkySample colors = time.sampleAt(sampleTicks, () -> {
+				SkySample cameraColors = SkySample.read(level, sample);
+				return blendPlanet ? cameraColors.blend(SkySample.read(level, planet), orbit) : cameraColors;
+			});
+			Vector3fc sky = colors.sky();
+			Vector3fc fog = colors.fog();
+			Vector4fc glow = colors.glow();
+			texture.getPixels().setPixel(i, 0, ARGB.colorFromFloat(colors.stars(), sky.x(), sky.y(), sky.z()));
+			texture.getPixels().setPixel(i, 1, ARGB.colorFromFloat(1.0F, fog.x(), fog.y(), fog.z()));
+			texture.getPixels().setPixel(i, 2, ARGB.colorFromFloat(glow.w(), glow.x(), glow.y(), glow.z()));
+			maxStars = Math.max(maxStars, colors.stars());
+			float brightest = Math.max(sky.x(), Math.max(sky.y(), sky.z()));
+			if (brightest > maxSky) {
+				maxSky = brightest;
+				DAY_SKY.set(sky);
+			}
+		}
+		texture.upload();
+		starMax = Math.max(maxStars, 0.01F);
 	}
 
 	/** Draws black space, for the stars that the caller draws next. */
@@ -360,7 +390,7 @@ public final class CubeSky {
 	/** Draws the planet and companion bodies into the sky pass, which has no depth. */
 	public static void renderPlanet(RenderPass renderPass) {
 		SeamLayout layout = SeamClient.layout;
-		if (layout == null) {
+		if (!planetMeshesVisible || layout == null) {
 			return;
 		}
 		Vector3f translation = FRAME.getTranslation(new Vector3f());

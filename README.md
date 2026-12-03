@@ -50,6 +50,10 @@ The client options are in `config/cubism-client.properties`. The game writes thi
 
 To write the load timeline on a dedicated server, start the server with `-Dcubism.loadTrace=true`.
 
+Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, their vector sum in shared coordinates, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle.
+
+The home planet has normal block terrain, Voxy support and its original coarse sky mesh. The companion moon currently has a coarse sky mesh and a radial field.
+
 ## Build
 
 1. Install Java 25.

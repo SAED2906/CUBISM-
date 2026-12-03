@@ -102,13 +102,29 @@ public final class CubeGravity {
 	}
 
 	private Vec3 spacePull(Vec3 position, double radius) {
-		double level = boxLevel(position);
-		double top = this.layout.stratosphereTop();
-		double blend = CelestialBody.smoothstep((level - top) / SolarSystem.RADIAL_TRANSITION_SPAN);
-		if (blend >= 1.0) {
-			return this.solarSystem.home().radialPull(position).add(this.solarSystem.companionPull(position));
-		}
+		double blend = this.radialBlend(position);
+		Vec3 home = this.homePull(position, radius, blend);
+		return blend >= 1.0 ? home.add(this.solarSystem.companionPull(position)) : home;
+	}
 
+	/** The home planet's contribution in the shared frame, before summing the other bodies. */
+	public Vec3 homePull(Vec3 position) {
+		return this.homePull(position, this.turnRadius(), this.radialBlend(position));
+	}
+
+	/** The current share of radial gravity in the home planet's cube-to-space transition. */
+	public double radialBlend(Vec3 position) {
+		return CelestialBody.smoothstep((boxLevel(position) - this.layout.stratosphereTop()) / SolarSystem.RADIAL_TRANSITION_SPAN);
+	}
+
+	public double radialTransitionEnd() {
+		return this.layout.stratosphereTop() + SolarSystem.RADIAL_TRANSITION_SPAN;
+	}
+
+	private Vec3 homePull(Vec3 position, double radius, double blend) {
+		if (blend >= 1.0) {
+			return this.solarSystem.home().radialPull(position);
+		}
 		Vec3 box = this.boxPull(position.x, position.y, position.z, radius);
 		if (box == null) {
 			return Vec3.ZERO;
