@@ -50,7 +50,7 @@ The client options are in `config/cubism-client.properties`. The game writes thi
 
 To write the load timeline on a dedicated server, start the server with `-Dcubism.loadTrace=true`.
 
-Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, their vector sum in shared coordinates, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle.
+Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, their vector sum in shared coordinates, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle. Use `/cubegravity atmosphere` to compare Cubism’s atmospheric lighting with the vanilla sky.
 
 The Moon has six playable faces with persistent blocks and its own dry, end-stone terrain. Fly toward the Moon in shared space to enter its terrain dimension. Flying far enough back out returns to the overworld space frame. The handoff preserves coordinates, heading and velocity and uses Minecraft’s dimension-loading screen.
 

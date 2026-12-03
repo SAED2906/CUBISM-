@@ -80,6 +80,7 @@ public final class CubeSky {
 	private static long paletteTick = Long.MIN_VALUE;
 	private static boolean active;
 	private static boolean planetMeshesVisible = true;
+	private static boolean atmosphereVisible = true;
 	private static final Matrix4f FRAME = new Matrix4f();
 	private static final Vector3f SUN = new Vector3f();
 	private static float radius;
@@ -231,6 +232,14 @@ public final class CubeSky {
 		return active;
 	}
 
+	public static boolean atmosphereVisible() {
+		return atmosphereVisible;
+	}
+
+	public static void setAtmosphereVisible(boolean visible) {
+		atmosphereVisible = visible;
+	}
+
 	public static boolean planetMeshesVisible() {
 		return planetMeshesVisible;
 	}
@@ -317,7 +326,7 @@ public final class CubeSky {
 		SUN.set(sun[0], sun[1], sun[2]);
 
 		// Atmospheric samples change on game ticks. Camera transforms still update every frame.
-		if (paletteLayout != layout || paletteTick != level.getGameTime()) {
+		if (atmosphereVisible && (paletteLayout != layout || paletteTick != level.getGameTime())) {
 			Vec3 planet = new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5);
 			Vec3 sample = orbit >= 1.0F ? planet : layout.ownerStorage(camera);
 			updatePalette(time, level, sample, planet);

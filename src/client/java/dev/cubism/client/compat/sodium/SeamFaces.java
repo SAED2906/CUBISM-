@@ -203,12 +203,10 @@ public final class SeamFaces {
 		if (shadow) {
 			IrisLink.setShadowScope(managers, uniforms, true);
 		}
+		ClientLevel level = Minecraft.getInstance().level;
 		for (int f = 0; f < FACES; f++) {
 			drawn[f] = false;
-			// A manager exists once a chunk of its face loads. After a login or a reload in space none has, and Voxy draws
-			// its levels of detail from inside the manager, so the faces would show none until chunks load on the ground.
-			RenderSectionManager manager = layout != null && SeamClient.VOXY && f != primary ? manager(f) : managers[f];
-			if (layout == null || manager == null || f == primary) {
+			if (layout == null || level == null || f == primary || managers[f] == null && !SeamClient.VOXY) {
 				continue;
 			}
 			int[] m = layout.motion(f, primary);
@@ -221,9 +219,17 @@ public final class SeamFaces {
 			if (!(SeamClient.VOXY && SeamClient.faceFarView(layout, camera.position())) && (Math.abs(p.x - layout.offsetX(f)) > reach || Math.abs(p.z) > reach)) {
 				continue;
 			}
+			Frustum frustum = new FoldedFrustum(((ViewportAccessor) (Object) viewport).cubism$frustum(), m);
+			if (f != SeamLayout.SPACE && !faceInFrustum(layout, level, f, p, frustum)) {
+				continue;
+			}
+			// Voxy needs a manager for visible faces even when no normal chunks have been loaded there.
+			RenderSectionManager manager = SeamClient.VOXY ? manager(f) : managers[f];
+			if (manager == null) {
+				continue;
+			}
 			working = f;
 			UniformBufferManager ubm = uniforms[f];
-			Frustum frustum = new FoldedFrustum(((ViewportAccessor) (Object) viewport).cubism$frustum(), m);
 			Viewport folded = new Viewport(frustum, p);
 
 			Vector3d last = seen[s][f];
@@ -261,6 +267,16 @@ public final class SeamFaces {
 			drawn[f] = true;
 		}
 		working = -1;
+	}
+
+	/** The whole storage strip, including margin for terrain at the edge of a section. */
+	private static boolean faceInFrustum(SeamLayout layout, ClientLevel level, int face, Vector3d camera, Frustum frustum) {
+		double half = layout.spacing / 2.0 + 32.0;
+		double x = layout.offsetX(face) - camera.x;
+		return frustum.testAab(
+			(float) (x - half), (float) (level.getMinY() - 32.0 - camera.y), (float) (-half - camera.z),
+			(float) (x + half), (float) (level.getMaxY() + 33.0 - camera.y), (float) (half - camera.z)
+		);
 	}
 
 	private static ChunkRenderMatrices folded(ChunkRenderMatrices matrices, int[] m) {

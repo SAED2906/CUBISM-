@@ -68,7 +68,7 @@ public abstract class SkyRendererMixin {
 	private void cubism$renderAir(SkyRenderer renderer, RenderPass renderPass, Vector3fc skyColor, Operation<Void> original) {
 		Matrix3f celestial = cubism$celestial;
 		// A shader pack draws its own sky, and Iris has no program for the pipelines of the cube sky.
-		if (celestial == null || !CubeSky.active() || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
+		if (celestial == null || !CubeSky.active() || !CubeSky.atmosphereVisible() || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
 			original.call(renderer, renderPass, skyColor);
 			return;
 		}
@@ -97,7 +97,8 @@ public abstract class SkyRendererMixin {
 
 	@WrapOperation(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderStars(Lcom/mojang/renderpearl/api/commands/RenderPass;FLcom/mojang/blaze3d/vertex/PoseStack;)V"))
 	private void cubism$skipLateStars(SkyRenderer renderer, RenderPass renderPass, float starBrightness, PoseStack poseStack, Operation<Void> original) {
-		if (cubism$celestial == null || !CubeSky.active()) {
+		if (cubism$celestial == null || !CubeSky.active() || !CubeSky.atmosphereVisible()
+			|| SeamClient.IRIS && CubeShaderPatch.packInUse()) {
 			original.call(renderer, renderPass, starBrightness, poseStack);
 		}
 	}
@@ -153,7 +154,7 @@ public abstract class SkyRendererMixin {
 	 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunriseAndSunset(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FLorg/joml/Vector4fc;)V"))
 	private void cubism$skipGlowFan(SkyRenderer renderer, RenderPass renderPass, PoseStack poseStack, float sunAngle, Vector4fc color, Operation<Void> original) {
-		if (cubism$celestial == null || !CubeSky.active()) {
+		if (cubism$celestial == null || !CubeSky.active() || !CubeSky.atmosphereVisible()) {
 			original.call(renderer, renderPass, poseStack, sunAngle, color);
 		}
 	}

@@ -41,7 +41,12 @@ public final class GravityHud {
 			ClientCommands.literal("cubegravity").executes(context -> {
 				visible = !visible;
 				return 1;
-			}).then(ClientCommands.literal("meshes").executes(context -> {
+			}).then(ClientCommands.literal("atmosphere").executes(context -> {
+				CubeSky.setAtmosphereVisible(!CubeSky.atmosphereVisible());
+				context.getSource().sendFeedback(Component.literal(CubeSky.atmosphereVisible()
+					? "Cubism atmosphere enabled" : "Vanilla sky rendering enabled"));
+				return 1;
+			})).then(ClientCommands.literal("meshes").executes(context -> {
 				CubeSky.setPlanetMeshesVisible(!CubeSky.planetMeshesVisible());
 				context.getSource().sendFeedback(Component.literal(CubeSky.planetMeshesVisible()
 					? "Coarse sky meshes enabled" : "Coarse sky meshes hidden"));
@@ -121,8 +126,9 @@ public final class GravityHud {
 		if (flying || locked) {
 			panel.add(new Line(flying ? "Creative or spectator flight" : "Steadfast overrides the field", TRANSITION));
 		}
-		panel.add(new Line(String.format(Locale.ROOT, "%d FPS   Voxy %s   sky meshes %s", client.getFps(),
-			SeamClient.VOXY ? "loaded" : "absent", CubeSky.planetMeshesVisible() ? "on" : "off"), DIM));
+		panel.add(new Line(String.format(Locale.ROOT, "%d FPS   Voxy %s   meshes %s   air %s", client.getFps(),
+			SeamClient.VOXY ? "loaded" : "absent", CubeSky.planetMeshesVisible() ? "on" : "off",
+			CubeSky.atmosphereVisible() ? "on" : "off"), DIM));
 		lines = List.copyOf(panel);
 	}
 

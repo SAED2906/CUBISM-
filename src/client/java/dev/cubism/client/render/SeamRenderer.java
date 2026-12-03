@@ -527,7 +527,7 @@ public final class SeamRenderer {
 						if (layout.regionOfX(section.storageOrigin.getX()) != face) {
 							continue;
 						}
-						AABB box = shownBox(shown, section.storageOrigin);
+						AABB box = section.shownBox(shown);
 						if (frustum.isVisible(box) && (store == adopted || face == cameraFace || !groundMissing(level, layout, cameraFace, box))) {
 							section.virtualOrigin = section.storageOrigin.subtract(transform.cameraInFace).offset(cameraBlock);
 							visible.add(section);
@@ -586,11 +586,6 @@ public final class SeamRenderer {
 		return false;
 	}
 
-	/** The box of a section where it shows in the camera face, for the motion {@code m} into that face. */
-	private static AABB shownBox(int[] m, BlockPos origin) {
-		Vec3 min = Vec3.atLowerCornerOf(origin);
-		return new AABB(SeamInteraction.move(m, min), SeamInteraction.move(m, min.add(16.0, 16.0, 16.0)));
-	}
 
 	/**
 	 * Adds the block entities of seam sections, such as chests and signs, which vanilla draws apart from the
@@ -875,6 +870,20 @@ public final class SeamRenderer {
 	/** A section of a neighbor face. Vanilla reads its render origin as the section position in the shader. */
 	private static final class SeamSection extends SectionRenderDispatcher.RenderSection {
 		final BlockPos storageOrigin;
+		private int @Nullable [] shownMotion;
+		private @Nullable AABB shownBounds;
+
+		/** The box in the camera's face coordinates; only a face change invalidates it. */
+		AABB shownBox(int[] motion) {
+			AABB bounds = this.shownBounds;
+			if (bounds == null || this.shownMotion != motion) {
+				Vec3 min = Vec3.atLowerCornerOf(this.storageOrigin);
+				bounds = new AABB(SeamInteraction.move(motion, min), SeamInteraction.move(motion, min.add(16.0, 16.0, 16.0)));
+				this.shownBounds = bounds;
+				this.shownMotion = motion;
+			}
+			return bounds;
+		}
 		volatile @Nullable BlockPos virtualOrigin;
 		int keptSince;
 
