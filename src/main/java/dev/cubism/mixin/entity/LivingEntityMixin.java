@@ -100,21 +100,21 @@ public abstract class LivingEntityMixin extends Entity {
 		if (layout == null) {
 			return;
 		}
-		// In space the frame of the region is the cube frame, and the vanilla pull goes to the bottom of the UP face.
-		// It is replaced with the pull of space, which is zero past the exosphere, so a body floats there.
+		// Replace the local downward pull with the shared field expressed in this storage frame.
 		Vec3 space = SeamCrossing.spacePull(layout, this);
 		if (space != null) {
 			if (!this.isNoGravity() && !((LivingEntity) (Object) this).hasEffect(MobEffects.LEVITATION) && !((Object) this instanceof Player player && player.getAbilities().flying)) {
 				double gravity = this.getEffectiveGravity();
 				this.setDeltaMovement(this.getDeltaMovement().add(gravity * space.x * 0.91, gravity * (space.y + 1.0) * 0.98, gravity * space.z * 0.91));
 			}
-			// With no pull left a body has nothing to push against, so jump rises and sneak sinks, as when swimming. Up is
-			// where the view shows up: away from the cube center, as the camera frame of the planet.
-			// The push grows as the pull fades, so there is no switch between falling and swimming.
+			// With little pull left, jump rises and sneak sinks, as when swimming.
 			double authority = 1.0 - Math.min(1.0, space.length());
-			if (authority > 0.02 && (Object) this instanceof Player swimmer && !swimmer.getAbilities().flying && this.jumping != swimmer.isShiftKeyDown()) {
+			if (authority > 0.02 && (Object) this instanceof Player swimmer && !swimmer.getAbilities().flying
+				&& this.jumping != swimmer.isShiftKeyDown()
+				&& SeamInteraction.regionFace(layout, this.getX(), this.getZ()) == SeamLayout.SPACE) {
 				Vec3 center = this.getBoundingBox().getCenter();
-				Vec3 up = layout.cubeOffset(SeamLayout.SPACE, center.x, center.y, center.z);
+				Vec3 up = space.lengthSqr() > 1.0E-6 ? space.reverse()
+					: layout.cubeOffset(SeamLayout.SPACE, center.x, center.y, center.z);
 				if (up.lengthSqr() > 1.0E-6) {
 					this.setDeltaMovement(this.getDeltaMovement().add(up.normalize().scale(authority * (this.jumping ? SPACE_SWIM_RISE : -SPACE_SWIM_RISE))));
 				}

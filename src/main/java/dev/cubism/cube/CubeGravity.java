@@ -6,19 +6,21 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The pull of gravity around a cube. In the air over the faces it points along the inward normal of nested boxes with
- * rounded edges. Above the storage top it rounds into a sphere, and past the exosphere it fades out.
+ * rounded edges. Above the storage top it blends into the radial field of the solar system.
  */
 public final class CubeGravity {
 	private final SeamLayout layout;
+	private final SolarSystem solarSystem;
 
 	CubeGravity(SeamLayout layout) {
 		this.layout = layout;
+		this.solarSystem = SolarSystem.forLayout(layout);
 	}
 
-	/** Blocks between the box corners of the storage top and the exosphere, so the sphere holds the whole box. */
-	private static final double EXOSPHERE_CORNER_GAP = 20.0;
-	/** Blocks past the exosphere over which the pull fades out, with a smoothstep, so weightlessness comes on slowly. */
-	private static final double EXOSPHERE_FADE = 120.0;
+	public SolarSystem solarSystem() {
+		return this.solarSystem;
+	}
+
 	/** The smallest radius of the turn over an edge, so that a sharp edge still turns the pull and the view smoothly. */
 	public static final int MIN_TURN_RADIUS = 12;
 
@@ -94,76 +96,68 @@ public final class CubeGravity {
 		return levelNormal(cx - Math.clamp(cx, -core, core), cy - Math.clamp(cy, -core, core), cz - Math.clamp(cz, -core, core));
 	}
 
-	/** The radius of the exosphere: the sphere around the box of the storage top, {@link #EXOSPHERE_CORNER_GAP} past its corners. */
-	public double exosphereRadius() {
-		return Math.sqrt(3.0) * this.layout.stratosphereTop() + EXOSPHERE_CORNER_GAP;
+	/** The acceleration at a position in the shared space frame, in units of normal Minecraft gravity. */
+	public Vec3 spacePull(Vec3 position) {
+		return this.spacePull(position, this.turnRadius());
 	}
 
-	/**
-	 * The pull in space at a position relative to the cube center, in the cube frame, which is also the frame of the
-	 * space region. Its length is the share of the full pull, from 1 down to 0, or null for no pull at all. Up to the
-	 * top of the stratosphere it is the pull of the box levels, as over the faces. Above it the direction turns from
-	 * the box normal to the center of the cube on the way out to the exosphere, so the levels round into a sphere, and
-	 * past the exosphere the pull fades out.
-	 */
-	public @Nullable Vec3 spacePull(double cx, double cy, double cz) {
-		return this.spacePull(cx, cy, cz, this.turnRadius());
-	}
-
-	/** {@link #spacePull(double, double, double)} with the radius of the turn of the box part, see {@link #flightRadius}. */
-	public @Nullable Vec3 spacePull(double cx, double cy, double cz, double radius) {
-		double level = Math.max(Math.abs(cx), Math.max(Math.abs(cy), Math.abs(cz)));
+	private Vec3 spacePull(Vec3 position, double radius) {
+		double level = boxLevel(position);
 		double top = this.layout.stratosphereTop();
-		Vec3 box = this.boxPull(cx, cy, cz, radius);
-		if (level <= top) {
+		double blend = CelestialBody.smoothstep((level - top) / SolarSystem.RADIAL_TRANSITION_SPAN);
+		if (blend >= 1.0) {
+			return this.solarSystem.home().radialPull(position).add(this.solarSystem.companionPull(position));
+		}
+
+		Vec3 box = this.boxPull(position.x, position.y, position.z, radius);
+		if (box == null) {
+			return Vec3.ZERO;
+		}
+		if (blend <= 0.0) {
 			return box;
 		}
-		double distance = Math.sqrt(cx * cx + cy * cy + cz * cz);
-		Vec3 radial = new Vec3(-cx / distance, -cy / distance, -cz / distance);
-		double exosphere = this.exosphereRadius();
-		if (distance >= exosphere) {
-			double x = Mth.clamp((distance - exosphere) / EXOSPHERE_FADE, 0.0, 1.0);
-			double share = 1.0 - x * x * (3.0 - 2.0 * x);
-			return share <= 0.0 ? null : radial.scale(share);
-		}
-		// The share of the way from the box of the top to the sphere, along the ray from the center.
-		double t = (level - top) / (exosphere * level / distance - top);
-		return box == null ? radial : box.scale(1.0 - t).add(radial.scale(t)).normalize();
+		Vec3 radial = this.solarSystem.home().radialPull(position);
+		Vec3 direction = box.lerp(position.normalize().reverse(), blend).normalize();
+		return direction.scale(1.0 + blend * (radial.length() - 1.0));
 	}
 
-	/**
-	 * The direction of the pull at a continuous storage position of a face or of space, in the frame of its region,
-	 * or null where it is straight down. On a face it is {@link #airGravity}. In space it is {@link #spacePull}, and
-	 * past the exosphere, where the pull is gone, the direction to the cube center.
-	 */
-	public @Nullable Vec3 pullAt(double x, double y, double z, double radius) {
-		if (!this.layout.inSpace(Mth.floor(x), Mth.floor(z))) {
-			int region = this.layout.hasSpace() ? this.layout.regionAt(Mth.floor(x), Mth.floor(z)) : -1;
-			if (region >= 0) {
-				// Over the top of the stratosphere the field is the one of space, also on the face that still stores the
-				// entity: the hand-off to the space region, 24 blocks higher, then turns the view by nothing.
-				Vec3 up = this.layout.cubeOffset(region, x, y, z);
-				if (Math.max(Math.abs(up.x), Math.max(Math.abs(up.y), Math.abs(up.z))) > this.layout.stratosphereTop()) {
-					Vec3 pull = this.spacePull(up.x, up.y, up.z, radius);
-					Vec3 cube = pull == null || pull.lengthSqr() < 1.0E-6 ? up.reverse() : pull;
-					if (cube.lengthSqr() < 1.0E-12) {
-						return null;
-					}
-					cube = cube.normalize();
-					int[] m = this.layout.rotation(region);
-					return new Vec3(
-						m[0] * cube.x + m[3] * cube.y + m[6] * cube.z,
-						m[1] * cube.x + m[4] * cube.y + m[7] * cube.z,
-						m[2] * cube.x + m[5] * cube.y + m[8] * cube.z
-					);
-				}
-			}
-			return this.airGravity(x, y, z, radius);
+	private static double boxLevel(Vec3 position) {
+		return Math.max(Math.abs(position.x), Math.max(Math.abs(position.y), Math.abs(position.z)));
+	}
+
+	/** The shared field in the local storage frame, even above a face that still holds the entity. */
+	public @Nullable Vec3 sharedPullAt(int region, double x, double y, double z) {
+		return this.sharedPullAt(region, x, y, z, this.turnRadius());
+	}
+
+	private @Nullable Vec3 sharedPullAt(int region, double x, double y, double z, double radius) {
+		if (region < 0 || !this.layout.hasSpace()) {
+			return null;
 		}
-		Vec3 p = this.layout.cubeOffset(SeamLayout.SPACE, x, y, z);
-		Vec3 pull = this.spacePull(p.x, p.y, p.z, radius);
-		Vec3 direction = pull == null || pull.lengthSqr() < 1.0E-6 ? p.reverse() : pull;
-		return direction.lengthSqr() < 1.0E-12 ? null : direction.normalize();
+		Vec3 position = this.layout.cubeOffset(region, x, y, z);
+		if (region == SeamLayout.SPACE) {
+			return this.spacePull(position, radius);
+		}
+		if (boxLevel(position) <= this.layout.stratosphereTop()) {
+			return null;
+		}
+		Vec3 pull = this.spacePull(position, radius);
+		int[] m = this.layout.rotation(region);
+		return new Vec3(
+			m[0] * pull.x + m[3] * pull.y + m[6] * pull.z,
+			m[1] * pull.x + m[4] * pull.y + m[7] * pull.z,
+			m[2] * pull.x + m[5] * pull.y + m[8] * pull.z
+		);
+	}
+
+	/** Down for camera orientation in the current storage frame, or null when no direction is defined. */
+	public @Nullable Vec3 pullAt(double x, double y, double z, double radius) {
+		int region = this.layout.regionAt(Mth.floor(x), Mth.floor(z));
+		Vec3 pull = this.sharedPullAt(region, x, y, z, radius);
+		if (pull != null) {
+			return pull.lengthSqr() < 1.0E-6 ? null : pull.normalize();
+		}
+		return this.airGravity(x, y, z, radius);
 	}
 
 	/**

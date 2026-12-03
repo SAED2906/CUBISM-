@@ -61,6 +61,9 @@ public final class PlanetView {
 
 	private static byte @Nullable [] data;
 	private static @Nullable GpuBuffer mesh;
+	private static final int COMPANION_CELLS = 12;
+	static final int COMPANION_VERTICES = SeamLayout.FACES.length * COMPANION_CELLS * COMPANION_CELLS * 6;
+	private static final Map<Integer, GpuBuffer> companionMeshes = new HashMap<>();
 	private static int vertices;
 	private static final int[] faceStart = new int[SeamLayout.FACES.length];
 	private static final int[] faceCount = new int[SeamLayout.FACES.length];
@@ -88,6 +91,12 @@ public final class PlanetView {
 	public static void clear() {
 		close();
 		data = null;
+		for (GpuBuffer buffer : companionMeshes.values()) {
+			if (!buffer.isClosed()) {
+				buffer.close();
+			}
+		}
+		companionMeshes.clear();
 	}
 
 	/** The mesh buffer, built when the data or the layout is new. Null while the server has not sent the map. */
@@ -117,6 +126,35 @@ public final class PlanetView {
 
 	static int faceCount(int face) {
 		return faceCount[face];
+	}
+
+	/** Lightweight body-local surface for a companion without a terrain map. */
+	static GpuBuffer companionMesh(SeamLayout layout, int radius) {
+		GpuBuffer cached = companionMeshes.get(radius);
+		if (cached != null && !cached.isClosed()) {
+			return cached;
+		}
+		try (ByteBufferBuilder buffer = new ByteBufferBuilder(1 << 16)) {
+			BufferBuilder builder = new BufferBuilder(buffer, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+			Corners corners = new Corners(layout, radius, 32, COMPANION_CELLS);
+			for (int face = 0; face < SeamLayout.FACES.length; face++) {
+				for (int u = 0; u < COMPANION_CELLS; u++) {
+					for (int v = 0; v < COMPANION_CELLS; v++) {
+						float[] a = corners.at(face, u, v, 0);
+						float[] b = corners.at(face, u, v + 1, 0);
+						float[] c = corners.at(face, u + 1, v, 0);
+						float[] d = corners.at(face, u + 1, v + 1, 0);
+						emit(builder, 0xFFA6A39D, a, b, c);
+						emit(builder, 0xFFA6A39D, c, b, d);
+					}
+				}
+			}
+			try (MeshData data = builder.buildOrThrow()) {
+				GpuBuffer mesh = RenderSystem.getDevice().createBuffer(() -> "Companion surface", 32, data.vertexBuffer());
+				companionMeshes.put(radius, mesh);
+				return mesh;
+			}
+		}
 	}
 
 	/** Cells are columns: a flat top at one height, and a wall on each side where the next cell is lower. */
@@ -319,23 +357,30 @@ public final class PlanetView {
 	/** The position in the cube frame of a node of a face at a height over the top of the face. */
 	private static final class Corners {
 		private final SeamLayout layout;
+		private final int radius;
+		private final int cells;
 		private final double rounding;
 		private final double core;
 
 		Corners(SeamLayout layout) {
+			this(layout, layout.radius, layout.edgeRounding(), PlanetMap.CELLS);
+		}
+
+		Corners(SeamLayout layout, int radius, int rounding, int cells) {
 			this.layout = layout;
-			this.rounding = layout.edgeRounding();
-			this.core = layout.radius - this.rounding;
+			this.radius = radius;
+			this.cells = cells;
+			this.rounding = rounding;
+			this.core = radius - rounding;
 		}
 
 		float[] at(int face, int i, int j, int height) {
-			int cells = PlanetMap.CELLS;
-			double u = -this.layout.radius + 2.0 * this.layout.radius * i / cells;
-			double v = -this.layout.radius + 2.0 * this.layout.radius * j / cells;
+			double u = -this.radius + 2.0 * this.radius * i / this.cells;
+			double v = -this.radius + 2.0 * this.radius * j / this.cells;
 			double qx = Mth.clamp(u, -this.core, this.core);
 			double qz = Mth.clamp(v, -this.core, this.core);
 			double nx = u - qx;
-			double ny = this.layout.radius - this.core;
+			double ny = this.radius - this.core;
 			double nz = v - qz;
 			double length = Math.sqrt(nx * nx + ny * ny + nz * nz);
 			double out = this.rounding + height;

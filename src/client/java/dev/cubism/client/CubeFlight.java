@@ -517,11 +517,16 @@ public final class CubeFlight {
 	/** The air frame at a body center for a radius of the turn over an edge, eased in by a weight. */
 	private static Quaternionf frameAt(SeamLayout layout, Vec3 center, float t, double radius, boolean local) {
 		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, radius);
-		if (gravity == null || t <= 0.0F) {
+		if (t <= 0.0F) {
 			return new Quaternionf();
 		}
+		boolean inSpace = local && hasSpaceFrame && SeamInteraction.regionFace(layout, center.x, center.z) == SeamLayout.SPACE;
+		if (gravity == null) {
+			// With negligible net gravity there is no preferred up. Keep the last space orientation.
+			return inSpace ? new Quaternionf().slerp(spaceFrame, t * t * (3.0F - 2.0F * t)) : new Quaternionf();
+		}
 		Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z);
-		Quaternionf full = local && hasSpaceFrame && SeamInteraction.regionFace(layout, center.x, center.z) == SeamLayout.SPACE
+		Quaternionf full = inSpace
 			? new Quaternionf().rotationTo(spaceFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), up).mul(spaceFrame)
 			: new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up);
 		return new Quaternionf().slerp(full, t * t * (3.0F - 2.0F * t));
@@ -534,10 +539,12 @@ public final class CubeFlight {
 	private static void tickSpaceFrame(LocalPlayer player) {
 		SeamLayout layout = SeamLayout.of(player.level());
 		Vec3 center = player.position().add(0.0, player.getBbHeight() / 2.0, 0.0);
-		Vec3 gravity = layout == null || SeamInteraction.regionFace(layout, center.x, center.z) != SeamLayout.SPACE ? null
-			: layout.gravity.pullAt(center.x, center.y, center.z, layout.gravity.turnRadius());
-		if (gravity == null || gravity.lengthSqr() < 1.0E-12) {
+		if (layout == null || SeamInteraction.regionFace(layout, center.x, center.z) != SeamLayout.SPACE) {
 			hasSpaceFrame = false;
+			return;
+		}
+		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, layout.gravity.turnRadius());
+		if (gravity == null) {
 			return;
 		}
 		Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z).normalize();

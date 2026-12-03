@@ -584,23 +584,15 @@ public final class SeamCrossing {
 		return layout.spaceHandoff(region, center.x, center.y, center.z, GravityLock.lockFace(layout, entity), slack);
 	}
 
-	/**
-	 * The pull on an entity in space, in the frame of the space region, or null when the entity is not in space. A
-	 * Steadfast lock pulls along the down of its face at full strength, without end. Else the pull is
-	 * {@code CubeGravity.spacePull}, which is zero past the exosphere.
-	 */
+	/** The shared space field in the entity's storage frame, including the high air before the handoff. */
 	public static @Nullable Vec3 spacePull(SeamLayout layout, Entity entity) {
-		if (layout.regionAt(Mth.floor(entity.getX()), Mth.floor(entity.getZ())) != SeamLayout.SPACE) {
-			return null;
-		}
+		int region = layout.regionAt(Mth.floor(entity.getX()), Mth.floor(entity.getZ()));
 		int lock = GravityLock.lockFace(layout, entity);
 		if (lock >= 0) {
-			return layout.faceDown(lock);
+			return region == SeamLayout.SPACE ? layout.faceDown(lock) : null;
 		}
 		Vec3 center = entity.getBoundingBox().getCenter();
-		Vec3 p = layout.cubeOffset(SeamLayout.SPACE, center.x, center.y, center.z);
-		Vec3 pull = layout.gravity.spacePull(p.x, p.y, p.z);
-		return pull == null ? Vec3.ZERO : pull;
+		return layout.gravity.sharedPullAt(region, center.x, center.y, center.z);
 	}
 
 	/** False on the server while a chunk under the box is not loaded, where a block read would wait for it. */

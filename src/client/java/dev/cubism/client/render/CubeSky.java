@@ -16,6 +16,8 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import dev.cubism.time.CubeTime;
 import dev.cubism.time.CubeTimeLevel;
 import dev.cubism.client.SeamClient;
+import dev.cubism.cube.CelestialBody;
+import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -93,7 +95,6 @@ public final class CubeSky {
 		return v * v;
 	}
 	private static float starMax;
-	private static float moonBrightness;
 
 	private static @Nullable Matrix3f celestial;
 	private static final Matrix3f TILT = new Matrix3f();
@@ -228,10 +229,6 @@ public final class CubeSky {
 	}
 
 	/** Brightness of the moon: full at night, faint on a day sky. */
-	public static float moonBrightness() {
-		return moonBrightness;
-	}
-
 	public static Vector3fc daySky() {
 		return DAY_SKY;
 	}
@@ -347,11 +344,7 @@ public final class CubeSky {
 		double[] sun = CubeTime.sunDirection(ticks);
 		SUN.set(sun[0], sun[1], sun[2]);
 
-		Vector3fc cameraSky = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_COLOR, sample, null);
-		float daylight = Math.max(cameraSky.x(), Math.max(cameraSky.y(), cameraSky.z())) / maxSky;
-		planetSkyEnd = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_FOG_END_DISTANCE, new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5), null);
-		// From orbit the moon is lit by the sun whatever the local time under the camera is.
-		moonBrightness = Mth.lerp(orbit, 1.0F - 0.85F * Mth.clamp(daylight, 0.0F, 1.0F), 1.0F);
+		planetSkyEnd = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_FOG_END_DISTANCE, planet, null);
 	}
 
 	/** Draws black space, for the stars that the caller draws next. */
@@ -364,12 +357,51 @@ public final class CubeSky {
 		draw(renderPass, AIR, "Cube air");
 	}
 
-	/** Draws the coarse planet over the stars, when the camera is in orbit. */
+	/** Draws the planet and companion bodies into the sky pass, which has no depth. */
 	public static void renderPlanet(RenderPass renderPass) {
-		GpuBuffer vertices = orbit > 0.0F ? PlanetView.mesh() : null;
-		if (vertices == null) {
+		SeamLayout layout = SeamClient.layout;
+		if (layout == null) {
 			return;
 		}
+		Vector3f translation = FRAME.getTranslation(new Vector3f());
+		Vec3 camera = new Vec3(translation.x, translation.y, translation.z);
+		double homeDistance = camera.lengthSqr();
+		var companions = layout.gravity.solarSystem().companions().stream()
+			.sorted(java.util.Comparator.comparingDouble((CelestialBody body) -> body.center().subtract(camera).lengthSqr()).reversed())
+			.toList();
+		GpuBuffer home = orbit > 0.0F ? PlanetView.mesh() : null;
+		for (CelestialBody body : companions) {
+			if (home != null && body.center().subtract(camera).lengthSqr() < homeDistance) {
+				renderHome(renderPass, layout, home, translation);
+				home = null;
+			}
+			renderCompanion(renderPass, layout, body, camera);
+		}
+		if (home != null) {
+			renderHome(renderPass, layout, home, translation);
+		}
+	}
+
+	private static void renderCompanion(RenderPass renderPass, SeamLayout layout, CelestialBody body, Vec3 camera) {
+		Vec3 local = camera.subtract(body.center());
+		if (CubePlanetMath.roundedCubeDistance(local.x, local.y, local.z, body.radius(), 32) < 1.0) {
+			return;
+		}
+		Matrix4f frame = new Matrix4f(FRAME).setColumn(3, new Vector4f((float) local.x, (float) local.y, (float) local.z, FRAME.m33()));
+		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
+			RenderSystem.getModelViewMatrixCopy(), new Vector4f(body.radius(), starMax, 1.0F, planetSkyEnd), SUN, frame
+		);
+		GpuBuffer mesh = PlanetView.companionMesh(layout, body.radius());
+		renderPass.pushDebugGroup(() -> "Companion body");
+		renderPass.setPipeline(RenderSystem.getCompiledPipeline(PlanetView.PIPELINE));
+		RenderSystem.bindDefaultUniforms(renderPass);
+		renderPass.setUniform("DynamicTransforms", transforms);
+		renderPass.setVertexBuffer(0, mesh.slice());
+		renderPass.draw(PlanetView.COMPANION_VERTICES, 1, 0, 0);
+		renderPass.popDebugGroup();
+	}
+
+	private static void renderHome(RenderPass renderPass, SeamLayout layout, GpuBuffer vertices, Vector3f camera) {
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
 			RenderSystem.getModelViewMatrixCopy(), new Vector4f(radius, starMax, orbit, planetSkyEnd), SUN, FRAME
 		);
@@ -379,11 +411,6 @@ public final class CubeSky {
 		renderPass.setUniform("DynamicTransforms", transforms);
 		renderPass.setVertexBuffer(0, vertices.slice());
 		// The pass has no depth, so the faces draw from the farthest to the nearest.
-		SeamLayout layout = SeamClient.layout;
-		if (layout == null) {
-			return;
-		}
-		Vector3f camera = FRAME.getTranslation(new Vector3f());
 		Integer[] order = new Integer[SeamLayout.FACES.length];
 		double[] distance = new double[order.length];
 		for (int face = 0; face < order.length; face++) {

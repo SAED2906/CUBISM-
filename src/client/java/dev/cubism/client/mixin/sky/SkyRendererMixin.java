@@ -28,7 +28,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -103,10 +102,14 @@ public abstract class SkyRendererMixin {
 		}
 	}
 
-	/** Vanilla never shows the moon on a full day sky. On the cube it can stand high in the day, so it fades. */
-	@ModifyArg(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderMoon(Lcom/mojang/renderpearl/api/commands/RenderPass;Lnet/minecraft/world/level/MoonPhase;FLcom/mojang/blaze3d/vertex/PoseStack;)V"), index = 2)
-	private float cubism$fadeMoon(float rainBrightness) {
-		return cubism$celestial == null || !CubeSky.active() ? rainBrightness : rainBrightness * CubeSky.moonBrightness();
+	/** The shared-space companion takes the place of the decorative moon on the cube overworld. */
+	@WrapOperation(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderMoon(Lcom/mojang/renderpearl/api/commands/RenderPass;Lnet/minecraft/world/level/MoonPhase;FLcom/mojang/blaze3d/vertex/PoseStack;)V"))
+	private void cubism$renderMoon(SkyRenderer renderer, RenderPass renderPass, MoonPhase phase, float brightness,
+		PoseStack poseStack, Operation<Void> original) {
+		SeamLayout layout = SeamClient.layout;
+		if (cubism$celestial == null || !CubeSky.active() || layout == null || !layout.hasSpace()) {
+			original.call(renderer, renderPass, phase, brightness, poseStack);
+		}
 	}
 
 	@WrapOperation(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotateDegrees(Lcom/mojang/math/Axis;F)V"))

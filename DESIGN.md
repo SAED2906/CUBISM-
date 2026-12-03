@@ -2,7 +2,7 @@
 
 ## What the mod is
 
-The overworld is one cube planet in empty space. Each of the six faces is a full Minecraft world. When you walk over an edge, you go onto the next face. The Nether is a smaller cube of the same type. The End is vanilla.
+The overworld is a cube planet with a companion moon in shared space. Each of the home planet’s six faces is a full Minecraft world. When you walk over an edge, you go onto the next face. The Nether is a smaller cube of the same type. The End is vanilla.
 
 ## Core model
 
@@ -31,7 +31,7 @@ Every system in the mod obeys these rules:
 - **Navigation.** Commands, F3 and `/locate` use cube coordinates. Compasses and eyes of ender point across edges. The clock shows the local time of the face.
 - **Structures.** Structures generate on all faces. Villages, ancient cities, trial chambers and mineshafts fold across an edge. Other structures move in from the edge, or they do not generate. Each world has 1 to 3 strongholds, by size.
 - **Core.** Caves go down to the bedrock cube at the center. Budding bedrock on its edges and corners grows heavy cores. A lava sea fills only the middle of each bedrock face.
-- **Space.** Above the build height, the world opens into space. Gravity decreases with distance and stops past the exosphere. In space, you float and see the whole planet.
+- **Space.** Above the build height, the world opens into space. The home planet’s rounded cube pull blends into gravity directed toward the planet’s center over 96 blocks. Farther out, the home planet and moon both contribute radial pull. Each contribution falls off with distance and fades to zero at its own range. The moon is stationary and uses a coarse sky mesh. Landing and editable lunar terrain require a second terrain backing store.
 
 ### Nether
 

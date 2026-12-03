@@ -1,6 +1,7 @@
 package dev.cubism.mixin.entity;
 
 import dev.cubism.gravity.GravityEntityAccess;
+import dev.cubism.seam.SeamCrossing;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
@@ -28,8 +29,15 @@ public abstract class AbstractBoatMixin {
 	@Inject(method = "floatBoat", at = @At("TAIL"))
 	private void cubism$edgeGravity(CallbackInfo ci) {
 		AbstractBoat self = (AbstractBoat) (Object) this;
-		Vec3 pull = ((GravityEntityAccess) self).cubism$edgePull();
-		if (pull != null && this.status == AbstractBoat.Status.IN_AIR) {
+		if (this.status != AbstractBoat.Status.IN_AIR) {
+			return;
+		}
+		SeamLayout layout = SeamLayout.of(self.level());
+		Vec3 pull = layout == null ? null : SeamCrossing.spacePull(layout, self);
+		if (pull == null) {
+			pull = ((GravityEntityAccess) self).cubism$edgePull();
+		}
+		if (pull != null) {
 			double gravity = self.getGravity();
 			self.setDeltaMovement(self.getDeltaMovement().add(pull.x * gravity, (pull.y + 1.0) * gravity, pull.z * gravity));
 		}
