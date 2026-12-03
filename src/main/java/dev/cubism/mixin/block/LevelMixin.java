@@ -119,7 +119,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 
 	@Unique
 	private BlockPos cubism$lightOwner(BlockPos pos) {
-		SeamLayout layout = SeamLayout.of((Level) (Object) this);
+		SeamLayout layout = SeamLayout.at((Level) (Object) this, pos);
 		if (layout == null || !layout.inRegion(pos.getX(), pos.getZ())) {
 			return pos;
 		}
@@ -151,7 +151,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		if (owner == null) {
 			return state;
 		}
-		SeamLayout layout = this.cubism$seams();
+		SeamLayout layout = this.cubism$seams(pos);
 		return SeamStates.turn(layout, this.getBlockState(owner), layout.faceIndexAt(owner.getX()), layout.faceIndexAt(pos.getX()));
 	}
 
@@ -173,7 +173,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	@Unique
 	private @Nullable BlockPos cubism$clientOwner(BlockPos pos) {
 		Level level = (Level) (Object) this;
-		return level.isClientSide() ? this.cubism$loadedOwner(SeamLayout.of(level), pos) : null;
+		return level.isClientSide() ? this.cubism$loadedOwner(SeamLayout.at(level, pos), pos) : null;
 	}
 
 	/**
@@ -186,7 +186,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 			cir.setReturnValue(false);
 			return;
 		}
-		SeamLayout layout = this.cubism$seams();
+		SeamLayout layout = this.cubism$seams(pos);
 		if (layout == null || cubism$surelyInside(layout, pos)) {
 			return;
 		}
@@ -233,7 +233,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		if (!ownerState.is(Blocks.MOVING_PISTON)) {
 			return;
 		}
-		SeamLayout layout = this.cubism$seams();
+		SeamLayout layout = this.cubism$seams(pos);
 		int from = layout.faceIndexAt(pos.getX());
 		int to = layout.faceIndexAt(owner.getX());
 		((Level) (Object) this).setBlockEntity(MovingPistonBlock.newMovingBlockEntity(
@@ -250,7 +250,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	 */
 	@Inject(method = "updateNeighbourForOutputSignal", at = @At("TAIL"))
 	private void cubism$outputSignalAcrossSeam(BlockPos pos, Block changedBlock, CallbackInfo ci) {
-		SeamLayout layout = this.cubism$seams();
+		SeamLayout layout = this.cubism$seams(pos);
 		if (layout == null) {
 			return;
 		}
@@ -292,14 +292,14 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		if (!level.isClientSide() || SeamInteraction.predicting()) {
 			return false;
 		}
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		return layout != null && layout.inRegion(pos.getX(), pos.getZ()) && !layout.insideWedge(pos.getX(), pos.getY(), pos.getZ());
 	}
 
 	/** The owner position of a position outside its wedge on the server, when its chunk is loaded, else null. */
 	@Unique
 	private @Nullable BlockPos cubism$loadedOwner(BlockPos pos) {
-		return this.cubism$loadedOwner(this.cubism$seams(), pos);
+		return this.cubism$loadedOwner(this.cubism$seams(pos), pos);
 	}
 
 	@Unique
@@ -333,7 +333,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	/** True inside a wedge when a piston line of 12 blocks can reach across a seam. */
 	@Unique
 	private boolean cubism$nearSeam(BlockPos pos) {
-		SeamLayout layout = this.cubism$serverSeams;
+		SeamLayout layout = this.cubism$serverSeams.gridAt(pos.getX(), pos.getZ());
 		if (!layout.inRegion(pos.getX(), pos.getZ())) {
 			return false;
 		}
@@ -341,7 +341,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 	}
 
 	@Unique
-	private @Nullable SeamLayout cubism$seams() {
+	private @Nullable SeamLayout cubism$seams(BlockPos pos) {
 		// The layout of a cube level is known once the level makes its random state. From then on, the answer is final.
 		if (!this.cubism$seamsResolved && (Object) this instanceof ServerLevel level) {
 			this.cubism$serverSeams = SeamLayout.of(level);
@@ -349,8 +349,8 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 				|| !(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator && SeamLayout.isSeam(generator));
 		}
 		if (this.cubism$serverSeams == null && SeamInteraction.predicting() && ((Level) (Object) this).isClientSide()) {
-			return SeamLayout.of((Level) (Object) this);
+			return SeamLayout.at((Level) (Object) this, pos);
 		}
-		return this.cubism$serverSeams;
+		return this.cubism$serverSeams == null ? null : this.cubism$serverSeams.gridAt(pos.getX(), pos.getZ());
 	}
 }

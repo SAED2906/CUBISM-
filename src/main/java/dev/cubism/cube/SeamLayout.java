@@ -4,6 +4,7 @@ import dev.cubism.CubismMod;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import dev.cubism.time.CubeTime;
 import dev.cubism.worldgen.CubeSettings;
+import dev.cubism.worldgen.GridWorldgen;
 import dev.cubism.worldgen.structure.SeamFold;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.core.BlockPos;
@@ -16,10 +17,14 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import org.jspecify.annotations.Nullable;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 
 /**
@@ -76,6 +81,10 @@ public final class SeamLayout {
 	/** True for the Nether, whose 3D terrain noise is read in the frame of each face, see {@link SeamDensity}. */
 	public final boolean nether;
 	private final CelestialWorlds.@Nullable Definition celestialWorld;
+	private final int firstFaceX;
+	private final BlockPos spaceOrigin;
+	private final int spaceHalf;
+	private final List<SeamLayout> grids;
 	public final SeamFold fold;
 	public final CubeGravity gravity;
 	public final int innerBedrockRadius;
@@ -87,17 +96,26 @@ public final class SeamLayout {
 	public SeamLayout(int diameterChunks) {
 		this(
 			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
-			CubePlanetMath.getInnerBedrockRadius(diameterChunks), false, null, null
+			CubePlanetMath.getInnerBedrockRadius(diameterChunks), false, null, null, 0
 		);
 	}
 
 	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, boolean nether,
-		CelestialWorlds.@Nullable Definition celestialWorld, @Nullable SeamLayout home) {
+		CelestialWorlds.@Nullable Definition celestialWorld, @Nullable SeamLayout home, int firstFaceX) {
 		this.nether = nether;
 		this.celestialWorld = celestialWorld;
 		this.radius = radius;
 		this.surfaceY = surfaceY;
 		this.centerY = surfaceY - radius;
+		this.firstFaceX = firstFaceX;
+		if (home == null || celestialWorld == null || firstFaceX == 0) {
+			this.spaceOrigin = new BlockPos(SPACE_X, this.centerY, 0);
+			this.spaceHalf = SPACE_HALF;
+		} else {
+			Vec3 center = celestialWorld.body(home).center();
+			this.spaceOrigin = home.spaceOrigin.offset((int) center.x, (int) center.y, (int) center.z);
+			this.spaceHalf = celestialWorld.radius() + 384;
+		}
 		this.openHeight = openHeight;
 		this.innerBedrockRadius = innerBedrockRadius;
 		this.spacing = (Math.floorDiv(this.radius + openHeight, 16) + 1) * 32;
@@ -113,13 +131,38 @@ public final class SeamLayout {
 		this.fold = new SeamFold(this);
 		this.gravity = celestialWorld == null
 			? new CubeGravity(this)
-			: new CubeGravity(this, SolarSystem.fromCompanion(celestialWorld, java.util.Objects.requireNonNull(home)));
+			: new CubeGravity(this, SolarSystem.fromCompanion(celestialWorld, Objects.requireNonNull(home)));
+		this.grids = nether || celestialWorld != null ? List.of() : CelestialWorlds.COMPANIONS.stream()
+			.map(definition -> embedded(definition, this)).toList();
 	}
 
 	/** A companion stores its own six wedges and uses the same space axes as the overworld. */
 	public static SeamLayout companion(CelestialWorlds.Definition definition, SeamLayout home) {
 		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
-			1, false, definition, home);
+			1, false, definition, home, 0);
+	}
+
+	private static SeamLayout embedded(CelestialWorlds.Definition definition, SeamLayout home) {
+		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
+			1, false, definition, home, definition.storageX());
+	}
+
+	public List<SeamLayout> grids() {
+		return this.grids;
+	}
+
+	public SeamLayout gridAt(int x, int z) {
+		for (int i = 0; i < this.grids.size(); i++) {
+			SeamLayout grid = this.grids.get(i);
+			if (grid.inRegion(x, z) || grid.inSpace(x, z)) {
+				return grid;
+			}
+		}
+		return this;
+	}
+
+	public Identifier gridId() {
+		return this.celestialWorld == null ? Level.OVERWORLD.identifier() : this.celestialWorld.id();
 	}
 
 	public boolean isCompanion() {
@@ -133,7 +176,7 @@ public final class SeamLayout {
 	 */
 	public static SeamLayout nether(SeamLayout overworld) {
 		int radius = overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL;
-		return new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, radius - NETHER_DEPTH_SPAN, true, null, null);
+		return new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, radius - NETHER_DEPTH_SPAN, true, null, null, 0);
 	}
 
 	/** The radius of the overworld cube that this cube belongs to. */
@@ -218,11 +261,13 @@ public final class SeamLayout {
 		SeamLayout layout = of(level);
 		if (layout != null) {
 			SERVER_LEVELS.put(level.dimension(), layout);
+			GridWorldgen.register(level, layout);
 		}
 	}
 
 	public static void clearServerLevels() {
 		SERVER_LEVELS.clear();
+		GridWorldgen.clear();
 	}
 
 	/** The layouts that the server sent to this client, or null. The client sets them on join and clears them on leave. */
@@ -244,6 +289,19 @@ public final class SeamLayout {
 		return dimension == Level.OVERWORLD ? clientOverworld : dimension == Level.NETHER ? clientNether : clientCompanions.get(dimension);
 	}
 
+	public static @Nullable SeamLayout of(Entity entity) {
+		return at(entity.level(), entity.getBlockX(), entity.getBlockZ());
+	}
+
+	public static @Nullable SeamLayout at(Level level, BlockPos position) {
+		return at(level, position.getX(), position.getZ());
+	}
+
+	public static @Nullable SeamLayout at(Level level, int x, int z) {
+		SeamLayout root = of(level);
+		return root == null ? null : root.gridAt(x, z);
+	}
+
 	/** Row-major 3x3 matrix of the rotation that turns the UP face onto {@code face}. */
 	private static int[] rotation(Direction face) {
 		return switch (face) {
@@ -261,7 +319,19 @@ public final class SeamLayout {
 	}
 
 	public int offsetX(int faceIndex) {
-		return faceIndex == SPACE ? SPACE_X : faceIndex * this.spacing;
+		return faceIndex == SPACE ? this.spaceOrigin.getX() : this.firstFaceX + faceIndex * this.spacing;
+	}
+
+	public int offsetY(int face) {
+		return face == SPACE ? this.spaceOrigin.getY() : this.centerY;
+	}
+
+	public int offsetZ(int face) {
+		return face == SPACE ? this.spaceOrigin.getZ() : 0;
+	}
+
+	public int spaceHalf() {
+		return this.spaceHalf;
 	}
 
 	/** True when this cube has a space region: the overworld. The Nether has a roof. */
@@ -270,12 +340,17 @@ public final class SeamLayout {
 	}
 
 	public boolean inSpace(int storageX, int storageZ) {
-		return this.hasSpace() && Math.abs(storageX - SPACE_X) < SPACE_HALF && Math.abs(storageZ) < SPACE_HALF;
+		return this.hasSpace() && Math.abs(storageX - this.spaceOrigin.getX()) < this.spaceHalf && Math.abs(storageZ - this.spaceOrigin.getZ()) < this.spaceHalf;
 	}
 
 	/** The region of a storage X: {@link #SPACE}, else the face strip, clamped to a valid face as {@link #faceIndexAt}. */
+	public int regionOrFace(int x, int z) {
+		int region = this.regionAt(x, z);
+		return region >= 0 ? region : this.faceIndexAt(x);
+	}
+
 	public int regionOfX(int storageX) {
-		return this.hasSpace() && Math.abs(storageX - SPACE_X) < SPACE_HALF ? SPACE : this.faceIndexAt(storageX);
+		return this.hasSpace() && Math.abs(storageX - this.spaceOrigin.getX()) < this.spaceHalf ? SPACE : this.faceIndexAt(storageX);
 	}
 
 	/** The region of a storage column: a face index, {@link #SPACE}, or -1 for none. */
@@ -285,7 +360,7 @@ public final class SeamLayout {
 
 	/** Face region that contains storage X. The result is clamped to a valid face. */
 	public int faceIndexAt(int storageX) {
-		int index = Math.floorDiv(storageX + this.spacing / 2, this.spacing);
+		int index = Math.floorDiv(storageX - this.firstFaceX + this.spacing / 2, this.spacing);
 		return Math.clamp(index, 0, FACES.length - 1);
 	}
 
@@ -306,7 +381,7 @@ public final class SeamLayout {
 	}
 
 	public boolean inRegion(int storageX, int storageZ) {
-		int index = Math.floorDiv(storageX + this.spacing / 2, this.spacing);
+		int index = Math.floorDiv(storageX - this.firstFaceX + this.spacing / 2, this.spacing);
 		return index >= 0 && index < FACES.length && Math.abs(storageZ) < this.spacing / 2;
 	}
 
@@ -314,10 +389,11 @@ public final class SeamLayout {
 	public void toCube(int faceIndex, int sx, int sy, int sz, int[] out) {
 		int[] m = this.rotations[faceIndex];
 		int x = sx - this.offsetX(faceIndex);
-		int y = sy - this.centerY;
-		out[0] = m[0] * x + m[1] * y + m[2] * sz;
-		out[1] = m[3] * x + m[4] * y + m[5] * sz + this.centerY;
-		out[2] = m[6] * x + m[7] * y + m[8] * sz;
+		int y = sy - this.offsetY(faceIndex);
+		int z = sz - this.offsetZ(faceIndex);
+		out[0] = m[0] * x + m[1] * y + m[2] * z;
+		out[1] = m[3] * x + m[4] * y + m[5] * z + this.centerY;
+		out[2] = m[6] * x + m[7] * y + m[8] * z;
 	}
 
 	/** Writes the storage position of a cube position, in the region of the given face, into {@code out}. */
@@ -325,8 +401,8 @@ public final class SeamLayout {
 		int[] m = this.rotations[faceIndex];
 		int y = cy - this.centerY;
 		out[0] = m[0] * cx + m[3] * y + m[6] * cz + this.offsetX(faceIndex);
-		out[1] = m[1] * cx + m[4] * y + m[7] * cz + this.centerY;
-		out[2] = m[2] * cx + m[5] * y + m[8] * cz;
+		out[1] = m[1] * cx + m[4] * y + m[7] * cz + this.offsetY(faceIndex);
+		out[2] = m[2] * cx + m[5] * y + m[8] * cz + this.offsetZ(faceIndex);
 	}
 
 	/**
@@ -336,8 +412,8 @@ public final class SeamLayout {
 	public Vec3 storageToCube(int faceIndex, double x, double y, double z) {
 		int[] m = this.rotations[faceIndex];
 		double lx = x - this.offsetX(faceIndex) - 0.5;
-		double ly = y - this.centerY - 0.5;
-		double lz = z - 0.5;
+		double ly = y - this.offsetY(faceIndex) - 0.5;
+		double lz = z - this.offsetZ(faceIndex) - 0.5;
 		return new Vec3(
 			m[0] * lx + m[1] * ly + m[2] * lz + 0.5,
 			m[3] * lx + m[4] * ly + m[5] * lz + 0.5,
@@ -367,8 +443,8 @@ public final class SeamLayout {
 		int[] m = this.rotations[face];
 		return new Vec3(
 			m[0] * x + m[3] * y + m[6] * z + this.offsetX(face) + 0.5,
-			m[1] * x + m[4] * y + m[7] * z + this.centerY + 0.5,
-			m[2] * x + m[5] * y + m[8] * z + 0.5
+			m[1] * x + m[4] * y + m[7] * z + this.offsetY(face) + 0.5,
+			m[2] * x + m[5] * y + m[8] * z + this.offsetZ(face) + 0.5
 		);
 	}
 
@@ -402,7 +478,7 @@ public final class SeamLayout {
 		int[] m = this.rotations[face];
 		return new Vec3(
 			m[0] * x + m[3] * y + m[6] * z + this.offsetX(face) + 0.5,
-			m[1] * x + m[4] * y + m[7] * z + this.centerY + 0.5,
+			m[1] * x + m[4] * y + m[7] * z + this.offsetY(face) + 0.5,
 			m[2] * x + m[5] * y + m[8] * z + 0.5
 		);
 	}
@@ -476,8 +552,8 @@ public final class SeamLayout {
 				m[i * 3 + j] = sum;
 			}
 		}
-		int[] from = {this.offsetX(fromFace), this.centerY, 0};
-		int[] to = {this.offsetX(toFace), this.centerY, 0};
+		int[] from = {this.offsetX(fromFace), this.offsetY(fromFace), this.offsetZ(fromFace)};
+		int[] to = {this.offsetX(toFace), this.offsetY(toFace), this.offsetZ(toFace)};
 		for (int i = 0; i < 3; i++) {
 			int t = to[i];
 			int rowSum = 0;
@@ -525,8 +601,8 @@ public final class SeamLayout {
 	public Vec3 cubeOffset(int region, double x, double y, double z) {
 		int[] m = this.rotations[region];
 		double lx = x - this.offsetX(region) - 0.5;
-		double ly = y - this.centerY - 0.5;
-		double lz = z - 0.5;
+		double ly = y - this.offsetY(region) - 0.5;
+		double lz = z - this.offsetZ(region) - 0.5;
 		return new Vec3(m[0] * lx + m[1] * ly + m[2] * lz, m[3] * lx + m[4] * ly + m[5] * lz, m[6] * lx + m[7] * ly + m[8] * lz);
 	}
 
@@ -799,8 +875,8 @@ public final class SeamLayout {
 		if (level + reach < this.stratosphereTop() && this.storable(face, p, reach + STRIP_LEAVE_MARGIN)) {
 			return;
 		}
-		int x = cube[0] + SPACE_X;
-		int z = cube[2];
+		int x = cube[0] + this.offsetX(SPACE);
+		int z = cube[2] + this.offsetZ(SPACE);
 		for (int chunkX = Math.floorDiv(x - reach, 16); chunkX <= Math.floorDiv(x + reach, 16); chunkX++) {
 			for (int chunkZ = Math.floorDiv(z - reach, 16); chunkZ <= Math.floorDiv(z + reach, 16); chunkZ++) {
 				long dx = Math.max(0, Math.abs(x - (chunkX * 16 + 8)) - 8);

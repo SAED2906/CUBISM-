@@ -128,7 +128,8 @@ public final class CubeNetworking {
 		});
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-			if (SeamLayout.of(server.overworld()) != null) {
+			SeamLayout root = SeamLayout.of(server.overworld());
+			if (root != null) {
 				CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
 				ServerLevel nether = server.getLevel(Level.NETHER);
 				List<Identifier> companions = CelestialWorlds.COMPANIONS.stream()
@@ -137,22 +138,19 @@ public final class CubeNetworking {
 					.toList();
 				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(),
 					nether != null && SeamLayout.of(nether) != null, companions));
-				sendPlanetMap(server.overworld(), handler);
-				for (CelestialWorlds.Definition body : CelestialWorlds.COMPANIONS) {
-					ServerLevel level = server.getLevel(body.dimension());
-					if (level != null && companions.contains(body.id())) {
-						sendPlanetMap(level, handler);
-					}
+				sendPlanetMap(server.overworld(), root, handler);
+				for (SeamLayout grid : root.grids()) {
+					sendPlanetMap(server.overworld(), grid, handler);
 				}
 			}
 		});
 	}
 
-	private static void sendPlanetMap(ServerLevel level, net.minecraft.server.network.ServerGamePacketListenerImpl handler) {
-		PlanetMap.of(level).thenAccept(data -> level.getServer().execute(() -> {
+	private static void sendPlanetMap(ServerLevel level, SeamLayout grid, net.minecraft.server.network.ServerGamePacketListenerImpl handler) {
+		PlanetMap.of(level, grid).thenAccept(data -> level.getServer().execute(() -> {
 			ServerPlayer player = handler.getPlayer();
 			if (player.connection == handler && ServerPlayNetworking.canSend(player, PlanetPayload.TYPE)) {
-				ServerPlayNetworking.send(player, new PlanetPayload(level.dimension().identifier(), data));
+				ServerPlayNetworking.send(player, new PlanetPayload(grid.gridId(), data));
 			}
 		})).exceptionally(error -> {
 			org.slf4j.LoggerFactory.getLogger("cubism").error("Could not generate planet map for " + level.dimension().identifier(), error);

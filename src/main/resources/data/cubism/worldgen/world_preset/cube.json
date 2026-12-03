@@ -38,17 +38,6 @@
         },
         "settings": "cubism:seam_nether"
       }
-    },
-    "cubism:moon": {
-      "type": "cubism:cube_overworld",
-      "generator": {
-        "type": "minecraft:noise",
-        "biome_source": {
-          "type": "minecraft:fixed",
-          "biome": "cubism:lunar_highlands"
-        },
-        "settings": "cubism:moon"
-      }
     }
   }
 }

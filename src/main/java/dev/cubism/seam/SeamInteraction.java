@@ -244,7 +244,7 @@ public final class SeamInteraction {
 	 * edge at the next face, the turned downward direction gives the facing instead.
 	 */
 	public static @Nullable Vec3 placerFacing(Level level, @Nullable Player player, BlockPos pos) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, pos);
 		int[] m = layout == null || player == null ? null
 			: regionMotion(layout, player.getX(), player.getZ(), pos.getX() + 0.5, pos.getZ() + 0.5);
 		if (m == null) {
@@ -264,7 +264,7 @@ public final class SeamInteraction {
 	 * does not change entity section or chunk.
 	 */
 	public static void withTargetShown(Entity mob, @Nullable Entity target, Runnable action) {
-		SeamLayout layout = target == null ? null : SeamLayout.of(mob.level());
+		SeamLayout layout = target == null ? null : SeamLayout.of(mob);
 		int[] m = layout == null ? null : regionMotion(layout, target.getX(), target.getZ(), mob.getX(), mob.getZ());
 		if (m == null) {
 			action.run();

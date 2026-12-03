@@ -23,7 +23,7 @@ public final class CubeScan {
 	 */
 	public static ChunkPos center(ServerPlayer player) {
 		ChunkPos own = player.chunkPosition();
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.of(player);
 		if (layout == null || !layout.inSpace(player.getBlockX(), player.getBlockZ())) {
 			return own;
 		}

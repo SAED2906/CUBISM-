@@ -60,7 +60,7 @@ public final class GravityHud {
 			return;
 		}
 		LocalPlayer player = client.player;
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.of(player);
 		if (layout == null || !layout.hasSpace()) {
 			lines = List.of(new Line("Cubism gravity", WHITE), new Line("Enter a Cubism overworld", DIM));
 			return;

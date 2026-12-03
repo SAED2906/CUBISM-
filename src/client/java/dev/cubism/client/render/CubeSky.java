@@ -276,7 +276,7 @@ public final class CubeSky {
 	 * the up come from the body center, the same point as the attribute probe of the camera (see CameraMixin).
 	 */
 	public static void extract(ClientLevel level, Vec3 camera, Vec3 body, double ticks) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, Mth.floor(camera.x), Mth.floor(camera.z));
 		CubeTime.State time = ((CubeTimeLevel) level).cubism$cubeTime();
 		active = layout != null && time != null;
 		if (!active) {
@@ -301,8 +301,8 @@ public final class CubeSky {
 		}
 		// About the center of the cube, which is the center of a block (see CubeTime.surfaceNormal).
 		double x = camera.x - layout.offsetX(face) - 0.5;
-		double y = camera.y - layout.centerY - 0.5;
-		double z = camera.z - 0.5;
+		double y = camera.y - layout.offsetY(face) - 0.5;
+		double z = camera.z - layout.offsetZ(face) - 0.5;
 		// The fog of vanilla at the camera follows the local time there, which the shader needs to match the horizon.
 		long cameraTicks = Math.floorMod((long) ticks + CubeTime.offsetTicks(layout, body.x, body.y, body.z), CubeTime.DAY_TICKS);
 		double cubeX = m[0] * x + m[1] * y + m[2] * z;

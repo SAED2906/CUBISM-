@@ -32,7 +32,7 @@ public abstract class AbstractBoatMixin {
 		if (this.status != AbstractBoat.Status.IN_AIR) {
 			return;
 		}
-		SeamLayout layout = SeamLayout.of(self.level());
+		SeamLayout layout = SeamLayout.of(self);
 		Vec3 pull = layout == null ? null : SeamCrossing.spacePull(layout, self);
 		if (pull == null) {
 			pull = ((GravityEntityAccess) self).cubism$edgePull();
@@ -51,7 +51,7 @@ public abstract class AbstractBoatMixin {
 	@Inject(method = "isUnderwater", at = @At("HEAD"), cancellable = true)
 	private void cubism$underwaterOnCurve(CallbackInfoReturnable<AbstractBoat.Status> cir) {
 		AbstractBoat self = (AbstractBoat) (Object) this;
-		SeamLayout layout = SeamLayout.of(self.level());
+		SeamLayout layout = SeamLayout.of(self);
 		if (layout == null || !layout.inRoundedEdgeBand(Mth.floor(self.getX()), Mth.floor(self.getZ()))) {
 			return;
 		}

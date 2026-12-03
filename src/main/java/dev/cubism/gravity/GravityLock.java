@@ -140,7 +140,7 @@ public final class GravityLock {
 	 * (see {@code BlockCollisionsMixin}). Only inside the inner bedrock cube, the core, does the void still kill.
 	 */
 	public static boolean fallsOn(Entity entity) {
-		SeamLayout layout = locked(entity) ? SeamLayout.of(entity.level()) : null;
+		SeamLayout layout = locked(entity) ? SeamLayout.of(entity) : null;
 		if (layout == null) {
 			return false;
 		}

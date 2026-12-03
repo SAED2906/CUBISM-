@@ -25,7 +25,7 @@ public final class SeamLight {
 	private SeamLight() {}
 
 	public static void onChunkLoad(ServerLevel level, LevelChunk chunk) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, chunk.getPos().getMiddleBlockX(), chunk.getPos().getMiddleBlockZ());
 		if (layout == null) {
 			return;
 		}

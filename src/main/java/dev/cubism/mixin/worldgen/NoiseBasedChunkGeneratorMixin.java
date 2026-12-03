@@ -10,6 +10,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.cubism.CubismMod;
 import dev.cubism.core.CoreCavern;
 import dev.cubism.worldgen.CubeSettings;
+import dev.cubism.worldgen.GridWorldgen;
 import dev.cubism.worldgen.structure.SeamFold;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
@@ -305,15 +306,28 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		@Nullable WorldGenRegion carverRegion, Set<Holder<Biome>> possibleBiomes, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
 	) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && layout.inSpace(chunk.getPos().getMiddleBlockX(), chunk.getPos().getMiddleBlockZ())) {
+		if (layout == null) {
+			return;
+		}
+		int x = chunk.getPos().getMiddleBlockX();
+		int z = chunk.getPos().getMiddleBlockZ();
+		if (layout.inSpace(x, z)) {
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
+			return;
+		}
+		SeamLayout grid = layout.gridAt(x, z);
+		GridWorldgen binding = grid == layout ? null : GridWorldgen.of(grid);
+		if (binding != null) {
+			cir.setReturnValue(binding.generator().buildTerrain(chunk, blender, binding.randomState(), structureManager,
+				biomeManager.withDifferentSource((bx, by, bz) -> binding.biome()), null, Set.of(binding.biome())));
 		}
 	}
 
 	@Inject(method = "spawnOriginalMobs", at = @At("HEAD"), cancellable = true)
 	private void cubism$noMobsInSpace(WorldGenRegion region, CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && layout.inSpace(region.getCenter().getMiddleBlockX(), region.getCenter().getMiddleBlockZ())) {
+		if (layout != null && (layout.inSpace(region.getCenter().getMiddleBlockX(), region.getCenter().getMiddleBlockZ())
+			|| layout.gridAt(region.getCenter().getMiddleBlockX(), region.getCenter().getMiddleBlockZ()) != layout)) {
 			ci.cancel();
 		}
 	}
@@ -325,7 +339,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			return future;
 		}
 		return future.thenApply(chunk -> {
-			clearOutsideWedge(chunk, layout);
+			clearOutsideWedge(chunk, layout.gridAt(chunk.getPos().getMiddleBlockX(), chunk.getPos().getMiddleBlockZ()));
 			return chunk;
 		});
 	}

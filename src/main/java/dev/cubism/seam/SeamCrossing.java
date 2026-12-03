@@ -87,8 +87,8 @@ public final class SeamCrossing {
 	private SeamCrossing() {}
 
 	public static void tick(ServerLevel level) {
-		SeamLayout layout = SeamLayout.of(level);
-		if (layout == null) {
+		SeamLayout root = SeamLayout.of(level);
+		if (root == null) {
 			return;
 		}
 		List<Entity> crossing = new ArrayList<>();
@@ -103,6 +103,7 @@ public final class SeamCrossing {
 			if (entity.isPassenger() || entity instanceof Player player && flies(player) || entity instanceof AbstractMinecart guided && GUIDED.containsKey(guided)) {
 				continue;
 			}
+			SeamLayout layout = root.gridAt(entity.getBlockX(), entity.getBlockZ());
 			Vec3 middle = entity.getBoundingBox().getCenter();
 			int region = SeamInteraction.regionFace(layout, middle.x, middle.z);
 			int toSpace = spaceTarget(layout, entity, region, entity instanceof ServerPlayer || ridden(entity) != null ? PLAYER_SPACE_SLACK : 0.0);
@@ -163,6 +164,7 @@ public final class SeamCrossing {
 		}
 		for (int i = 0; i < crossing.size(); i++) {
 			Entity entity = crossing.get(i);
+			SeamLayout layout = root.gridAt(entity.getBlockX(), entity.getBlockZ());
 			Vec3 to = transitions.get(i).position();
 			int toFace = SeamInteraction.regionFace(layout, to.x, to.z);
 			if (toFace == SeamLayout.SPACE) {
@@ -496,7 +498,7 @@ public final class SeamCrossing {
 	 * pulls toward the edge farther out pulls away from it as a flat rail there does.
 	 */
 	public static @Nullable Vec3 slopePull(AbstractMinecart cart, RailShape shape, double slideSpeed) {
-		SeamLayout layout = SeamLayout.of(cart.level());
+		SeamLayout layout = SeamLayout.of(cart);
 		if (layout == null) {
 			return null;
 		}
@@ -647,7 +649,7 @@ public final class SeamCrossing {
 	 * The crosshair starts there, so rays of the server that must hit the same block start there too.
 	 */
 	public static Vec3 shownEye(Player player, Vec3 vanillaEye) {
-		SeamLayout layout = SeamLayout.of(player.level());
+		SeamLayout layout = SeamLayout.of(player);
 		if (layout == null || GravityLock.locked(player)) {
 			return vanillaEye;
 		}
@@ -746,7 +748,10 @@ public final class SeamCrossing {
 		Vec3 away = SeamInteraction.rotate(m, new Vec3(0.0, -1.0, 0.0));
 		float yRot;
 		float xRot;
-		if (entity instanceof Player) {
+		if (entity instanceof Player && m[0] == 1 && m[4] == 1 && m[8] == 1) {
+			yRot = entity.getYRot();
+			xRot = entity.getXRot();
+		} else if (entity instanceof Player) {
 			// The camera keeps the exact turned look. A look along the edge normal turns vertical, where it gives no
 			// yaw, so the away direction gives it.
 			Vec3 heading = look.x * look.x + look.z * look.z < 1.0E-6 ? away : look;

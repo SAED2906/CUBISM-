@@ -3,6 +3,7 @@ package dev.cubism.client.compat.sodium.mixin;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import dev.cubism.client.SeamClient;
+import dev.cubism.cube.SeamLayout;
 import dev.cubism.client.compat.sodium.SeamFaces;
 import net.caffeinemc.mods.sodium.client.SodiumClientMod;
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
@@ -49,8 +50,11 @@ public abstract class SodiumWorldRendererMixin {
 
 	@Shadow public void reload() {}
 
+	@org.spongepowered.asm.mixin.Unique private SeamLayout cubism$builtFor;
+
 	@Inject(method = "initRenderer", at = @At("HEAD"), cancellable = true)
 	private void cubism$initFaces(CallbackInfo ci) {
+		this.cubism$builtFor = SeamClient.layout;
 		if (SeamClient.layout == null) {
 			return;
 		}
@@ -96,7 +100,7 @@ public abstract class SodiumWorldRendererMixin {
 		if (SeamClient.layout == null) {
 			return;
 		}
-		if (!SeamFaces.active()) {
+		if (!SeamFaces.active() || this.cubism$builtFor != SeamClient.layout) {
 			this.reload();
 		}
 		int face = SeamFaces.faceOfCamera(camera);

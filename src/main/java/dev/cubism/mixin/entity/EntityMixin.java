@@ -81,7 +81,7 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	 */
 	@Inject(method = "applyGravity", at = @At("HEAD"), cancellable = true)
 	private void cubism$edgeGravity(CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of(this.level);
+		SeamLayout layout = SeamLayout.of((Entity) (Object) this);
 		Vec3 space = layout == null ? null : SeamCrossing.spacePull(layout, (Entity) (Object) this);
 		if (space != null) {
 			this.setDeltaMovement(this.getDeltaMovement().add(space.scale(this.getGravity())));
@@ -98,7 +98,7 @@ public abstract class EntityMixin implements GravityEntityAccess {
 
 	@Inject(method = "checkBelowWorld", at = @At("HEAD"), cancellable = true)
 	private void cubism$lockedFallGoesOn(CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of(this.level);
+		SeamLayout layout = SeamLayout.of((Entity) (Object) this);
 		// Space has no bottom: its storage Y is the cube Y, which goes far below the bottom of the world.
 		if (GravityLock.fallsOn((Entity) (Object) this)
 			|| layout != null && layout.regionAt(Mth.floor(this.position.x), Mth.floor(this.position.z)) == SeamLayout.SPACE) {
@@ -108,7 +108,7 @@ public abstract class EntityMixin implements GravityEntityAccess {
 
 	@Override
 	public @Nullable Vec3 cubism$edgePull() {
-		SeamLayout layout = SeamLayout.of(this.level);
+		SeamLayout layout = SeamLayout.of((Entity) (Object) this);
 		if (layout == null) {
 			return null;
 		}
@@ -129,7 +129,7 @@ public abstract class EntityMixin implements GravityEntityAccess {
 
 	@Unique
 	private boolean cubism$onCurve() {
-		SeamLayout layout = SeamLayout.of(this.level);
+		SeamLayout layout = SeamLayout.of((Entity) (Object) this);
 		return layout != null && layout.inRoundedEdgeBand(Mth.floor(this.position.x), Mth.floor(this.position.z));
 	}
 
@@ -171,7 +171,7 @@ public abstract class EntityMixin implements GravityEntityAccess {
 
 	@WrapOperation(method = "pick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;clip(Lnet/minecraft/world/level/ClipContext;)Lnet/minecraft/world/phys/BlockHitResult;"))
 	private BlockHitResult cubism$pickAcrossSeams(Level level, ClipContext context, Operation<BlockHitResult> original) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.of((Entity) (Object) this);
 		return layout == null ? original.call(level, context) : SeamInteraction.clip(level, layout, context);
 	}
 
@@ -216,13 +216,13 @@ public abstract class EntityMixin implements GravityEntityAccess {
 		at = @At("RETURN")
 	)
 	private static List<VoxelShape> cubism$stripWalls(List<VoxelShape> colliders, @Local(argsOnly = true) @Nullable Entity source, @Local(argsOnly = true) Level level, @Local(argsOnly = true) AABB box) {
-		SeamLayout layout = source == null ? null : SeamLayout.of(level);
+		SeamLayout layout = source == null ? null : SeamLayout.of(source);
 		Vec3 center = box.getCenter();
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, center.x, center.z);
-		if (face < 0) {
+		if (face < 0 || face == SeamLayout.SPACE && layout.isCompanion()) {
 			return colliders;
 		}
-		double half = face == SeamLayout.SPACE ? SeamLayout.SPACE_HALF : layout.spacing / 2.0;
+		double half = face == SeamLayout.SPACE ? layout.spaceHalf() : layout.spacing / 2.0;
 		double minX = layout.offsetX(face) - half;
 		double maxX = layout.offsetX(face) + half;
 		double reach = Math.max(Math.max(box.getXsize(), box.getZsize()), 1.0) * 2.0;
@@ -241,7 +241,7 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	/** This entity moved into the face region of {@code (x, z)}, or null when it is already in that region. */
 	@Unique
 	private @Nullable Vec3 cubism$positionInRegionOf(double x, double z) {
-		SeamLayout layout = SeamLayout.of(this.level);
+		SeamLayout layout = SeamLayout.of((Entity) (Object) this);
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, this.position.x, this.position.z, x, z);
 		return m == null ? null : SeamInteraction.move(m, this.position);
 	}

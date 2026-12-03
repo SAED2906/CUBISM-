@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class EntityTickHoldMixin {
 	@WrapMethod(method = "tickNonPassenger")
 	private void cubism$holdNearMissingSeam(Entity entity, Operation<Void> original) {
-		SeamLayout layout = entity instanceof Player ? null : SeamLayout.of((ServerLevel) (Object) this);
+		SeamLayout layout = entity instanceof Player ? null : SeamLayout.of(entity);
 		if (layout == null || !SeamInteraction.ownerMissing((ServerLevel) (Object) this, layout, entity.getBoundingBox().inflate(1.0))) {
 			original.call(entity);
 		}

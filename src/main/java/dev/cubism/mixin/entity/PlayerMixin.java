@@ -39,7 +39,7 @@ public abstract class PlayerMixin extends LivingEntity {
 	/** A block across a seam is stored in another face region, but the player reaches it where it shows. */
 	@Inject(method = "isWithinBlockInteractionRange", at = @At("RETURN"), cancellable = true)
 	private void cubism$reachAcrossSeams(BlockPos pos, double buffer, CallbackInfoReturnable<Boolean> cir) {
-		SeamLayout layout = cir.getReturnValueZ() ? null : SeamLayout.of(this.level());
+		SeamLayout layout = cir.getReturnValueZ() ? null : SeamLayout.of(this);
 		BlockPos shown = layout == null ? null : SeamInteraction.inRegionOf(layout, pos, this.getBlockX());
 		if (shown != null) {
 			double maxRange = ((Player) (Object) this).blockInteractionRange() + buffer;
@@ -70,7 +70,7 @@ public abstract class PlayerMixin extends LivingEntity {
 	/** The box moved into the region of the player, or null when it is there already. */
 	@Unique
 	private @Nullable AABB cubism$shownBox(AABB box) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.of(this);
 		AABB shown = layout == null ? box : SeamInteraction.intoRegionOf(layout, box, this.getX(), this.getZ());
 		return shown == box ? null : shown;
 	}
@@ -79,7 +79,7 @@ public abstract class PlayerMixin extends LivingEntity {
 	private void cubism$extraKnockbackAcrossSeam(
 		LivingEntity target, double power, double xd, double zd, DamageSource source, float damage, boolean comesFromEffect, Operation<Void> original
 	) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.of(this);
 		Vec3 direction = layout == null ? new Vec3(xd, 0.0, zd)
 			: SeamInteraction.turnIntoRegionOf(layout, new Vec3(xd, 0.0, zd), this.getX(), this.getZ(), target.getX(), target.getZ());
 		original.call(target, power, direction.x, direction.z, source, damage, comesFromEffect);
@@ -88,7 +88,7 @@ public abstract class PlayerMixin extends LivingEntity {
 	// A sweep also hits the entities that show next to the target across a seam.
 	@WrapOperation(method = "doSweepAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))
 	private <T> List<T> cubism$sweepAcrossSeams(Level level, Class<T> type, AABB box, Operation<List<T>> original) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.of(this);
 		Vec3 center = box.getCenter();
 		return layout == null ? original.call(level, type, box) : SeamInteraction.acrossSeams(layout, center.x, center.z, box, area -> original.call(level, type, area));
 	}
@@ -96,14 +96,14 @@ public abstract class PlayerMixin extends LivingEntity {
 	// A player picks up items and XP that show next to it across a seam.
 	@WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))
 	private List<Entity> cubism$pickUpAcrossSeams(Level level, Entity except, AABB box, Operation<List<Entity>> original) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.of(this);
 		return layout == null ? original.call(level, except, box) : SeamInteraction.acrossSeams(layout, this.getX(), this.getZ(), box, area -> original.call(level, except, area));
 	}
 
 	// The sweep pushes along the look of the player, a direction of the player region.
 	@WrapOperation(method = "doSweepAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;knockback(DDDLnet/minecraft/world/damagesource/DamageSource;F)V"))
 	private void cubism$sweepKnockbackAcrossSeam(LivingEntity target, double power, double xd, double zd, DamageSource source, float damage, Operation<Void> original) {
-		SeamLayout layout = SeamLayout.of(this.level());
+		SeamLayout layout = SeamLayout.of(this);
 		Vec3 direction = layout == null ? new Vec3(xd, 0.0, zd)
 			: SeamInteraction.turnIntoRegionOf(layout, new Vec3(xd, 0.0, zd), this.getX(), this.getZ(), target.getX(), target.getZ());
 		original.call(target, power, direction.x, direction.z, source, damage);

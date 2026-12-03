@@ -78,8 +78,8 @@ public final class PlanetView {
 			return;
 		}
 		MAPS.put(dimension, bytes);
-		var level = Minecraft.getInstance().level;
-		if (level != null && level.dimension().identifier().equals(dimension)) {
+		SeamLayout grid = SeamClient.layout;
+		if (grid != null && grid.gridId().equals(dimension)) {
 			close();
 		}
 	}
@@ -122,7 +122,7 @@ public final class PlanetView {
 		if (mesh != null && !mesh.isClosed() && builtFor == layout) {
 			return;
 		}
-		byte[] data = MAPS.get(level.dimension().identifier());
+		byte[] data = MAPS.get(layout.gridId());
 		if (builtFor != layout) {
 			close();
 		}

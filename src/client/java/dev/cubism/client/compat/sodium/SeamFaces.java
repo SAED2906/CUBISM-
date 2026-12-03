@@ -214,9 +214,9 @@ public final class SeamFaces {
 				continue;
 			}
 			Vector3d p = foldedCamera(m, camera.position());
-			double reach = (f == SeamLayout.SPACE ? SeamLayout.SPACE_HALF : layout.spacing / 2.0) + renderDistance * 16.0;
+			double reach = (f == SeamLayout.SPACE ? layout.spaceHalf() : layout.spacing / 2.0) + renderDistance * 16.0;
 			// Voxy loads the whole row of faces, so from space it draws the far levels of detail of a face that no chunk reaches.
-			if (!(SeamClient.VOXY && SeamClient.faceFarView(layout, camera.position())) && (Math.abs(p.x - layout.offsetX(f)) > reach || Math.abs(p.z) > reach)) {
+			if (!(SeamClient.VOXY && SeamClient.faceFarView(layout, camera.position())) && (Math.abs(p.x - layout.offsetX(f)) > reach || Math.abs(p.z - layout.offsetZ(f)) > reach)) {
 				continue;
 			}
 			Frustum frustum = new FoldedFrustum(((ViewportAccessor) (Object) viewport).cubism$frustum(), m);

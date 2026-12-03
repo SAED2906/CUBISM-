@@ -52,9 +52,9 @@ To write the load timeline on a dedicated server, start the server with `-Dcubis
 
 Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, their vector sum in shared coordinates, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle. Use `/cubegravity atmosphere` to compare Cubism’s atmospheric lighting with the vanilla sky.
 
-The Moon has six playable faces with persistent blocks and its own dry, end-stone terrain. Fly toward the Moon in shared space to enter its terrain dimension. Flying far enough back out returns to the overworld space frame. The handoff preserves coordinates, heading and velocity and uses Minecraft’s dimension-loading screen.
+The Moon has six playable faces with persistent end-stone terrain and its own noise generator. Fly toward it to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
 
-Each celestial body definition links a dimension to a separate noise generator. The Moon’s dimension, biome and noise settings are under `data/cubism`. Add a definition and its matching dimension and worldgen resources to extend the system.
+Each body definition declares a stable block-storage range and its position in shared space. Add a definition with a separate storage range and the matching biome and noise settings to extend the system. The block addresses do not depend on the body’s distance from the overworld.
 
 ## Build
 

@@ -47,7 +47,7 @@ public final class CubeTime {
 	 * cube surface under the position, which is the face normal except near the edges.
 	 */
 	public static int offsetTicks(SeamLayout layout, double x, double y, double z) {
-		int face = layout.regionOfX(Mth.floor(x));
+		int face = layout.regionOrFace(Mth.floor(x), Mth.floor(z));
 		double[] e = surfaceNormal(layout, x, y, z);
 		double ex = e[0], ey = e[1], ez = e[2];
 		int[] m = layout.rotation(face);
@@ -63,13 +63,13 @@ public final class CubeTime {
 	 * normalized. The sun is above the horizon of a position exactly when it is on this side of the plane normal to it.
 	 */
 	public static double[] surfaceNormal(SeamLayout layout, double x, double y, double z) {
-		int face = layout.regionOfX(Mth.floor(x));
+		int face = layout.regionOrFace(Mth.floor(x), Mth.floor(z));
 		double inner = layout.radius - EDGE_BLEND;
 		// The center of the cube is the center of a block, as in SeamLayout.crossingFace. From the block corner, the two
 		// faces of an edge would put it half a block apart, a step of about 25 ticks at each crossing.
 		double ex = beyond(x - layout.offsetX(face) - 0.5, inner);
-		double ey = beyond(y - layout.centerY - 0.5, inner);
-		double ez = beyond(z - 0.5, inner);
+		double ey = beyond(y - layout.offsetY(face) - 0.5, inner);
+		double ez = beyond(z - layout.offsetZ(face) - 0.5, inner);
 		if (ex == 0.0 && ey == 0.0 && ez == 0.0) {
 			ey = 1.0;
 		}
@@ -175,7 +175,7 @@ public final class CubeTime {
 	public static <T> T at(Level level, double x, double y, double z, Supplier<T> action) {
 		CubeTimeLevel access = (CubeTimeLevel) level;
 		State state = access.cubism$cubeTime();
-		SeamLayout layout = state == null ? null : SeamLayout.of(level);
+		SeamLayout layout = state == null ? null : SeamLayout.at(level, Mth.floor(x), Mth.floor(z));
 		if (layout == null) {
 			return action.get();
 		}
@@ -191,7 +191,7 @@ public final class CubeTime {
 	/** The sky darkening at the local time of a position, as {@link Level#getSkyDarken} gives it in vanilla. */
 	public static int darkenAt(Level level, double x, double y, double z) {
 		State state = ((CubeTimeLevel) level).cubism$cubeTime();
-		SeamLayout layout = state == null ? null : SeamLayout.of(level);
+		SeamLayout layout = state == null ? null : SeamLayout.at(level, Mth.floor(x), Mth.floor(z));
 		return layout == null ? level.getSkyDarken() : state.darken(offsetTicks(layout, x, y, z));
 	}
 
@@ -210,7 +210,7 @@ public final class CubeTime {
 		}
 
 		private int offsetAt(Vec3 pos) {
-			SeamLayout layout = SeamLayout.of(this.level);
+			SeamLayout layout = SeamLayout.at(this.level, Mth.floor(pos.x), Mth.floor(pos.z));
 			return layout == null ? 0 : offsetTicks(layout, pos.x, pos.y, pos.z);
 		}
 

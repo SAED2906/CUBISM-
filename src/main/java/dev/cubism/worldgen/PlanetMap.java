@@ -40,16 +40,17 @@ public final class PlanetMap {
 		thread.setDaemon(true);
 		return thread;
 	});
-	private static final Map<ServerLevel, CompletableFuture<byte[]>> MAPS = new IdentityHashMap<>();
+	private static final Map<SeamLayout, CompletableFuture<byte[]>> MAPS = new IdentityHashMap<>();
 
 	private PlanetMap() {}
 
 	/** Each body has its own coarse terrain map, made once on the worker thread. */
-	public static synchronized CompletableFuture<byte[]> of(ServerLevel level) {
-		return MAPS.computeIfAbsent(level, key -> {
-			SeamLayout layout = java.util.Objects.requireNonNull(SeamLayout.of(key));
-			return CompletableFuture.supplyAsync(() -> build(key, layout), WORKER);
-		});
+	public static CompletableFuture<byte[]> of(ServerLevel level) {
+		return of(level, java.util.Objects.requireNonNull(SeamLayout.of(level)));
+	}
+
+	public static synchronized CompletableFuture<byte[]> of(ServerLevel level, SeamLayout layout) {
+		return MAPS.computeIfAbsent(layout, key -> CompletableFuture.supplyAsync(() -> build(level, key), WORKER));
 	}
 
 	public static synchronized void clear() {
@@ -58,8 +59,9 @@ public final class PlanetMap {
 
 	private static byte[] build(ServerLevel level, SeamLayout layout) {
 		long start = System.nanoTime();
-		ChunkGenerator generator = level.getChunkSource().getGenerator();
-		RandomState random = level.getChunkSource().randomState();
+		GridWorldgen binding = GridWorldgen.of(layout);
+		ChunkGenerator generator = binding == null ? level.getChunkSource().getGenerator() : binding.generator();
+		RandomState random = binding == null ? level.getChunkSource().randomState() : binding.randomState();
 		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
 		int sea = generator.getSeaLevel();
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(SeamLayout.FACES.length * (CELLS + 1) * (CELLS + 1) * BYTES_PER_NODE);

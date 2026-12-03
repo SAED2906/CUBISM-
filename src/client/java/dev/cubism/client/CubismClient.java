@@ -74,7 +74,8 @@ public class CubismClient implements ClientModInitializer {
 			}
 			SeamLayout.setClient(overworld, payload.cubeNether() ? SeamLayout.nether(overworld) : null, companions);
 			ClientLevel level = context.client().level;
-			SeamClient.layout = level == null ? null : SeamLayout.of(level);
+			SeamClient.layout = level == null ? null
+				: SeamLayout.at(level, (SeamClient.viewCenterX << 4) + 8, (SeamClient.viewCenterZ << 4) + 8);
 		});
 
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.dimension(), payload.data())));

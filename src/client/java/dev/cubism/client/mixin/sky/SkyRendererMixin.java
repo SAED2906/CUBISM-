@@ -42,7 +42,7 @@ public abstract class SkyRendererMixin {
 
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void cubism$extractCelestial(ClientLevel level, float partialTicks, Camera camera, SkyRenderState state, CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, Mth.floor(camera.position().x), Mth.floor(camera.position().z));
 		cubism$celestial = null;
 		CubeSky.setCelestial(null);
 		if (layout == null || state.skybox != DimensionType.Skybox.OVERWORLD) {

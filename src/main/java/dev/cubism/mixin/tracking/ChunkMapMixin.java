@@ -67,7 +67,7 @@ public abstract class ChunkMapMixin {
 
 	@Inject(method = "updateChunkTracking", at = @At("HEAD"), cancellable = true)
 	private void cubism$seamTracking(ServerPlayer player, CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of(this.level);
+		SeamLayout layout = SeamLayout.of(player);
 		if (layout == null) {
 			return;
 		}
@@ -98,11 +98,12 @@ public abstract class ChunkMapMixin {
 		layout.collectNeighborChunks(player.getBlockX(), player.getBlockY(), player.getBlockZ(), simulationDistance, simulatedSeamChunks);
 		int region = layout.regionAt(player.getBlockX(), player.getBlockZ());
 		int regionX = layout.offsetX(region < 0 ? layout.faceIndexAt(player.getBlockX()) : region);
-		int half = region == SeamLayout.SPACE ? SeamLayout.SPACE_HALF : layout.spacing / 2;
+		int half = region == SeamLayout.SPACE ? layout.spaceHalf() : layout.spacing / 2;
+		int regionZ = region == SeamLayout.SPACE ? layout.offsetZ(region) : 0;
 		SeamTrackingView next = new SeamTrackingView(
 			new ChunkTrackingView.Positioned(player.chunkPosition(), viewDistance),
 			SectionPos.blockToSectionCoord(regionX - half), SectionPos.blockToSectionCoord(regionX + half),
-			SectionPos.blockToSectionCoord(-half), SectionPos.blockToSectionCoord(half),
+			SectionPos.blockToSectionCoord(regionZ - half), SectionPos.blockToSectionCoord(regionZ + half),
 			seamChunks, nearSeamChunks, simulatedSeamChunks
 		);
 		if (!next.equals(player.getChunkTrackingView())) {
@@ -132,7 +133,7 @@ public abstract class ChunkMapMixin {
 	// A player near a seam counts as close to the spawn chunks across it, at the distance the seam shows.
 	@ModifyExpressionValue(method = "playerIsCloseEnoughForSpawning", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;position()Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$playerInChunkRegion(Vec3 position, @Local(argsOnly = true) ChunkPos pos) {
-		SeamLayout layout = SeamLayout.of(this.level);
+		SeamLayout layout = SeamLayout.at(this.level, pos.getMiddleBlockX(), pos.getMiddleBlockZ());
 		return layout == null ? position : SeamInteraction.intoRegionOf(layout, position, pos.getMiddleBlockX(), pos.getMiddleBlockZ());
 	}
 

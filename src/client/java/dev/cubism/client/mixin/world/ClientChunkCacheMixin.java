@@ -4,6 +4,7 @@ import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.SeamChunkStorageAccess;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.SeamRenderer;
+import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
@@ -59,7 +60,12 @@ public abstract class ClientChunkCacheMixin {
 		this.centerZ = z;
 		SeamClient.viewCenterX = x;
 		SeamClient.viewCenterZ = z;
-		if (SeamClient.layout == null) {
+		var grid = SeamLayout.at(this.level, (x << 4) + 8, (z << 4) + 8);
+		if (grid != SeamClient.layout) {
+			SeamRenderer.clear();
+			SeamClient.layout = grid;
+		}
+		if (grid == null) {
 			return;
 		}
 		SeamChunkStorageAccess access = this.cubism$storage();

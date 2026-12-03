@@ -1,6 +1,7 @@
 package dev.cubism.mixin.worldgen;
 
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.worldgen.GridWorldgen;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
@@ -35,16 +36,29 @@ public abstract class SpaceChunksMixin {
 	private void cubism$voidInSpace(
 		RandomState randomState, Blender blender, StructureManager structureManager, ChunkAccess chunk, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
 	) {
-		if (this.cubism$inSpace(chunk.getPos())) {
+		SeamLayout root = SeamLayout.of((ChunkGenerator) (Object) this);
+		if (root == null) {
+			return;
+		}
+		int x = chunk.getPos().getMiddleBlockX();
+		int z = chunk.getPos().getMiddleBlockZ();
+		if (root.inSpace(x, z)) {
 			Holder<Biome> nothing = structureManager.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.THE_VOID);
-			chunk.fillBiomesFromNoise((x, y, z) -> nothing);
+			chunk.fillBiomesFromNoise((bx, by, bz) -> nothing);
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
+		} else {
+			SeamLayout grid = root.gridAt(x, z);
+			GridWorldgen binding = grid == root ? null : GridWorldgen.of(grid);
+			if (binding != null) {
+				chunk.fillBiomesFromNoise((bx, by, bz) -> binding.biome());
+				cir.setReturnValue(CompletableFuture.completedFuture(chunk));
+			}
 		}
 	}
 
 	@Inject(method = "applyBiomeDecoration", at = @At("HEAD"), cancellable = true)
 	private void cubism$noFeaturesInSpace(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager, CallbackInfo ci) {
-		if (this.cubism$inSpace(chunk.getPos())) {
+		if (this.cubism$alternateGenerator(chunk.getPos())) {
 			ci.cancel();
 		}
 	}
@@ -54,20 +68,22 @@ public abstract class SpaceChunksMixin {
 		RegistryAccess registryAccess, ChunkGeneratorStructureState state, StructureManager structureManager, ChunkAccess chunk,
 		StructureTemplateManager templates, ResourceKey<Level> level, CallbackInfo ci
 	) {
-		if (this.cubism$inSpace(chunk.getPos())) {
+		if (this.cubism$alternateGenerator(chunk.getPos())) {
 			ci.cancel();
 		}
 	}
 
 	@Inject(method = "createReferences", at = @At("HEAD"), cancellable = true)
 	private void cubism$noReferencesInSpace(WorldGenLevel level, StructureManager structureManager, ChunkAccess chunk, CallbackInfo ci) {
-		if (this.cubism$inSpace(chunk.getPos())) {
+		if (this.cubism$alternateGenerator(chunk.getPos())) {
 			ci.cancel();
 		}
 	}
 
-	private boolean cubism$inSpace(ChunkPos pos) {
+	private boolean cubism$alternateGenerator(ChunkPos pos) {
 		SeamLayout layout = SeamLayout.of((ChunkGenerator) (Object) this);
-		return layout != null && layout.inSpace(pos.getMiddleBlockX(), pos.getMiddleBlockZ());
+		int x = pos.getMiddleBlockX();
+		int z = pos.getMiddleBlockZ();
+		return layout != null && (layout.inSpace(x, z) || layout.gridAt(x, z) != layout);
 	}
 }
