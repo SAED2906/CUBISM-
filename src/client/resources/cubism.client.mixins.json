@@ -30,6 +30,8 @@
 		"render.CompileTaskMixin",
 		"render.EndCrystalRendererMixin",
 		"render.EndCrystalRenderStateMixin",
+		"render.EnderDragonRendererMixin",
+		"render.EnderDragonRenderStateMixin",
 		"render.EntityHitboxDebugRendererMixin",
 		"render.EntityRenderDispatcherMixin",
 		"render.EntityRendererMixin",

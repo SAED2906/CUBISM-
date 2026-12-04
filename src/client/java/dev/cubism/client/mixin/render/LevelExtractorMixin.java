@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.SeamRenderer;
+import dev.cubism.client.render.EndOrbitClock;
 import dev.cubism.seam.SeamInteraction;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -90,7 +91,7 @@ public abstract class LevelExtractorMixin {
 	private void cubism$skipOtherRegion(
 		Entity entity, Frustum frustum, double camX, double camY, double camZ, float partialTicks, long chunkFadeDuration, CallbackInfoReturnable<Boolean> cir
 	) {
-		if (SeamRenderer.inOtherRegion(entity, camX, camZ) || SeamRenderer.torn(entity)) {
+		if (SeamRenderer.isOrbitalCrystal(entity) || SeamRenderer.inOtherRegion(entity, camX, camZ) || SeamRenderer.torn(entity)) {
 			cir.setReturnValue(false);
 		}
 	}
@@ -104,6 +105,11 @@ public abstract class LevelExtractorMixin {
 		LevelRenderer renderer, BlockPos pos, long chunkFadeDuration, Operation<Boolean> original, @Local(argsOnly = true) Entity entity
 	) {
 		return original.call(renderer, pos, chunkFadeDuration) || SeamClient.layout != null && entity == Minecraft.getInstance().player;
+	}
+
+	@Inject(method = "extract", at = @At("HEAD"))
+	private void cubism$sampleEndOrbit(DeltaTracker tracker, Camera camera, float partialTick, CallbackInfo ci) {
+		EndOrbitClock.capture(this.level, tracker.getGameTimeDeltaPartialTick(false));
 	}
 
 	@Inject(method = "extractVisibleEntities", at = @At("TAIL"))

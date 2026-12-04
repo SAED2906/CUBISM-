@@ -3,12 +3,15 @@ package dev.cubism.mixin.end;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.end.EndPillarGrids;
+import dev.cubism.end.EndDragonOrientation;
 import dev.cubism.end.EndPlanet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+import org.joml.Vector3f;
 import net.minecraft.world.entity.boss.enderdragon.phases.DragonPhaseInstance;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
 import net.minecraft.world.phys.Vec3;
@@ -90,6 +93,26 @@ public abstract class EnderDragonMixin {
 			dragon.setYRot(dragon.getYRot() + Mth.clamp(Mth.wrapDegrees(yaw - dragon.getYRot()), -6, 6));
 		}
 		original.call(dragon, type, motion);
+	}
+
+	@WrapOperation(method = "tickPart", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/boss/enderdragon/EnderDragonPart;setPos(DDD)V"))
+	private void cubism$keepHitboxesWithDragon(EnderDragonPart part, double x, double y, double z, Operation<Void> original) {
+		EnderDragon dragon = (EnderDragon) (Object) this;
+		var layout = EndDragonOrientation.planet(dragon);
+		if (layout != null) {
+			var history = dragon.flightHistory;
+			var attitude = EndDragonOrientation.attitude(history.get(7).yRot(), (float) (history.get(5).y() - history.get(10).y()) * 10);
+			float roll = EndDragonOrientation.roll(layout, dragon.position(), attitude);
+			var offset = new Vector3f((float) (x - dragon.getX()), (float) (y - dragon.getY()), (float) (z - dragon.getZ()));
+			attitude.transformInverse(offset);
+			offset.rotateZ(roll);
+			attitude.transform(offset);
+			x = dragon.getX() + offset.x;
+			y = dragon.getY() + offset.y;
+			z = dragon.getZ() + offset.z;
+		}
+		original.call(part, x, y, z);
 	}
 
 	@ModifyArg(method = "findClosestNode()I",

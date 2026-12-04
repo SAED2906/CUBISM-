@@ -418,7 +418,9 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		}
 		PlanetTerrain terrain = grid.planetTerrain();
 		if (terrain != null && grid.inRegion(x, z)) {
-			cubism$fillPlanet(chunk, grid, terrain);
+			GridWorldgen binding = GridWorldgen.of(grid);
+			long seed = carverRegion != null ? carverRegion.getSeed() : binding == null ? 0 : binding.seed();
+			cubism$fillPlanet(chunk, grid, terrain, seed);
 			clearOutsideWedge(chunk, grid);
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 			return;
@@ -467,10 +469,14 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	@Unique
-	private static void cubism$fillPlanet(ChunkAccess chunk, SeamLayout layout, PlanetTerrain terrain) {
+	private static void cubism$fillPlanet(ChunkAccess chunk, SeamLayout layout, PlanetTerrain terrain, long seed) {
 		int minX = chunk.getPos().getMinBlockX();
 		int minZ = chunk.getPos().getMinBlockZ();
 		var position = new BlockPos.MutableBlockPos();
+		var noise = terrain.noise().orElse(null);
+		double relief = noise == null ? 0 : noise.amplitude();
+		int[] body = new int[3];
+		double[] surface = new double[3];
 		for (int x = 0; x < 16; x++) {
 			for (int z = 0; z < 16; z++) {
 				int sx = minX + x, sz = minZ + z;
@@ -479,8 +485,14 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 				}
 				int face = layout.faceIndexAt(sx);
 				int elevation = terrain.elevation(face, sx - layout.offsetX(face), sz);
-				for (int y = chunk.getMinY(); y <= Math.min(chunk.getMaxY() - 1, layout.surfaceY + elevation); y++) {
+				for (int y = chunk.getMinY(); y <= Math.min(chunk.getMaxY() - 1, layout.surfaceY + elevation + (int) Math.ceil(relief)); y++) {
 					double depth = layout.depthAt(sx, y, sz) + elevation;
+					if (noise != null && depth > -relief && depth <= relief + 5) {
+						layout.toCube(face, sx, y, sz, body);
+						CubePlanetMath.roundedCubeSurfacePoint(body[0], body[1] - layout.offsetY(face), body[2],
+							layout.radius, layout.edgeRounding(), surface);
+						depth += noise.height(seed, surface[0], surface[1], surface[2]);
+					}
 					if (depth > 0.0) {
 						var block = depth <= 1.0 ? terrain.surface() : depth <= 5.0 ? terrain.subsurface() : terrain.foundation();
 						chunk.setBlockState(position.set(sx, y, sz), block.defaultBlockState(), 0);

@@ -6,10 +6,10 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import dev.cubism.client.SeamClient;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.end.EndPillarGrids;
 import dev.cubism.end.EndPillarGrids.Material;
@@ -23,6 +23,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.core.BlockPos;
+import org.jspecify.annotations.Nullable;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -39,6 +41,7 @@ public final class EndPillarRenderer {
 			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
 			.withDepthStencilState(DepthStencilState.DEFAULT)
+			.withColorTargetState(ColorTargetState.DEFAULT)
 			.withCull(false)
 			.build()
 	);
@@ -53,8 +56,8 @@ public final class EndPillarRenderer {
 	private EndPillarRenderer() {}
 	public static void init() {}
 
-	public static void prepare() {
-		SeamLayout layout = SeamClient.layout;
+	public static void prepare(Vec3 camera) {
+		SeamLayout layout = cameraLayout(camera);
 		if (layout != null && layout.gridId().equals(EndPlanet.ID)) {
 			for (Material material : Material.values()) {
 				MESHES.computeIfAbsent(material, EndPillarRenderer::build);
@@ -63,9 +66,8 @@ public final class EndPillarRenderer {
 	}
 
 	public static void draw(RenderPass pass, Matrix4fc modelView, Vec3 camera) {
-		Minecraft client = Minecraft.getInstance();
-		SeamLayout layout = SeamClient.layout;
-		if (layout == null || !layout.gridId().equals(EndPlanet.ID) || client.level == null || modelView == null || MESHES.isEmpty()) {
+		SeamLayout layout = cameraLayout(camera);
+		if (layout == null || modelView == null || MESHES.isEmpty()) {
 			return;
 		}
 		int face = SeamInteraction.regionFace(layout, camera.x, camera.z);
@@ -77,7 +79,7 @@ public final class EndPillarRenderer {
 			return;
 		}
 		int[] r = layout.rotation(face);
-		double time = client.level.getGameTime() + client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+		double time = EndOrbitClock.frame();
 		Matrix4f frame = new Matrix4f(modelView)
 			.translate((float) offset.x, (float) offset.y, (float) offset.z)
 			.mul(new Matrix4f(
@@ -95,6 +97,15 @@ public final class EndPillarRenderer {
 			pass.setVertexBuffer(0, mesh.vertices.slice());
 			pass.draw(mesh.count, 1, 0, 0);
 		}
+	}
+
+	private static @Nullable SeamLayout cameraLayout(Vec3 camera) {
+		var level = Minecraft.getInstance().level;
+		if (level == null || camera == null) {
+			return null;
+		}
+		var layout = SeamLayout.at(level, BlockPos.containing(camera));
+		return layout != null && layout.gridId().equals(EndPlanet.ID) ? layout : null;
 	}
 
 	public static void close() {

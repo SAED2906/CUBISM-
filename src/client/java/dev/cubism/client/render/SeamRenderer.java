@@ -643,6 +643,11 @@ public final class SeamRenderer {
 		}
 	}
 
+	public static boolean isOrbitalCrystal(Entity entity) {
+		return entity instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal
+			&& ((dev.cubism.end.OrbitalCrystal) entity).cubism$orbitalSlot() >= 0;
+	}
+
 	/**
 	 * Adds the entities of other face regions, such as item frames and mobs that the server sends across seams.
 	 * Vanilla culls them, because the frustum and the distance check use the stored position. Here the distance
@@ -650,17 +655,17 @@ public final class SeamRenderer {
 	 */
 	public static void extractEntities(ClientLevel level, EntityRenderDispatcher dispatcher, Vec3 cameraPos, float partialTicks, List<EntityRenderState> out) {
 		entityMotions.clear();
-		SeamLayout layout = SeamClient.layout;
+		SeamLayout layout = SeamLayout.at(level, BlockPos.containing(cameraPos));
 		int cameraFace = layout == null ? -1 : SeamInteraction.regionFace(layout, cameraPos.x, cameraPos.z);
 		if (cameraFace < 0) {
 			return;
 		}
 		for (Entity entity : level.entitiesForRendering()) {
 			int face = SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
+			boolean crystal = isOrbitalCrystal(entity);
 			boolean orbiting = layout.gridId().equals(dev.cubism.end.EndPlanet.ID)
-				&& (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
-					|| entity instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal);
-			if (face < 0 || face == cameraFace || (!orbiting && SeamClient.faceHidden(layout, cameraPos, face))) {
+				&& (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon || crystal);
+			if (face < 0 || (!crystal && face == cameraFace) || (!orbiting && SeamClient.faceHidden(layout, cameraPos, face))) {
 				continue;
 			}
 			// The renderer lerps from the old position. A new entity has it at the origin until it ticks, so vanilla sets
@@ -671,13 +676,15 @@ public final class SeamRenderer {
 				entity.zOld = entity.getZ();
 			}
 			Vec3 camera = SeamInteraction.move(layout.motion(cameraFace, face), cameraPos);
-			if (entity.shouldRender(camera.x, camera.y, camera.z)) {
+			if (crystal || entity.shouldRender(camera.x, camera.y, camera.z)) {
 				EntityRenderState state = dispatcher.extractEntity(entity, partialTicks);
 				out.add(state);
 				if (SeamClient.ENTITY_CULLING) {
 					dev.cubism.client.compat.entityculling.EntityCullingLink.shown(entity);
 				}
-				entityMotions.put(state, layout.motion(face, cameraFace));
+				if (face != cameraFace) {
+					entityMotions.put(state, layout.motion(face, cameraFace));
+				}
 			}
 		}
 	}

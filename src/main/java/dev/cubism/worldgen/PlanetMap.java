@@ -2,6 +2,7 @@ package dev.cubism.worldgen;
 
 import dev.cubism.core.CoreCavern;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.PlanetTerrain;
 
 import java.io.ByteArrayOutputStream;
@@ -63,7 +64,7 @@ public final class PlanetMap {
 			// An authored height profile needs no chunk or noise reads. Publish it without waiting behind the
 			// noise maps, so a newly joined player can see the destination while Earth's map is still sampling.
 			return terrain == null ? CompletableFuture.supplyAsync(() -> build(level, key), WORKER)
-				: CompletableFuture.completedFuture(buildProfile(key, terrain));
+				: CompletableFuture.completedFuture(buildProfile(key, terrain, level.getSeed()));
 		});
 	}
 
@@ -111,16 +112,28 @@ public final class PlanetMap {
 		return bytes.toByteArray();
 	}
 
-	private static byte[] buildProfile(SeamLayout layout, PlanetTerrain terrain) {
+	private static byte[] buildProfile(SeamLayout layout, PlanetTerrain terrain, long seed) {
+		var noise = terrain.noise().orElse(null);
+		double[] surface = new double[3];
 		int color = terrain.surface().defaultMapColor().col;
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
 		try (DataOutputStream out = new DataOutputStream(bytes)) {
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
+				int[] rotation = layout.rotation(face);
 				for (int i = 0; i <= CELLS; i++) {
 					int x = sampleCoordinate(layout.radius, i);
 					for (int j = 0; j <= CELLS; j++) {
 						int z = sampleCoordinate(layout.radius, j);
-						writeNode(out, terrain.elevation(face, x, z), color, false);
+						int height = terrain.elevation(face, x, z);
+						if (noise != null) {
+							int r = layout.radius;
+							CubePlanetMath.roundedCubeSurfacePoint(
+								rotation[0] * x + rotation[1] * r + rotation[2] * z,
+								rotation[3] * x + rotation[4] * r + rotation[5] * z,
+								rotation[6] * x + rotation[7] * r + rotation[8] * z, r, layout.edgeRounding(), surface);
+							height += (int) Math.round(noise.height(seed, surface[0], surface[1], surface[2]));
+						}
+						writeNode(out, height, color, false);
 					}
 				}
 			}

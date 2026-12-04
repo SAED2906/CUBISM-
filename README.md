@@ -69,7 +69,7 @@ Mars is the bundled custom planet. It follows its own orbit around the Sun and h
 terracotta, impact craters with raised rims, and a thin orange atmosphere. Fly close to Mars to enter its local space,
 then descend to the surface.
 
-The End is a distant, rounded End Stone planet with no atmosphere. Fly there or use a stronghold's End Portal.
+The End is a distant, nearly spherical End Stone planet with ridges, depressions and no atmosphere. Fly there or use a stronghold's End Portal.
 The fountain marks the north pole. Ten solid obsidian spikes orbit the equator on two moving grids with no gravity
 fields of their own. Alternating spikes carry a north-facing or south-facing End Crystal on a bedrock cap. Two
 crystals have iron-bar cages. The dragon flies across both hemispheres and returns to the fountain to perch.
@@ -96,7 +96,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.2.8.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.2.9.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 
@@ -153,10 +153,13 @@ terrain and one biome:
   Embedded planets skip Minecraft structure starts and references.
 - Omit `atmosphere` for vacuum. The atmosphere values set its RGB tint,
   visual density, height in blocks and cloud rendering.
-- Add a `terrain` object for flat terrain. Specify `surface`,
+- Add a `terrain` object for terrain built from three block layers. Specify `surface`,
   `subsurface` and `foundation` block IDs. An optional `craters` array
   uses `face`, face-local `x` and `z`, `radius`, `depth` and optional
   `rim` height. Face indices are 0 up, 1 east, 2 down, 3 west, 4 south
   and 5 north. Keep each crater and its rim within the face's flat area.
+  An optional `noise` object adds continuous relief across faces. Its
+  `amplitude` and `wavelength` are in blocks. Set `north_pole_clearance`
+  to keep noise away from the north pole.
 - Optional `gravity` and `gravity_range` fields set the planet's
   gravitational pull in flight and its range in blocks.

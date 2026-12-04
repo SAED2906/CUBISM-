@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.client.render.EndOrbitClock;
 import dev.cubism.end.EndPillarGrids;
 import dev.cubism.end.EndPlanet;
 import dev.cubism.end.OrbitalCrystal;
@@ -28,7 +29,10 @@ public abstract class EndCrystalRendererMixin {
 		boolean orbital = slot >= 0 && slot < EndPillarGrids.COUNT && layout != null && layout.gridId().equals(EndPlanet.ID);
 		((OrbitalCrystal) state).cubism$orbitalSlot(orbital ? slot : -1);
 		if (orbital) {
-			Vec3 position = OrbitalPillars.position(layout, slot, crystal.level().getGameTime() + partialTick);
+			Vec3 position = OrbitalPillars.position(layout, slot, EndOrbitClock.frame());
+			if (state.beamOffset != null) {
+				state.beamOffset = state.beamOffset.add(crystal.getPosition(partialTick).subtract(position));
+			}
 			state.x = position.x;
 			state.y = position.y;
 			state.z = position.z;

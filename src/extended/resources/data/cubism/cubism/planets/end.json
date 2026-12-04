@@ -1,7 +1,7 @@
 {
   "storage_slot": 7,
   "radius": 43,
-  "rounding": 17,
+  "rounding": 35,
   "orbit": {
     "parent": "minecraft:sun",
     "radius": 26000,
@@ -19,6 +19,11 @@
   "terrain": {
     "surface": "minecraft:end_stone",
     "subsurface": "minecraft:end_stone",
-    "foundation": "minecraft:end_stone"
+    "foundation": "minecraft:end_stone",
+    "noise": {
+      "amplitude": 10.0,
+      "wavelength": 24.0,
+      "north_pole_clearance": 6
+    }
   }
 }

@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Per-grid generation bindings. The chunks themselves belong to the containing level. */
-public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState randomState) {
+public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState randomState, long seed) {
 	private static final Map<SeamLayout, GridWorldgen> GENERATORS = new ConcurrentHashMap<>();
 
 	public static void register(ServerLevel level, SeamLayout root) {
@@ -33,7 +33,7 @@ public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState rando
 			var state = RandomState.create(registries.lookupOrThrow(Registries.NOISE), level.getSeed(), noise.value());
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(grid);
 			((SeamRandomState) (Object) state).cubism$enableSeams(grid);
-			GENERATORS.put(grid, new GridWorldgen(generator, state));
+			GENERATORS.put(grid, new GridWorldgen(generator, state, level.getSeed()));
 		}
 	}
 
