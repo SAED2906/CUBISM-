@@ -1,0 +1,123 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'maven-publish'
+}
+
+repositories {
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = "Modrinth"
+				url = "https://api.modrinth.com/maven"
+			}
+		}
+		filter {
+			includeGroup "maven.modrinth"
+		}
+	}
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"cubism" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	// Compiled against only. The mod works without them, and their mixins apply only when they are loaded.
+	clientCompileOnly "maven.modrinth:sodium:${project.sodium_version}"
+	clientCompileOnly "maven.modrinth:iris:${project.iris_version}"
+	clientCompileOnly "maven.modrinth:voxy:${project.voxy_version}"
+	compileOnly "maven.modrinth:voxy-worldgen:${project.voxygen_version}"
+	compileOnly "maven.modrinth:lithostitched:${project.lithostitched_version}"
+	clientCompileOnly "maven.modrinth:entityculling:${project.entityculling_version}"
+	clientCompileOnly "maven.modrinth:xaeros-minimap:${project.xaerominimap_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+// Compile the add-on against Cubism's outputs while keeping its classes and resources in a separate jar.
+sourceSets {
+	extended {
+		compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+	}
+}
+
+def addonVersion = project.extended_version
+def upstreamVersion = project.upstream_version
+tasks.named('processExtendedResources') {
+	inputs.property 'version', addonVersion
+	inputs.property 'upstreamVersion', upstreamVersion
+	filesMatching('fabric.mod.json') {
+		expand(version: addonVersion, upstreamVersion: upstreamVersion)
+	}
+}
+
+def addonJar = tasks.register('extendedJar', Jar) {
+	archiveBaseName = 'cubism-extended'
+	archiveVersion = project.extended_version
+	archiveClassifier = 'dev'
+	from sourceSets.extended.output
+	from 'LICENSE'
+}
+
+tasks.named('assemble') {
+	dependsOn addonJar
+}
+
+def upstreamJar = providers.gradleProperty('cubism.upstreamJar')
+def forkJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+def thinJar = addonJar.flatMap { it.archiveFile }
+def packageScript = layout.projectDirectory.file('tools/package_extended.py')
+def packagedAddon = layout.buildDirectory.file("libs/cubism-extended-${addonVersion}.jar")
+
+def packageExtended = tasks.register('packageExtended', Exec) {
+	group = 'build'
+	description = 'Package the installable add-on against the original Cubism release.'
+	dependsOn tasks.named('jar'), addonJar
+	inputs.files(forkJar, thinJar, packageScript)
+	inputs.file(upstreamJar).optional()
+	outputs.file(packagedAddon)
+	doFirst {
+		if (!upstreamJar.isPresent()) {
+			throw new GradleException('Set -Pcubism.upstreamJar=/absolute/path/to/the/original/cubism.jar')
+		}
+		commandLine 'python3', packageScript.asFile, upstreamJar.get(),
+			forkJar.get().asFile, thinJar.get().asFile, packagedAddon.get().asFile
+	}
+}
+
+def deployDir = providers.gradleProperty('cubism.deployDir')
+if (deployDir.isPresent()) {
+	tasks.register('deployToInstance', Copy) {
+		dependsOn packageExtended
+		from packagedAddon
+		into deployDir.get()
+	}
+}

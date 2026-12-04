@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "celestial_cubism",
+	"provides": ["cubism_extended"],
+	"version": "${version}",
+	"name": "Cubism Extended",
+	"description": "Adds an orbiting cube Earth and Moon, solar gravity, and a luminous cube Sun to Cubism.",
+	"contributors": ["Coolpick (original Cubism)"],
+	"contact": {
+		"homepage": "https://github.com/SAED2906/CUBISM-",
+		"sources": "https://github.com/SAED2906/CUBISM-"
+	},
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"preLaunch": ["dev.cubism.extended.UpstreamCompatibility"],
+		"main": ["dev.cubism.extended.CubismExtended"],
+		"cubism:celestial": ["dev.cubism.extended.CubismExtended"]
+	},
+	"depends": {
+		"cubism": "=${upstreamVersion}",
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25"
+	}
+}

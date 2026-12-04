@@ -1,0 +1,19 @@
+# Gradle / Loom
+.gradle/
+build/
+run/
+out/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Secrets
+cubeworld github token.txt
+*token*.txt
+world_phase1_backup/
+
+# Local compile-only copies of other mods (not redistributed)
+libs/

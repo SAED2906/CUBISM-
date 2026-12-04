@@ -1,0 +1,162 @@
+package dev.cubism.worldgen;
+
+import dev.cubism.core.CoreCavern;
+import dev.cubism.cube.SeamLayout;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+
+/**
+ * A coarse picture of the surface of the cube for the view from space: for each face a grid of {@link #CELLS} cells,
+ * with the height of the ground over the face and its color at each node. The terrain is read from the generator in
+ * the storage frame of each face, so it matches the world, and it is not generated into chunks.
+ *
+ * <p>Data layout: for each face, for each node (u outer, v inner) a short with the height over the top of the face,
+ * then three bytes of color, then a byte that is 1 where the biome is cold enough to snow. Node (i, j) is at {@code -radius + 2 * radius * i / CELLS} along each axis of the face.
+ */
+public final class PlanetMap {
+	public static final int CELLS = 64;
+	public static final int BYTES_PER_NODE = 6;
+	public static final int NODES = CELLS + 1;
+	public static final int NODE_COUNT = SeamLayout.FACES.length * NODES * NODES;
+	public static final int MAP_BYTES = NODE_COUNT * BYTES_PER_NODE;
+	public static final int PATCH_BYTES = Integer.BYTES + BYTES_PER_NODE;
+	public static final int SURVEYED = 2;
+	private static final int SNOW_ABOVE = 110;
+	private static final int STONE_ABOVE = 80;
+	/** The temperature at and under which a biome snows, as the snowy biomes of shader packs. */
+	private static final float COLD = 0.15F;
+	private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "Cubism planet map");
+		thread.setDaemon(true);
+		return thread;
+	});
+	private static final Map<SeamLayout, CompletableFuture<byte[]>> MAPS = new IdentityHashMap<>();
+
+	private PlanetMap() {}
+
+	/** Each body has its own coarse terrain map, made once on the worker thread. */
+	public static CompletableFuture<byte[]> of(ServerLevel level) {
+		return of(level, java.util.Objects.requireNonNull(SeamLayout.of(level)));
+	}
+
+	public static synchronized CompletableFuture<byte[]> of(ServerLevel level, SeamLayout layout) {
+		return MAPS.computeIfAbsent(layout, key -> CompletableFuture.supplyAsync(() -> build(level, key), WORKER));
+	}
+
+	public static synchronized void clear() {
+		MAPS.clear();
+	}
+
+	private static byte[] build(ServerLevel level, SeamLayout layout) {
+		long start = System.nanoTime();
+		GridWorldgen binding = GridWorldgen.of(layout);
+		ChunkGenerator generator = binding == null ? level.getChunkSource().getGenerator() : binding.generator();
+		RandomState random = binding == null ? level.getChunkSource().randomState() : binding.randomState();
+		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
+		int sea = generator.getSeaLevel();
+		FlatLayers flat = layout.flat();
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
+		try (DataOutputStream out = new DataOutputStream(bytes)) {
+			for (int face = 0; face < SeamLayout.FACES.length; face++) {
+				for (int i = 0; i <= CELLS; i++) {
+					int x = layout.offsetX(face) + sampleCoordinate(layout.radius, i);
+					for (int j = 0; j <= CELLS; j++) {
+						int z = sampleCoordinate(layout.radius, j);
+						if (flat != null) {
+							writeFlatNode(out, level, layout, flat, x, z);
+							continue;
+						}
+						int floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
+						boolean water = floor <= sea;
+						int top = water ? sea : floor;
+						Biome biome = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2).value();
+						int rgb = layout.isCompanion() ? 0xA6A39D : color(biome, x, z, top - sea, water, sea - floor);
+						out.writeShort(top - layout.surfaceY);
+						out.writeByte(rgb >> 16);
+						out.writeByte(rgb >> 8);
+						out.writeByte(rgb);
+						out.writeByte(biome.getBaseTemperature() <= COLD ? 1 : 0);
+					}
+				}
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		org.slf4j.LoggerFactory.getLogger("cubism").info("Planet map made in {} ms", (System.nanoTime() - start) / 1_000_000L);
+		return bytes.toByteArray();
+	}
+
+	private static void writeFlatNode(DataOutputStream out, ServerLevel level, SeamLayout layout,
+		FlatLayers flat, int x, int z) throws IOException {
+		int core = layout.coreDepth - CoreCavern.BEDROCK_TOP;
+		int minimumDepth = !flat.surface().defaultBlockState().isAir() ? 0
+			: layout.deepslateDepth > 1 && !flat.top().defaultBlockState().isAir() ? 1
+			: core > layout.deepslateDepth && !flat.lower().defaultBlockState().isAir() ? layout.deepslateDepth
+			: core;
+		int low = Math.max(level.getMinY(), layout.centerY);
+		int high = layout.surfaceY;
+		while (low < high) {
+			int y = low + (high - low + 1) / 2;
+			if (layout.depthAt(x, y, z) > minimumDepth) {
+				low = y;
+			} else {
+				high = y - 1;
+			}
+		}
+		double depth = layout.depthAt(x, low, z);
+		int color = depth > minimumDepth ? flat.at(depth, layout.deepslateDepth, core).getBlock().defaultMapColor().col
+			: Blocks.BEDROCK.defaultMapColor().col;
+		out.writeShort(low + 1 - layout.surfaceY);
+		out.writeByte(color >> 16);
+		out.writeByte(color >> 8);
+		out.writeByte(color);
+		out.writeByte(0);
+	}
+
+	static int sampleCoordinate(int radius, int node) {
+		return Math.round(-radius + 2.0F * radius * node / CELLS);
+	}
+
+	/** The color of a node as 0xRRGGBB. */
+	private static int color(Biome biome, int x, int z, int aboveSea, boolean water, int depth) {
+		float temperature = biome.getBaseTemperature();
+		if (water) {
+			float shade = Mth.clamp(1.0F - depth / 60.0F, 0.35F, 1.0F);
+			return scale(temperature <= 0.0F && depth < 4 ? 0xA8C8E8 : biome.getWaterColor() & 0xFFFFFF, shade);
+		}
+		if (aboveSea > SNOW_ABOVE || temperature <= COLD) {
+			return 0xF2F6F8;
+		}
+		if (aboveSea > STONE_ABOVE) {
+			return 0x8A8A8A;
+		}
+		if (!biome.hasPrecipitation() && temperature >= 1.0F) {
+			return 0xD8C690;
+		}
+		return biome.getGrassColor(x, z) & 0xFFFFFF;
+	}
+
+	private static int scale(int rgb, float factor) {
+		int r = (int) (((rgb >> 16) & 0xFF) * factor);
+		int g = (int) (((rgb >> 8) & 0xFF) * factor);
+		int b = (int) ((rgb & 0xFF) * factor);
+		return r << 16 | g << 8 | b;
+	}
+}
