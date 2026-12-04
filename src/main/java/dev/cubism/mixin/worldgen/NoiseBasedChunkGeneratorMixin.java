@@ -311,11 +311,11 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		}
 		int x = chunk.getPos().getMiddleBlockX();
 		int z = chunk.getPos().getMiddleBlockZ();
-		if (layout.inSpace(x, z)) {
+		SeamLayout grid = layout.gridAt(x, z);
+		if (grid.inSpace(x, z)) {
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 			return;
 		}
-		SeamLayout grid = layout.gridAt(x, z);
 		GridWorldgen binding = grid == layout ? null : GridWorldgen.of(grid);
 		if (binding != null) {
 			cir.setReturnValue(binding.generator().buildTerrain(chunk, blender, binding.randomState(), structureManager,

@@ -83,6 +83,9 @@ public final class SeamLayout {
 	private final CelestialWorlds.@Nullable Definition celestialWorld;
 	private final int firstFaceX;
 	private final @Nullable SeamLayout homeGrid;
+	private volatile @Nullable TimedPose recentPose;
+
+	private record TimedPose(double ticks, CelestialPose pose) {}
 	private final BlockPos spaceOrigin;
 	private final int spaceHalf;
 	private final List<SeamLayout> grids;
@@ -168,8 +171,16 @@ public final class SeamLayout {
 	}
 
 	public CelestialPose pose(double ticks) {
-		return this.celestialWorld == null || this.homeGrid == null
-			? CelestialPose.IDENTITY : this.celestialWorld.pose(this.homeGrid, ticks);
+		if (this.celestialWorld == null || this.homeGrid == null) {
+			return CelestialPose.IDENTITY;
+		}
+		TimedPose cached = this.recentPose;
+		if (cached != null && cached.ticks() == ticks) {
+			return cached.pose();
+		}
+		CelestialPose pose = this.celestialWorld.pose(this.homeGrid, ticks);
+		this.recentPose = new TimedPose(ticks, pose);
+		return pose;
 	}
 
 	public SeamLayout systemRoot() {

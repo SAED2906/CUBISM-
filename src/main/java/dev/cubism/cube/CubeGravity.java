@@ -11,6 +11,9 @@ import org.jspecify.annotations.Nullable;
 public final class CubeGravity {
 	private final SeamLayout layout;
 	private final SolarSystem solarSystem;
+	private volatile @Nullable TimedSystem recentSystem;
+
+	private record TimedSystem(double ticks, SolarSystem system) {}
 
 	CubeGravity(SeamLayout layout) {
 		this(layout, SolarSystem.forLayout(layout));
@@ -26,7 +29,13 @@ public final class CubeGravity {
 	}
 
 	public SolarSystem solarSystem(double ticks) {
-		return SolarSystem.at(this.layout, this.solarSystem, ticks);
+		TimedSystem cached = this.recentSystem;
+		if (cached != null && cached.ticks() == ticks) {
+			return cached.system();
+		}
+		SolarSystem system = SolarSystem.at(this.layout, this.solarSystem, ticks);
+		this.recentSystem = new TimedSystem(ticks, system);
+		return system;
 	}
 
 	/** The smallest radius of the turn over an edge, so that a sharp edge still turns the pull and the view smoothly. */
