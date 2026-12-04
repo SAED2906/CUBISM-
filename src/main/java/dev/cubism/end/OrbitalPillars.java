@@ -95,21 +95,19 @@ public final class OrbitalPillars {
 		}
 		saved.phase = (saved.phase + 1) % PERIOD;
 		List<Spike> spikes = saved.spikes(level);
-		EndCrystal[] crystals = null;
+		EndCrystal[] crystals = crystalsBySlot(level, origin);
 		for (int slot = 0; slot < COUNT; slot++) {
 			BlockPos before = saved.anchors.get(slot);
 			BlockPos next = anchor(grid, origin, slot, saved.phase);
 			Spike spike = spikes.get(slot);
-			if (before.equals(next) || !relocate(level, spike, before, next)) {
-				continue;
-			}
-			saved.anchors.set(slot, next);
-			if (crystals == null) {
-				crystals = crystalsBySlot(level, origin);
+			if (!before.equals(next) && relocate(level, spike, before, next)) {
+				saved.anchors.set(slot, next);
 			}
 			EndCrystal crystal = crystals[slot];
-			if (crystal != null) {
-				crystal.snapTo(Vec3.atBottomCenterOf(next.above(spike.height + 1)));
+			Vec3 cap = Vec3.atBottomCenterOf(saved.anchors.get(slot).above(spike.height + 1));
+			// Blocks and entities are saved separately, so rebind a loaded crystal even between orbit steps.
+			if (crystal != null && crystal.position().distanceToSqr(cap) > 1.0E-8) {
+				crystal.snapTo(cap);
 				crystal.needsSync = true;
 				crystal.syncPosition = true;
 			}
