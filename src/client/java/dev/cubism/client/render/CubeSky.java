@@ -442,6 +442,25 @@ public final class CubeSky {
 		starMax = Math.max(maxStars, 0.01F);
 	}
 
+	/** Runs before SkyRenderer opens its pass. Loading a texture or uploading a finished mesh submits commands. */
+	public static void prepareRender() {
+		skyTexture();
+		if (box == null || box.isClosed()) {
+			box = buildBox();
+		}
+		SolarView.prepare();
+		if (planetMeshesVisible && cameraGrid != null) {
+			SeamLayout root = cameraGrid.systemRoot();
+			PlanetView.prepareMesh(root);
+			for (SeamLayout grid : root.grids()) {
+				PlanetView.prepareMesh(grid);
+			}
+			if (cameraGrid != root && !root.grids().contains(cameraGrid)) {
+				PlanetView.prepareMesh(cameraGrid);
+			}
+		}
+	}
+
 	/** Draws black space, for the stars that the caller draws next. */
 	public static void renderSpace(RenderPass renderPass) {
 		draw(renderPass, SPACE, "Cube space", FRAME, new Vector4f(), SUN);
@@ -543,11 +562,10 @@ public final class CubeSky {
 	}
 
 	private static void draw(RenderPass renderPass, RenderPipeline pipeline, String label, Matrix4f frame, Vector4f parameters, Vector3f sun) {
-		DynamicTexture texture = skyTexture();
+		DynamicTexture texture = table;
 		GpuBuffer vertices = box;
-		if (vertices == null) {
-			vertices = buildBox();
-			box = vertices;
+		if (texture == null || vertices == null) {
+			return;
 		}
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
 			RenderSystem.getModelViewMatrixCopy(), parameters, new Vector3f(sun).mul(starMax()), frame

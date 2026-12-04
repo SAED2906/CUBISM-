@@ -13,6 +13,7 @@ import dev.cubism.cube.SolarPrimary;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -32,22 +33,31 @@ final class SolarView {
 			.build()
 	);
 	private static @Nullable GpuBuffer mesh;
+	private static @Nullable AbstractTexture texture;
 
 	private SolarView() {}
 
-	static void draw(RenderPass pass, Matrix4f frame, float exposure) {
-		if (mesh == null) {
+	static void prepare() {
+		texture = Minecraft.getInstance().getTextureManager().getTexture(TEXTURE);
+		if (mesh == null || mesh.isClosed()) {
 			mesh = build();
 		}
-		var texture = Minecraft.getInstance().getTextureManager().getTexture(TEXTURE);
+	}
+
+	static void draw(RenderPass pass, Matrix4f frame, float exposure) {
+		GpuBuffer vertices = mesh;
+		AbstractTexture sunTexture = texture;
+		if (vertices == null || sunTexture == null) {
+			return;
+		}
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
 			RenderSystem.getModelViewMatrixCopy(), new Vector4f(exposure, 0, 0, 0), new Vector3f(), frame);
 		pass.pushDebugGroup(() -> "Solar cube");
 		pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
 		RenderSystem.bindDefaultUniforms(pass);
 		pass.setUniform("DynamicTransforms", transforms);
-		pass.setUniform("Sampler0", texture.getTextureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
-		pass.setVertexBuffer(0, mesh.slice());
+		pass.setUniform("Sampler0", sunTexture.getTextureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
+		pass.setVertexBuffer(0, vertices.slice());
 		pass.draw(36, 1, 0, 0);
 		pass.popDebugGroup();
 	}

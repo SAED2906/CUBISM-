@@ -136,7 +136,12 @@ public final class PlanetView {
 		MAPS.clear();
 	}
 
-	static @Nullable Mesh mesh(SeamLayout layout) {
+		static @Nullable Mesh mesh(SeamLayout layout) {
+		Mesh mesh = MESHES.get(layout.gridId());
+		return mesh != null && mesh.layout() == layout && !mesh.buffer().isClosed() ? mesh : null;
+	}
+
+	static @Nullable Mesh prepareMesh(SeamLayout layout) {
 		Identifier id = layout.gridId();
 		byte[] data = MAPS.get(id);
 		if (data == null) {
@@ -169,7 +174,7 @@ public final class PlanetView {
 
 	/** The shader pack samples the atmospheric body's columns. */
 	static void prepare(SeamLayout layout) {
-		Mesh mesh = mesh(layout);
+		Mesh mesh = prepareMesh(layout);
 		if (mesh != null && mesh != textureSource) {
 			fillTexture(layout, mesh.top(), mesh.cold());
 			textureSource = mesh;

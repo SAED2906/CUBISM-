@@ -61,6 +61,13 @@ public abstract class SkyRendererMixin {
 		});
 	}
 
+	@Inject(method = "render", at = @At("HEAD"))
+	private void cubism$prepareSkyResources(com.mojang.renderpearl.api.buffers.GpuBufferSlice fog, SkyRenderState state, CallbackInfo ci) {
+		if (state.skybox == DimensionType.Skybox.OVERWORLD && cubism$celestial != null && CubeSky.active()) {
+			CubeSky.prepareRender();
+		}
+	}
+
 	@Shadow
 	private void renderStars(RenderPass renderPass, float starBrightness, PoseStack poseStack) {}
 
