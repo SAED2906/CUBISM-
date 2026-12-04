@@ -69,6 +69,13 @@ Mars is the bundled custom planet. It follows its own orbit around the Sun and h
 terracotta, impact craters with raised rims, and a thin orange atmosphere. Fly close to Mars to enter its local space,
 then descend to the surface.
 
+With cheats or operator permissions, use `/planet tp mars`, `/planet tp moon` or `/planet tp earth`
+to land near the centre of a planet's top face. Use the datapack ID for a custom planet, for example
+`/planet tp example:europa`. Tab completes installed destinations.
+
+In open space, ordinary flight keeps its momentum. Use thrust in the opposite direction to brake. A handoff
+between a planet and open space carries the player's velocity and view into the new frame.
+
 The Moon has six playable faces with persistent end-stone terrain and its own noise generator. Fly toward it to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
 
 Each body definition declares a stable block-storage range and its position in shared space. Add a definition with a separate storage range and the matching biome and noise settings to extend the system. The block addresses do not depend on the body’s distance from the overworld.

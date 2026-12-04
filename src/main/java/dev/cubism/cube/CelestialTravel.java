@@ -2,6 +2,10 @@ package dev.cubism.cube;
 
 import java.util.ArrayList;
 import java.util.List;
+import dev.cubism.network.CubeNetworking;
+import dev.cubism.seam.SeamInteraction;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -67,16 +71,31 @@ public final class CelestialTravel {
 		return Math.max(Math.abs(position.x), Math.max(Math.abs(position.y), Math.abs(position.z)));
 	}
 
+	/** Vanilla air braking applies on faces and on contact with terrain. In open space it would erase thrust. */
+	public static boolean coasts(Entity entity) {
+		if (!(entity instanceof Player player) || player.onGround() || player.isPassenger() || player.isFallFlying()
+			|| player.isInWater() || player.isInLava()) {
+			return false;
+		}
+		SeamLayout layout = SeamLayout.of(entity);
+		return layout != null && SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()) == SeamLayout.SPACE;
+	}
+
 	private record Transfer(Entity entity, ServerLevel level, SeamLayout source, SeamLayout target, Vec3 local) {
 		void apply(double ticks) {
 			CelestialPose from = this.source.pose(ticks);
 			CelestialPose to = this.target.pose(ticks);
 			Vec3 position = to.toLocal(from.toSpace(this.local));
-			Vec3 velocity = to.toLocalVelocity(position, from.toSpaceVelocity(this.local, this.entity.getDeltaMovement()));
+			Vec3 movement = this.entity instanceof ServerPlayer player ? player.getKnownMovement() : this.entity.getDeltaMovement();
+			Vec3 velocity = to.toLocalVelocity(position, from.toSpaceVelocity(this.local, movement));
 			Vec3 direction = to.toLocalDirection(from.toSpaceDirection(this.entity.getLookAngle()));
 			float yaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
 			float pitch = (float) Math.toDegrees(Math.asin(Mth.clamp(-direction.y, -1.0, 1.0)));
-			this.entity.teleport(new TeleportTransition(this.level, this.target.spaceStorage(position), velocity, yaw, pitch,
+			Vec3 destination = this.target.spaceStorage(position);
+			if (this.entity instanceof ServerPlayer player && ServerPlayNetworking.canSend(player, CubeNetworking.BodyTransferPayload.TYPE)) {
+				ServerPlayNetworking.send(player, new CubeNetworking.BodyTransferPayload((long) ticks, destination));
+			}
+			this.entity.teleport(new TeleportTransition(this.level, destination, velocity, yaw, pitch,
 				TeleportTransition.PLACE_PORTAL_TICKET));
 		}
 	}

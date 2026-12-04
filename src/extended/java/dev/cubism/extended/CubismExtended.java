@@ -4,6 +4,7 @@ import dev.cubism.cube.CelestialExtension;
 import dev.cubism.cube.CelestialPose;
 import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.MoonOrbit;
+import dev.cubism.cube.PlanetTeleport;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.SolarPrimary;
 import java.util.List;
@@ -19,6 +20,7 @@ public final class CubismExtended implements CelestialExtension, ModInitializer 
 	@Override
 	public void onInitialize() {
 		MoonOrbit.register();
+		PlanetTeleport.register();
 	}
 
 	@Override

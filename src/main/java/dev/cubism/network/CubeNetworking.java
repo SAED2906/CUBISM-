@@ -28,6 +28,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +55,19 @@ public final class CubeNetworking {
 
 		@Override
 		public Type<SeamPayload> type() {
+			return TYPE;
+		}
+	}
+
+	/** Associates a vanilla teleport with an orbital frame change, using the server's handoff tick. */
+	public record BodyTransferPayload(long tick, Vec3 destination) implements CustomPacketPayload {
+		public static final Type<BodyTransferPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "body_transfer"));
+		public static final StreamCodec<ByteBuf, BodyTransferPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_LONG, BodyTransferPayload::tick, Vec3.STREAM_CODEC, BodyTransferPayload::destination,
+			BodyTransferPayload::new);
+
+		@Override
+		public Type<BodyTransferPayload> type() {
 			return TYPE;
 		}
 	}
@@ -152,6 +166,7 @@ public final class CubeNetworking {
 
 	public static void register() {
 		PayloadTypeRegistry.clientboundPlay().register(SeamPayload.TYPE, SeamPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(BodyTransferPayload.TYPE, BodyTransferPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MoonClockPayload.TYPE, MoonClockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MovingBlockPayload.TYPE, MovingBlockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPayload.TYPE, PlanetPayload.CODEC);
@@ -179,7 +194,8 @@ public final class CubeNetworking {
 			if (root != null) {
 				boolean extended = CelestialWorlds.EXTENSION != null;
 				if (extended && (!ServerPlayNetworking.canSend(handler.getPlayer(), SeamPayload.TYPE)
-					|| !ServerPlayNetworking.canSend(handler.getPlayer(), MoonClockPayload.TYPE))) {
+					|| !ServerPlayNetworking.canSend(handler.getPlayer(), MoonClockPayload.TYPE)
+					|| !ServerPlayNetworking.canSend(handler.getPlayer(), BodyTransferPayload.TYPE))) {
 					handler.disconnect(net.minecraft.network.chat.Component.literal("Install the same version of Cubism Extended and its required Cubism base as the server."));
 					return;
 				}

@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ClipContext;
@@ -34,7 +35,7 @@ public abstract class ItemMixin {
 
 	@WrapOperation(method = "getPlayerPOVHitResult", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;clip(Lnet/minecraft/world/level/ClipContext;)Lnet/minecraft/world/phys/BlockHitResult;"))
 	private static BlockHitResult cubism$clipAcrossSeams(Level level, ClipContext context, Operation<BlockHitResult> original) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, BlockPos.containing(context.getFrom()));
 		// A block of another face goes to its owner position, with its face in the owner frame, as the crosshair does.
 		// The item puts its fluid or boat beside that face, and beside the stored position it went to the wrong block.
 		return layout == null ? original.call(level, context) : (BlockHitResult) SeamInteraction.toOwner(layout, SeamInteraction.clip(level, layout, context));

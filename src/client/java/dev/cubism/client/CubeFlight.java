@@ -3,6 +3,7 @@ package dev.cubism.client;
 import dev.cubism.client.compat.BarrelRoll;
 import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.CelestialPose;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
@@ -617,6 +618,41 @@ public final class CubeFlight {
 			freeFrame.set(lastView);
 			free = true;
 		}
+	}
+
+	/** Rebases the local view and velocity before the first frame in the new storage region. */
+	public static void carrySpaceHandoff(LocalPlayer player, CelestialPose from, CelestialPose to, Vec3 oldLocal,
+		Vec3 newLocal, Vec3 velocity, Quaternionf oldView, float oldYaw, float oldPitch) {
+		Quaternionf rotation = new Quaternionf().setFromNormalized(to.localFrom(from)).normalize();
+		freeFrame.set(oldView).premul(rotation);
+		lastView.set(freeFrame);
+		spaceFrame.set(freeFrame);
+		hasSpaceFrame = true;
+		free = true;
+		freeEnded = false;
+		freeRegion = SeamLayout.SPACE;
+		lastUpFace = SeamLayout.SPACE;
+		viewFace = SeamLayout.SPACE;
+		viewOffset = Vec3.ZERO;
+		viewOffsetO = Vec3.ZERO;
+		lastPosition = player.position();
+		freeFrame.transform(lastUp.set(0.0F, 1.0F, 0.0F));
+
+		Vector3f look = rotation.transform(look(oldYaw, oldPitch));
+		float yaw = yaw(look, player.getYRot());
+		float pitch = pitch(look);
+		player.setYRot(yaw);
+		player.setXRot(pitch);
+		player.setOldPosAndRot(player.position(), yaw, pitch);
+		player.yBob = player.yBobO = yaw;
+		player.xBob = player.xBobO = pitch;
+		player.yHeadRot = player.yHeadRotO = yaw;
+		player.yBodyRot = player.yBodyRotO = yaw;
+		syncedLook.set(look);
+		upright(screenUp, look, freeFrame);
+		screenUpO.set(screenUp);
+		screenUpState = ScreenUp.TILTED;
+		player.setDeltaMovement(to.toLocalVelocity(newLocal, from.toSpaceVelocity(oldLocal, velocity)));
 	}
 
 	/** True once after the free frame ended, for the camera to ease from the view it showed. */

@@ -7,6 +7,7 @@ import dev.cubism.client.CrossingCarts;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.debug.LoadTrace;
+import dev.cubism.network.CubeNetworking;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
@@ -14,16 +15,20 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.network.protocol.game.ClientboundMoveMinecartPacket;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.Relative;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
 import net.minecraft.world.entity.vehicle.minecart.OldMinecartBehavior;
 import net.minecraft.world.phys.Vec3;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -37,13 +42,54 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * motion, and the entity moves on smoothly in the new region.
  */
 @Mixin(ClientPacketListener.class)
-public abstract class ClientPacketListenerMixin {
+public abstract class ClientPacketListenerMixin implements dev.cubism.client.SpaceHandoffReceiver {
 	/** A seam crossing moves the entity less than this far from where the face motion puts it, in blocks. */
 	@Unique private static final double MAX_CROSSING_JUMP = 8.0;
 	/** The carried positions, from the {@code setPos} call to the {@code setOldPosAndRot} call that follows it. */
 	@Unique private static CrossingCarts.@Nullable Carried cubism$crossed;
 	/** Whether the vehicle of the player just crossed and turned the player with it, until vanilla places the rider. */
 	@Unique private static boolean cubism$riderCarried;
+
+	@Unique
+	private CubeNetworking.@Nullable BodyTransferPayload cubism$bodyTransfer;
+
+	@Override
+	public void cubism$receiveBodyTransfer(CubeNetworking.BodyTransferPayload payload) {
+		this.cubism$bodyTransfer = payload;
+	}
+
+	@WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;setValuesFromPositionPacket(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;Lnet/minecraft/world/entity/Entity;Z)Z"))
+	private boolean cubism$carryOrbitalMomentum(PositionMoveRotation change, Set<Relative> relatives, Entity entity,
+		boolean interpolate, Operation<Boolean> original) {
+		var transfer = this.cubism$bodyTransfer;
+		this.cubism$bodyTransfer = null;
+		if (!(entity instanceof LocalPlayer player)) {
+			return original.call(change, relatives, entity, interpolate);
+		}
+		Vec3 before = player.position();
+		Vec3 velocity = player.getDeltaMovement();
+		SeamLayout source = SeamLayout.of(player);
+		var view = CubeFlight.viewFrame(player, 1.0F);
+		float yaw = player.getYRot();
+		float pitch = player.getXRot();
+		boolean result = original.call(change, relatives, entity, interpolate);
+		SeamLayout destination = SeamLayout.of(player);
+		if (destination == source || destination == null) {
+			return result;
+		}
+		if (source != null && transfer != null && player.position().distanceToSqr(transfer.destination()) < 1.0E-6
+			&& SeamInteraction.regionFace(source, before.x, before.z) == SeamLayout.SPACE
+			&& SeamInteraction.regionFace(destination, player.getX(), player.getZ()) == SeamLayout.SPACE) {
+			Vec3 from = source.cubeOffset(SeamLayout.SPACE, before.x, before.y, before.z);
+			Vec3 to = destination.cubeOffset(SeamLayout.SPACE, player.getX(), player.getY(), player.getZ());
+			CubeFlight.carrySpaceHandoff(player, source.pose(transfer.tick()), destination.pose(transfer.tick()), from, to, velocity, view, yaw, pitch);
+		}
+		if (player.level() instanceof net.minecraft.client.multiplayer.ClientLevel level) {
+			level.getChunkSource().updateViewCenter(SectionPos.blockToSectionCoord(player.getX()), SectionPos.blockToSectionCoord(player.getZ()));
+		}
+		return result;
+	}
 
 	@Inject(method = "handleLogin", at = @At("TAIL"))
 	private void cubism$traceLogin(CallbackInfo ci) {

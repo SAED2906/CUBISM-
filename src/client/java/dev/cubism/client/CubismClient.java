@@ -89,6 +89,8 @@ public class CubismClient implements ClientModInitializer {
 		});
 
 		if (CelestialWorlds.EXTENSION != null) {
+			ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.BodyTransferPayload.TYPE,
+				(payload, context) -> ((SpaceHandoffReceiver) context.player().connection).cubism$receiveBodyTransfer(payload));
 			ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.MoonClockPayload.TYPE, (payload, context) -> {
 				SeamLayout root = SeamLayout.clientOverworld();
 				if (root != null) {

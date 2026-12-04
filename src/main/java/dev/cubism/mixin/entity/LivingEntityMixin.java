@@ -8,6 +8,7 @@ import dev.cubism.seam.SeamContact;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.CelestialTravel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -48,6 +49,24 @@ public abstract class LivingEntityMixin extends Entity {
 	@WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
 	private BlockState cubism$frictionAcrossSeam(Level level, BlockPos pos, Operation<BlockState> original) {
 		return SeamContact.acting(level, pos, original.call(level, pos));
+	}
+
+	@ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/LivingEntity;shouldDiscardFriction()Z"))
+	private boolean cubism$discardDragInSpace(boolean original) {
+		return original || CelestialTravel.coasts(this);
+	}
+
+	@WrapOperation(method = "travelInAir", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/LivingEntity;getEffectiveGravity()D"))
+	private double cubism$useSharedGravity(LivingEntity entity, Operation<Double> original) {
+		return CelestialTravel.coasts(this) ? 0.0 : original.call(entity);
+	}
+
+	@ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/Level;hasChunkAt(Lnet/minecraft/core/BlockPos;)Z"))
+	private boolean cubism$noFallbackFallInSpace(boolean loaded) {
+		return loaded || CelestialTravel.coasts(this);
 	}
 
 	/** A mob sees a target across a seam along the ray that the seam rendering shows, through the blocks of both faces. */
@@ -105,7 +124,9 @@ public abstract class LivingEntityMixin extends Entity {
 		if (space != null) {
 			if (!this.isNoGravity() && !((LivingEntity) (Object) this).hasEffect(MobEffects.LEVITATION) && !((Object) this instanceof Player player && player.getAbilities().flying)) {
 				double gravity = this.getEffectiveGravity();
-				this.setDeltaMovement(this.getDeltaMovement().add(gravity * space.x * 0.91, gravity * (space.y + 1.0) * 0.98, gravity * space.z * 0.91));
+				Vec3 acceleration = CelestialTravel.coasts(this) ? space.scale(gravity)
+					: new Vec3(gravity * space.x * 0.91, gravity * (space.y + 1.0) * 0.98, gravity * space.z * 0.91);
+				this.setDeltaMovement(this.getDeltaMovement().add(acceleration));
 			}
 			// With little pull left, jump rises and sneak sinks, as when swimming.
 			double authority = 1.0 - Math.min(1.0, space.length());
