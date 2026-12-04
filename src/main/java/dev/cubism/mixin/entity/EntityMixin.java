@@ -219,6 +219,9 @@ public abstract class EntityMixin implements GravityEntityAccess {
 		SeamLayout layout = source == null ? null : SeamLayout.of(source);
 		Vec3 center = box.getCenter();
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, center.x, center.z);
+		if (face >= 0 && layout.gridId().equals(dev.cubism.end.EndPlanet.ID)) {
+			colliders = dev.cubism.end.EndPillarGrids.addCollisions(layout, face, box, level.getGameTime(), colliders);
+		}
 		if (face < 0 || face == SeamLayout.SPACE && layout.isCompanion()) {
 			return colliders;
 		}

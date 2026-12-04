@@ -4,6 +4,7 @@ import dev.cubism.client.debug.DebugLight;
 import dev.cubism.client.debug.GravityHud;
 import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.render.CubeSky;
+import dev.cubism.client.render.EndPillarRenderer;
 import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.CelestialWorlds;
@@ -37,6 +38,7 @@ public class CubismClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		LoadTrace.enabled |= ClientConfig.traceLoads;
 		CubeSky.init();
+		EndPillarRenderer.init();
 		GravityHud.register();
 		ClientTickEvents.END_CLIENT_TICK.register(GravityHud::tick);
 		// Debug: writes a trace of the next seconds to logs/cubism-load-<time>.log, with the lines of DebugTrace.

@@ -657,7 +657,10 @@ public final class SeamRenderer {
 		}
 		for (Entity entity : level.entitiesForRendering()) {
 			int face = SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
-			if (face < 0 || face == cameraFace || SeamClient.faceHidden(layout, cameraPos, face)) {
+			boolean orbiting = layout.gridId().equals(dev.cubism.end.EndPlanet.ID)
+				&& (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
+					|| entity instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal);
+			if (face < 0 || face == cameraFace || (!orbiting && SeamClient.faceHidden(layout, cameraPos, face))) {
 				continue;
 			}
 			// The renderer lerps from the old position. A new entity has it at the origin until it ticks, so vanilla sets

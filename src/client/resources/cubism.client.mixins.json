@@ -28,6 +28,8 @@
 		"render.AbstractMinecartRendererMixin",
 		"render.BlockModelLighterMixin",
 		"render.CompileTaskMixin",
+		"render.EndCrystalRendererMixin",
+		"render.EndCrystalRenderStateMixin",
 		"render.EntityHitboxDebugRendererMixin",
 		"render.EntityRenderDispatcherMixin",
 		"render.EntityRendererMixin",

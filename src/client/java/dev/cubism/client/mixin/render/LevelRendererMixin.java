@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeClouds;
 import dev.cubism.client.render.SeamRenderer;
+import dev.cubism.client.render.EndPillarRenderer;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.CloudStatus;
@@ -33,6 +34,7 @@ import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -41,6 +43,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
 	@Shadow @Final private LevelRenderState levelRenderState;
+	@Unique private Matrix4fc cubism$terrainView;
 
 	@WrapOperation(
 		method = "render",
@@ -52,6 +55,8 @@ public abstract class LevelRendererMixin {
 	private ChunkSectionsToRender cubism$prepareSeams(
 		LevelRenderer self, Matrix4fc modelView, boolean respectTranslucentOrder, Operation<ChunkSectionsToRender> original
 	) {
+		this.cubism$terrainView = modelView;
+		EndPillarRenderer.prepare();
 		if (SeamClient.SODIUM) {
 			return original.call(self, modelView, respectTranslucentOrder);
 		}
@@ -73,6 +78,9 @@ public abstract class LevelRendererMixin {
 		original.call(draws, group, pass, sampler, atlas, wireframe);
 		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
 			original.call(seam, group, pass, sampler, atlas, wireframe);
+		}
+		if (group == ChunkSectionLayerGroup.OPAQUE) {
+			EndPillarRenderer.draw(pass, this.cubism$terrainView, this.levelRenderState.cameraRenderState.pos);
 		}
 	}
 
@@ -213,5 +221,6 @@ public abstract class LevelRendererMixin {
 	@Inject(method = "close", at = @At("TAIL"))
 	private void cubism$closeCubeClouds(CallbackInfo ci) {
 		CubeClouds.close();
+		EndPillarRenderer.close();
 	}
 }

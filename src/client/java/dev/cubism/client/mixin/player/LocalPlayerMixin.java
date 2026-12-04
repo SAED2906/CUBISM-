@@ -100,8 +100,9 @@ public abstract class LocalPlayerMixin extends LivingEntity {
 		int regions = layout.hasSpace() ? SeamLayout.SPACE + 1 : SeamLayout.FACES.length;
 		for (int other = 0; other < regions; other++) {
 			int[] there = layout.motion(face, other);
-			// The opposite face shares no seam. Space shares the air with every face.
-			if (other == face || there[4] == -1 && face != SeamLayout.SPACE && other != SeamLayout.SPACE) {
+			// The End's dragon and orbital crystals keep their entity positions in the north chart.
+			boolean endFight = other == 0 && layout.gridId().equals(dev.cubism.end.EndPlanet.ID);
+			if (other == face || there[4] == -1 && face != SeamLayout.SPACE && other != SeamLayout.SPACE && !endFight) {
 				continue;
 			}
 			Vec3 movedFrom = SeamInteraction.move(there, from);

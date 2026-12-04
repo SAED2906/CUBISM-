@@ -1035,6 +1035,16 @@ public final class SeamLayout {
 		int[] cube = new int[3];
 		this.toCube(face, sx, sy, sz, cube);
 		this.collectAround(face, cube, viewDistance, out);
+		if (face != 0 && this.gridId().equals(dev.cubism.end.EndPlanet.ID)
+			&& this.cubeOffset(face, sx, sy, sz).lengthSqr() < 192.0 * 192.0) {
+			// Fight entities stay in the northern chart even when flying below the equator.
+			int centreX = Math.floorDiv(this.offsetX(0), 16);
+			for (int x = -6; x <= 6; x++) {
+				for (int z = -6; z <= 6; z++) {
+					out.add(ChunkPos.pack(centreX + x, z));
+				}
+			}
+		}
 		if (face == SPACE) {
 			return;
 		}

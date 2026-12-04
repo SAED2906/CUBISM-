@@ -1,7 +1,7 @@
 {
   "storage_slot": 7,
-  "radius": 64,
-  "rounding": 5,
+  "radius": 43,
+  "rounding": 17,
   "orbit": {
     "parent": "minecraft:sun",
     "radius": 26000,
@@ -19,48 +19,6 @@
   "terrain": {
     "surface": "minecraft:end_stone",
     "subsurface": "minecraft:end_stone",
-    "foundation": "minecraft:end_stone",
-    "craters": [
-      {
-        "face": 1,
-        "x": 14,
-        "z": 9,
-        "radius": 24,
-        "depth": 13,
-        "rim": 2
-      },
-      {
-        "face": 2,
-        "x": -21,
-        "z": -13,
-        "radius": 26,
-        "depth": 15,
-        "rim": 2
-      },
-      {
-        "face": 3,
-        "x": 24,
-        "z": -15,
-        "radius": 21,
-        "depth": 11,
-        "rim": 2
-      },
-      {
-        "face": 4,
-        "x": -20,
-        "z": 21,
-        "radius": 23,
-        "depth": 13,
-        "rim": 2
-      },
-      {
-        "face": 5,
-        "x": 21,
-        "z": -8,
-        "radius": 22,
-        "depth": 14,
-        "rim": 2
-      }
-    ]
+    "foundation": "minecraft:end_stone"
   }
 }

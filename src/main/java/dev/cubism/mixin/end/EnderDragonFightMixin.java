@@ -6,6 +6,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.end.EndPlanet;
 import dev.cubism.end.OrbitalPillars;
 import java.util.List;
+import java.util.function.Predicate;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
@@ -75,6 +78,21 @@ public abstract class EnderDragonFightMixin {
 		return dragons.stream().filter(dragon -> grid != null && EndPlanet.isArena(grid, dragon.blockPosition())).toList();
 	}
 
+	@WrapOperation(method = "updatePlayers", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/server/level/ServerLevel;getPlayers(Ljava/util/function/Predicate;)Ljava/util/List;"))
+	private List<ServerPlayer> cubism$playersInEveryHemisphere(ServerLevel level, Predicate<Entity> originalFilter,
+		Operation<List<ServerPlayer>> original) {
+		var grid = this.cubism$planetFight() ? EndPlanet.grid(level) : null;
+		if (grid == null) {
+			return original.call(level, originalFilter);
+		}
+		return original.call(level, (Predicate<Entity>) player -> {
+			int face = grid.regionAt(player.getBlockX(), player.getBlockZ());
+			return player.isAlive() && face >= 0
+				&& grid.cubeOffset(face, player.getX(), player.getY(), player.getZ()).lengthSqr() <= 192.0 * 192.0;
+		});
+	}
+
 	@Inject(method = "createNewDragon", at = @At("HEAD"))
 	private void cubism$firstPillars(CallbackInfoReturnable<EnderDragon> cir) {
 		if (this.cubism$planetFight()) {
@@ -121,30 +139,24 @@ public abstract class EnderDragonFightMixin {
 			return;
 		}
 		BlockPos beam = this.origin.above(EnderDragonFight.DRAGON_SPAWN_Y);
-		switch (stage) {
-			case START -> {
-				crystals.forEach(crystal -> crystal.setBeamTarget(beam));
-				this.setRespawnStage(DragonRespawnStage.PREPARING_TO_SUMMON_PILLARS);
+		if (stage == DragonRespawnStage.START) {
+			crystals.forEach(crystal -> crystal.setBeamTarget(beam));
+			this.setRespawnStage(DragonRespawnStage.PREPARING_TO_SUMMON_PILLARS);
+		} else if (stage == DragonRespawnStage.PREPARING_TO_SUMMON_PILLARS) {
+			if (ticks >= 100) {
+				this.setRespawnStage(DragonRespawnStage.SUMMONING_PILLARS);
+			} else if (ticks % 20 == 0) {
+				level.levelEvent(3001, beam, 0);
 			}
-			case PREPARING_TO_SUMMON_PILLARS -> {
-				if (ticks >= 100) {
-					this.setRespawnStage(DragonRespawnStage.SUMMONING_PILLARS);
-				} else if (ticks % 20 == 0) {
-					level.levelEvent(3001, beam, 0);
-				}
+		} else if (stage == DragonRespawnStage.SUMMONING_PILLARS) {
+			OrbitalPillars.rebuild(level, this.origin);
+			this.setRespawnStage(DragonRespawnStage.SUMMONING_DRAGON);
+		} else if (stage == DragonRespawnStage.SUMMONING_DRAGON && ticks < 100) {
+			if (ticks % 20 == 0) {
+				level.levelEvent(3001, beam, 0);
 			}
-			case SUMMONING_PILLARS -> {
-				OrbitalPillars.rebuild(level, this.origin);
-				this.setRespawnStage(DragonRespawnStage.SUMMONING_DRAGON);
-			}
-			case SUMMONING_DRAGON -> {
-				if (ticks >= 100) {
-					original.call(stage, level, fight, crystals, ticks);
-				} else if (ticks % 20 == 0) {
-					level.levelEvent(3001, beam, 0);
-				}
-			}
-			case END -> original.call(stage, level, fight, crystals, ticks);
+		} else {
+			original.call(stage, level, fight, crystals, ticks);
 		}
 	}
 

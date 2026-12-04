@@ -55,9 +55,7 @@ public final class EndPlanet {
 					}
 				}
 			}
-			if (level.players().stream().anyMatch(player -> player.distanceToSqr(Vec3.atCenterOf(origin.above(grid.surfaceY))) < 192 * 192)) {
-				OrbitalPillars.move(level, grid, origin);
-			}
+			OrbitalPillars.move(level, grid, origin);
 		});
 	}
 
@@ -84,7 +82,7 @@ public final class EndPlanet {
 	}
 
 	public static TeleportTransition arrive(ServerLevel level, SeamLayout grid) {
-		BlockPos platform = origin(grid).offset(0, grid.surfaceY, 42);
+		BlockPos platform = origin(grid).offset(0, grid.surfaceY, 22);
 		level.getChunkAt(platform);
 		BlockPos feet = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, platform);
 		return new TeleportTransition(level, Vec3.atBottomCenterOf(feet), Vec3.ZERO, Direction.NORTH.toYRot(), 0,

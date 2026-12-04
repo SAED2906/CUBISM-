@@ -13,6 +13,9 @@ import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.LoadTrace;
+import dev.cubism.end.OrbitalPillars;
+import dev.cubism.end.EndPlanet;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
@@ -104,6 +107,10 @@ public final class SeamCrossing {
 				continue;
 			}
 			SeamLayout layout = root.gridAt(entity.getBlockX(), entity.getBlockZ());
+			if (layout.gridId().equals(EndPlanet.ID) && (OrbitalPillars.isOrbital(entity)
+				|| entity instanceof EnderDragon dragon && dragon.getFightOrigin().equals(EndPlanet.origin(layout)))) {
+				continue;
+			}
 			Vec3 middle = entity.getBoundingBox().getCenter();
 			int region = SeamInteraction.regionFace(layout, middle.x, middle.z);
 			int toSpace = spaceTarget(layout, entity, region, entity instanceof ServerPlayer || ridden(entity) != null ? PLAYER_SPACE_SLACK : 0.0);
