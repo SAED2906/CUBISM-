@@ -33,18 +33,15 @@ public final class CubeScan {
 		return new ChunkPos(Math.floorDiv(cube[0], 16), Math.floorDiv(cube[2], 16));
 	}
 
-	/** True for a chunk of a cube level that is outside the six face regions. */
+	/** True outside all body grids. Space and the gaps between the grids contain no terrain for Voxygen. */
 	public static boolean outside(@Nullable ServerLevel level, int chunkX, int chunkZ) {
-		SeamLayout layout = level == null ? null : SeamLayout.of(level);
-		if (layout == null) {
+		if (level == null) {
 			return false;
 		}
-		int half = layout.spacing / 2;
-		int side = layout.spacing / 16;
-		int minX = Math.floorDiv(layout.offsetX(0) - half, 16);
-		int maxX = Math.floorDiv(layout.offsetX(SeamLayout.FACES.length - 1) - half, 16) + side;
-		int minZ = Math.floorDiv(-half, 16);
-		return chunkX < minX || chunkX >= maxX || chunkZ < minZ || chunkZ >= minZ + side;
+		int x = (chunkX << 4) + 8;
+		int z = (chunkZ << 4) + 8;
+		SeamLayout grid = SeamLayout.at(level, x, z);
+		return grid != null && !grid.inRegion(x, z);
 	}
 
 	/** True when the server runs a cube world. Voxygen then loads chunks through the server, so it reads pre-generated chunks from the save. */
@@ -61,7 +58,11 @@ public final class CubeScan {
 		if (layout == null) {
 			return radius;
 		}
-		int side = layout.spacing / 16;
+		int span = layout.spacing;
+		for (SeamLayout grid : layout.grids()) {
+			span = Math.max(span, grid.spacing);
+		}
+		int side = span / 16;
 		int width = SeamLayout.FACES.length * side;
 		return Math.max(radius, (int) Math.ceil(Math.sqrt((double) width * width + (double) side * side)) + 1);
 	}
