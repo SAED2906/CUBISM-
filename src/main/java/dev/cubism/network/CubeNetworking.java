@@ -39,12 +39,13 @@ public final class CubeNetworking {
 	 * Tells the client the shape of the overworld cube, and whether the Nether is a cube too. Worlds made before the cube
 	 * Nether have a vanilla Nether.
 	 */
-	public record SeamPayload(int diameterChunks, int edgeRounding, boolean cubeNether, List<Identifier> companions) implements CustomPacketPayload {
+	public record SeamPayload(int diameterChunks, int edgeRounding, boolean cubeNether, boolean extended, List<Identifier> companions) implements CustomPacketPayload {
 		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "seam"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.composite(
 			ByteBufCodecs.VAR_INT, SeamPayload::diameterChunks,
 			ByteBufCodecs.VAR_INT, SeamPayload::edgeRounding,
 			ByteBufCodecs.BOOL, SeamPayload::cubeNether,
+			ByteBufCodecs.BOOL, SeamPayload::extended,
 			ByteBufCodecs.collection(ArrayList::new, Identifier.STREAM_CODEC, 128), SeamPayload::companions,
 			SeamPayload::new
 		);
@@ -174,6 +175,11 @@ public final class CubeNetworking {
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			SeamLayout root = SeamLayout.of(server.overworld());
 			if (root != null) {
+				boolean extended = CelestialWorlds.EXTENSION != null;
+				if (extended && !ServerPlayNetworking.canSend(handler.getPlayer(), MoonClockPayload.TYPE)) {
+					handler.disconnect(net.minecraft.network.chat.Component.literal("Install Cubism Extended and its compatible Cubism base to join."));
+					return;
+				}
 				CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
 				ServerLevel nether = server.getLevel(Level.NETHER);
 				List<Identifier> companions = CelestialWorlds.COMPANIONS.stream()
@@ -181,8 +187,8 @@ public final class CubeNetworking {
 					.map(CelestialWorlds.Definition::id)
 					.toList();
 				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(),
-					nether != null && SeamLayout.of(nether) != null, companions));
-				if (ServerPlayNetworking.canSend(handler.getPlayer(), MoonClockPayload.TYPE)) {
+					nether != null && SeamLayout.of(nether) != null, extended, companions));
+				if (extended) {
 					ServerPlayNetworking.send(handler.getPlayer(), new MoonClockPayload(root.moonClock()));
 				}
 				sendPlanetMap(server.overworld(), root, handler);

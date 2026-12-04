@@ -10,7 +10,6 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
-import dev.cubism.cube.SolarPrimary;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -39,10 +38,10 @@ final class SolarView {
 
 	private SolarView() {}
 
-	static void prepare() {
+	static void prepare(int radius) {
 		texture = Minecraft.getInstance().getTextureManager().getTexture(TEXTURE);
 		if (mesh == null || mesh.isClosed()) {
-			mesh = build();
+			mesh = build(radius);
 		}
 	}
 
@@ -64,8 +63,7 @@ final class SolarView {
 		pass.popDebugGroup();
 	}
 
-	private static GpuBuffer build() {
-		float radius = (float) SolarPrimary.RADIUS;
+	private static GpuBuffer build(float radius) {
 		try (var bytes = ByteBufferBuilder.exactlySized(36 * DefaultVertexFormat.POSITION_TEX.getVertexSize())) {
 			var buffer = new BufferBuilder(bytes, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEX);
 			for (int axis = 0; axis < 3; axis++) {

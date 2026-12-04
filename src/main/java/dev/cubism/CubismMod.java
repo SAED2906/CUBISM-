@@ -80,7 +80,6 @@ public class CubismMod implements ModInitializer {
 		ExtraItemSources.register();
 		GravityLock.register();
 		CubeNetworking.register();
-		dev.cubism.cube.MoonOrbit.register();
 		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
 			SeamLight.onChunkLoad(level, chunk);
 			dev.cubism.worldgen.PlanetSurvey.chunkLoaded(level, chunk);
@@ -88,7 +87,9 @@ public class CubismMod implements ModInitializer {
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			SeamCrossing.tick(level);
 			CelestialTravel.tick(level);
-			dev.cubism.cube.SolarPrimary.tick(level);
+			if (dev.cubism.cube.CelestialWorlds.SUN != null) {
+				dev.cubism.cube.CelestialWorlds.SUN.heatPlayers(level);
+			}
 			if (level.getGameTime() % SeamTrackingView.REFRESH_TICKS == 0) {
 				SeamTrackingView.refreshTickets(level);
 			}

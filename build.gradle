@@ -74,3 +74,28 @@ if (deployDir.isPresent()) {
 		finalizedBy('deployToInstance')
 	}
 }
+
+// Compile the add-on against Cubism's outputs while keeping its classes and resources in a separate jar.
+sourceSets {
+	extended {
+		compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+	}
+}
+
+tasks.named('processExtendedResources') {
+	inputs.property 'version', project.extended_version
+	filesMatching('fabric.mod.json') {
+		expand(version: project.extended_version)
+	}
+}
+
+tasks.register('extendedJar', Jar) {
+	archiveBaseName = 'cubism-extended'
+	archiveVersion = project.extended_version
+	from sourceSets.extended.output
+	from 'LICENSE'
+}
+
+tasks.named('assemble') {
+	dependsOn tasks.named('extendedJar')
+}

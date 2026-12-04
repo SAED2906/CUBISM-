@@ -37,11 +37,11 @@ public final class CelestialPose {
 		return new CelestialPose(center, axis.cross(center).scale(rate), axis, angle, rate);
 	}
 
-	static CelestialPose orbitingEarth(double radius, double orbitalTicks, double solarTicks, double solarRate) {
+	public static CelestialPose orbitingEarth(double radius, double orbitalTicks, double solarTicks, double solarRate, int year) {
 		Vec3 axis = new Vec3(1, 1, 1).normalize();
 		Vec3 noon = new Vec3(-1, 2, -1).normalize();
-		double rate = 2.0 * Math.PI / SolarPrimary.EARTH_YEAR;
-		double angle = (orbitalTicks % SolarPrimary.EARTH_YEAR) * rate;
+		double rate = 2.0 * Math.PI / year;
+		double angle = (orbitalTicks % year) * rate;
 		Vec3 center = rotate(noon.scale(-radius), axis, Math.sin(angle), Math.cos(angle));
 		double day = ((solarTicks - 6000.0) % 24_000.0) * (2.0 * Math.PI / 24_000.0);
 		return new CelestialPose(center, axis.cross(center).scale(rate), axis, angle - day,

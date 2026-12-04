@@ -24,7 +24,7 @@ public final class MoonOrbit extends SavedData {
 		public static final Clock DEFAULT = new Clock(0, 0.0, 1.0);
 
 		public double phaseAt(double tick) {
-			return (this.phaseTicks + (tick - this.anchorTick) * this.speed) % CelestialWorlds.MOON.orbitalPeriod();
+			return (this.phaseTicks + (tick - this.anchorTick) * this.speed);
 		}
 
 		Clock withSpeed(long tick, double multiplier) {

@@ -52,9 +52,11 @@ To write the load timeline on a dedicated server, start the server with `-Dcubis
 
 Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, their vector sum in shared coordinates, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle. Use `/cubegravity atmosphere` to compare Cubism’s atmospheric lighting with the vanilla sky.
 
+Install both the compatible **Cubism** base jar and the **Cubism Extended** add-on jar to play the solar system. Extended requires the Cubism build marked `0.2.0-space-api.1`. Both jars are published together by the build. Install both before opening an existing Extended world.
+
 Use `/moonorbit speed` to check the Moon’s orbit speed. Operators can set a multiplier from 0 to 16 with `/moonorbit speed <multiplier>`. Use 0 to pause, 1 for the default 40-minute orbit at 20 TPS, or 2 for twice the speed. Speed changes preserve the current orbital position and are saved with the world.
 
-Earth and the Moon move around a luminous cube Sun. Earth’s year lasts 2,400,000 game ticks. The world clock still controls Earth’s local day. Solar glare and the warm light around the camera increase near the Sun, and players within 96 blocks of the solar surface catch fire.
+Earth and the Moon move around a luminous cube Sun. Earth’s year lasts 2,400,000 game ticks. The world clock still controls Earth’s local day. Solar gravity pulls toward the Sun and grows stronger on approach. Solar glare and the warm light around the camera increase near the Sun, and players within 96 blocks of the solar surface catch fire.
 
 The Moon has six playable faces with persistent end-stone terrain and its own noise generator. Fly toward it to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
 

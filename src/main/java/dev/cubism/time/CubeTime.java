@@ -3,7 +3,7 @@ package dev.cubism.time;
 import dev.cubism.CubismMod;
 import dev.cubism.mixin.time.AttributeTrackSamplerAccessor;
 import dev.cubism.cube.SeamLayout;
-import dev.cubism.cube.SolarPrimary;
+import dev.cubism.cube.CelestialWorlds;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
@@ -65,7 +65,7 @@ public final class CubeTime {
 		}
 		var pose = layout.pose(orbitTicks);
 		Vec3 normal = pose.toSpaceDirection(local).normalize();
-		Vec3 sun = SolarPrimary.directionFrom(pose);
+		Vec3 sun = sunDirection(layout, orbitTicks);
 		double rise = Math.acos(Math.clamp(normal.dot(sun) * Math.sqrt(1.5), -1.0, 1.0)) * DAY_TICKS / (2.0 * Math.PI);
 		double sign = sun.cross(new Vec3(AXIS[0], AXIS[1], AXIS[2])).dot(normal) >= 0.0 ? -1.0 : 1.0;
 		return (int) Math.round(NOON + sign * rise - (layout.solarTicks(orbitTicks) % DAY_TICKS));
@@ -99,7 +99,7 @@ public final class CubeTime {
 	 */
 	public static Matrix3f celestial(SeamLayout layout, int face, double orbitTicks) {
 		var pose = layout.pose(orbitTicks);
-		Vec3 sun = SolarPrimary.directionFrom(pose);
+		Vec3 sun = sunDirection(layout, orbitTicks);
 		Vec3 side = sun.cross(new Vec3(AXIS[0], AXIS[1], AXIS[2])).normalize();
 		Vec3 axis = side.cross(sun);
 		Vec3 localSide = pose.toLocalDirection(side);
@@ -113,6 +113,16 @@ public final class CubeTime {
 			result.setRowColumn(row, 2, (float) (m[row] * localAxis.x + m[3 + row] * localAxis.y + m[6 + row] * localAxis.z));
 		}
 		return result;
+	}
+
+	public static Vec3 sunDirection(SeamLayout layout, double ticks) {
+		if (CelestialWorlds.SUN != null) {
+			return CelestialWorlds.SUN.directionFrom(layout.pose(ticks));
+		}
+		double angle = (layout.solarTicks(ticks) - NOON) * 2.0 * Math.PI / DAY_TICKS;
+		double cos = Math.cos(angle);
+		double sin = Math.sin(angle);
+		return new Vec3(cos * U[0] + sin * V[0], cos * U[1] + sin * V[1], cos * U[2] + sin * V[2]);
 	}
 
 	/** Ticks until the next local morning at a position, when sleepers wake. */

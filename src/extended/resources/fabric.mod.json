@@ -1,0 +1,19 @@
+{
+	"schemaVersion": 1,
+	"id": "cubism_extended",
+	"version": "${version}",
+	"name": "Cubism Extended",
+	"description": "Adds an orbiting cube Earth and Moon, solar gravity, and a luminous cube Sun to Cubism.",
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["dev.cubism.extended.CubismExtended"],
+		"cubism:celestial": ["dev.cubism.extended.CubismExtended"]
+	},
+	"depends": {
+		"cubism": "=0.2.0-space-api.1",
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25"
+	}
+}

@@ -36,7 +36,7 @@ public record SolarSystem(CelestialBody home, List<CelestialBody> companions) {
 
 	static SolarSystem at(SeamLayout layout, SolarSystem local, double ticks) {
 		SeamLayout root = layout.systemRoot();
-		if (!root.hasSpace() || root.grids().isEmpty()) {
+		if (!root.hasSpace() || root.grids().isEmpty() && CelestialWorlds.SUN == null) {
 			return local;
 		}
 		CelestialPose observer = layout.pose(ticks);
@@ -50,6 +50,9 @@ public record SolarSystem(CelestialBody home, List<CelestialBody> companions) {
 			if (!grid.gridId().equals(layout.gridId())) {
 				others.add(initial.companions().get(i).at(observer.toLocal(grid.pose(ticks).center())));
 			}
+		}
+		if (CelestialWorlds.SUN != null) {
+			others.add(CelestialWorlds.SUN.body(observer.toLocal(Vec3.ZERO), root.pose(ticks).center().length()));
 		}
 		return new SolarSystem(local.home(), others);
 	}

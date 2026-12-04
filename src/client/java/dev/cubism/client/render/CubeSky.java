@@ -21,6 +21,7 @@ import dev.cubism.cube.CelestialPose;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.SolarPrimary;
+import dev.cubism.cube.CelestialWorlds;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -359,7 +360,7 @@ public final class CubeSky {
 		}
 		CUBE_FROM_FEET.set(FRAME).m33(1.0F);
 		spaceCamera = cameraPose.toSpace(new Vec3(cubeX, cubeY, cubeZ));
-		setSun(SUN, cameraPose);
+		setSun(SUN, cameraPose, layout);
 
 		// The atmospheric shell stays at its body's origin when the camera changes storage frames.
 		SeamLayout earth = SeamLayout.clientOverworld();
@@ -370,7 +371,7 @@ public final class CubeSky {
 		CelestialPose airPose = airGrid.pose(orbitTicks);
 		Vec3 cameraInAir = airPose.toLocal(cameraPose.toSpace(new Vec3(cubeX, cubeY, cubeZ)));
 		AIR_FRAME.set(bodyFrame(airPose, cameraInAir));
-		setSun(AIR_SUN, airPose);
+		setSun(AIR_SUN, airPose, airGrid);
 		airOrbit = airGrid == layout ? orbit : 1.0F;
 		if (paletteLayout != airGrid || paletteTick != level.getGameTime()) {
 			Vec3 planet = new Vec3(airGrid.offsetX(0) + 0.5, airGrid.surfaceY, 0.5);
@@ -391,8 +392,8 @@ public final class CubeSky {
 			.setColumn(3, new Vector4f((float) local.x, (float) local.y, (float) local.z, FRAME.m33()));
 	}
 
-	private static void setSun(Vector3f result, CelestialPose pose) {
-		Vec3 direction = pose.toLocalDirection(SolarPrimary.directionFrom(pose));
+	private static void setSun(Vector3f result, CelestialPose pose, SeamLayout layout) {
+		Vec3 direction = pose.toLocalDirection(CubeTime.sunDirection(layout, orbitTicks));
 		result.set(direction.x, direction.y, direction.z);
 	}
 
@@ -448,7 +449,9 @@ public final class CubeSky {
 		if (box == null || box.isClosed()) {
 			box = buildBox();
 		}
-		SolarView.prepare();
+		if (CelestialWorlds.SUN != null) {
+			SolarView.prepare(CelestialWorlds.SUN.radius());
+		}
 		if (planetMeshesVisible && cameraGrid != null) {
 			SeamLayout root = cameraGrid.systemRoot();
 			PlanetView.prepareMesh(root);
@@ -468,11 +471,15 @@ public final class CubeSky {
 
 	/** The cube and its halo use the camera-to-Sun vector so the Sun has parallax in space. */
 	public static void renderSun(RenderPass pass) {
+		SolarPrimary sun = CelestialWorlds.SUN;
+		if (sun == null) {
+			return;
+		}
 		Vec3 faceDirection = cameraPose.toLocalDirection(spaceCamera.reverse().normalize());
 		Vector3f ray = new Matrix3f(FRAME).transpose().transform((float) faceDirection.x, (float) faceDirection.y,
 			(float) faceDirection.z, new Vector3f());
-		float exposure = SolarPrimary.exposure(spaceCamera);
-		float size = (float) (SolarPrimary.RADIUS / Math.max(SolarPrimary.RADIUS, spaceCamera.length()));
+		float exposure = sun.exposure(spaceCamera);
+		float size = (float) (sun.radius() / Math.max(sun.radius(), spaceCamera.length()));
 		draw(pass, SUN_GLOW, "Solar glare", FRAME, new Vector4f(size, exposure, 0.0F, 0.0F), ray);
 		SolarView.draw(pass, bodyFrame(CelestialPose.IDENTITY, spaceCamera), exposure);
 	}
@@ -527,7 +534,7 @@ public final class CubeSky {
 		}
 		Matrix4f frame = bodyFrame(pose, local);
 		Vector3f sun = new Vector3f();
-		setSun(sun, pose);
+		setSun(sun, pose, layout);
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
 			RenderSystem.getModelViewMatrixCopy(), new Vector4f(layout.radius, layout.edgeRounding(), opacity, layout.hasAtmosphere() ? 1.0F : 0.0F), sun, frame
 		);

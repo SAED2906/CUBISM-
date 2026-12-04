@@ -1,6 +1,7 @@
 package dev.cubism.cube;
 
 import dev.cubism.CubismMod;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -15,8 +16,10 @@ import java.util.List;
 
 /** Binds physical celestial bodies to dimension storage and independent noise generators. */
 public final class CelestialWorlds {
-	public static final Definition MOON = new Definition("moon", 96, 8, 1_048_576, "lunar_highlands", false, new Vec3(1.0, 0.75, 0.5), 1.0, 48_000);
-	public static final List<Definition> COMPANIONS = List.of(MOON);
+	public static final @Nullable CelestialExtension EXTENSION = FabricLoader.getInstance()
+		.getEntrypoints("cubism:celestial", CelestialExtension.class).stream().findFirst().orElse(null);
+	public static final List<Definition> COMPANIONS = EXTENSION == null ? List.of() : List.copyOf(EXTENSION.companions());
+	public static final @Nullable SolarPrimary SUN = EXTENSION == null ? null : EXTENSION.sun();
 
 	private CelestialWorlds() {}
 
@@ -38,8 +41,8 @@ public final class CelestialWorlds {
 		}
 
 		public CelestialPose pose(SeamLayout home, double ticks, MoonOrbit.Clock clock) {
-			double phase = this == MOON ? clock.phaseAt(ticks) : ticks;
-			double speed = this == MOON ? clock.speed() : 1.0;
+			double phase = this.name.equals("moon") ? clock.phaseAt(ticks) : ticks;
+			double speed = this.name.equals("moon") ? clock.speed() : 1.0;
 			return CelestialPose.lockedOrbit(this.body(home).center(), this.orbitalPeriod, phase, speed);
 		}
 

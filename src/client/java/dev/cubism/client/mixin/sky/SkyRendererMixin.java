@@ -10,6 +10,7 @@ import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.compat.iris.CubeShaderPatch;
 import dev.cubism.time.CubeTime;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.CelestialWorlds;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
@@ -120,7 +121,7 @@ public abstract class SkyRendererMixin {
 
 	@WrapOperation(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSun(Lcom/mojang/renderpearl/api/commands/RenderPass;FLcom/mojang/blaze3d/vertex/PoseStack;)V"))
 	private void cubism$replaceSun(SkyRenderer renderer, RenderPass renderPass, float brightness, PoseStack poseStack, Operation<Void> original) {
-		if (cubism$celestial == null || !CubeSky.active()) {
+		if (cubism$celestial == null || !CubeSky.active() || CelestialWorlds.SUN == null) {
 			original.call(renderer, renderPass, brightness, poseStack);
 		}
 	}
@@ -130,7 +131,7 @@ public abstract class SkyRendererMixin {
 	private void cubism$renderMoon(SkyRenderer renderer, RenderPass renderPass, MoonPhase phase, float brightness,
 		PoseStack poseStack, Operation<Void> original) {
 		SeamLayout layout = SeamClient.layout;
-		if (cubism$celestial == null || !CubeSky.active() || layout == null || !layout.hasSpace()) {
+		if (cubism$celestial == null || !CubeSky.active() || layout == null || !layout.hasSpace() || CelestialWorlds.COMPANIONS.isEmpty()) {
 			original.call(renderer, renderPass, phase, brightness, poseStack);
 		}
 	}

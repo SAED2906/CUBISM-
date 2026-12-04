@@ -4,36 +4,29 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
 /** The fixed luminous cube at the origin of the heliocentric frame. */
-public final class SolarPrimary {
-	public static final double RADIUS = 384.0;
-	public static final int EARTH_YEAR = 2_400_000;
-	static final double HEAT_RANGE = 2048.0;
-	static final double IGNITION_DISTANCE = 96.0;
-
-	private SolarPrimary() {}
-
-	public static double orbitRadius(SeamLayout earth) {
-		return 8192.0 + 2.0 * earth.stratosphereTop();
-	}
-
-	public static Vec3 directionFrom(CelestialPose pose) {
+public record SolarPrimary(int radius, double heatRange, double ignitionDistance, double gravity) {
+	public Vec3 directionFrom(CelestialPose pose) {
 		return pose.center().reverse().normalize();
 	}
 
+	CelestialBody body(Vec3 center, double orbitRadius) {
+		return new CelestialBody("sun", center, this.radius, this.gravity, this.radius, orbitRadius, 2.0 * orbitRadius);
+	}
+
 	/** Exact distance to the solar cube, including near its corners. */
-	public static double surfaceDistance(Vec3 space) {
-		double x = Math.max(0.0, Math.abs(space.x) - RADIUS);
-		double y = Math.max(0.0, Math.abs(space.y) - RADIUS);
-		double z = Math.max(0.0, Math.abs(space.z) - RADIUS);
+	public double surfaceDistance(Vec3 space) {
+		double x = Math.max(0.0, Math.abs(space.x) - this.radius);
+		double y = Math.max(0.0, Math.abs(space.y) - this.radius);
+		double z = Math.max(0.0, Math.abs(space.z) - this.radius);
 		return Math.sqrt(x * x + y * y + z * z);
 	}
 
-	public static float exposure(Vec3 space) {
-		double near = Math.clamp(1.0 - surfaceDistance(space) / HEAT_RANGE, 0.0, 1.0);
+	public float exposure(Vec3 space) {
+		double near = Math.clamp(1.0 - surfaceDistance(space) / this.heatRange, 0.0, 1.0);
 		return (float) (near * near);
 	}
 
-	public static void tick(ServerLevel level) {
+	public void heatPlayers(ServerLevel level) {
 		if (level != level.getServer().overworld()) {
 			return;
 		}
@@ -48,7 +41,7 @@ public final class SolarPrimary {
 			SeamLayout grid = root.gridAt(player.getBlockX(), player.getBlockZ());
 			int region = grid.regionAt(player.getBlockX(), player.getBlockZ());
 			if (region == SeamLayout.SPACE && surfaceDistance(grid.pose(level.getGameTime())
-				.toSpace(grid.cubeOffset(region, player.getX(), player.getY(), player.getZ()))) <= IGNITION_DISTANCE) {
+				.toSpace(grid.cubeOffset(region, player.getX(), player.getY(), player.getZ()))) <= this.ignitionDistance) {
 				player.igniteForSeconds(4.0F);
 			}
 		}

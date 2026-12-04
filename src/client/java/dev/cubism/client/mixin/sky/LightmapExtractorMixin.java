@@ -3,7 +3,7 @@ package dev.cubism.client.mixin.sky;
 import dev.cubism.client.render.FaceLightmaps;
 import net.minecraft.client.Minecraft;
 import dev.cubism.cube.SeamLayout;
-import dev.cubism.cube.SolarPrimary;
+import dev.cubism.cube.CelestialWorlds;
 import net.minecraft.util.Mth;
 import org.joml.Vector3f;
 import net.minecraft.client.renderer.LightmapRenderStateExtractor;
@@ -31,11 +31,11 @@ public abstract class LightmapExtractorMixin {
 		}
 		var camera = this.minecraft.gameRenderer.mainCamera().position();
 		SeamLayout layout = SeamLayout.at(this.minecraft.level, Mth.floor(camera.x), Mth.floor(camera.z));
-		if (layout != null && layout.hasSpace()) {
+		if (CelestialWorlds.SUN != null && layout != null && layout.hasSpace()) {
 			int region = layout.regionAt(Mth.floor(camera.x), Mth.floor(camera.z));
 			if (region == SeamLayout.SPACE) {
 				double ticks = this.minecraft.level.getGameTime() + partialTicks;
-				float exposure = SolarPrimary.exposure(layout.pose(ticks).toSpace(layout.cubeOffset(region, camera.x, camera.y, camera.z)));
+				float exposure = CelestialWorlds.SUN.exposure(layout.pose(ticks).toSpace(layout.cubeOffset(region, camera.x, camera.y, camera.z)));
 				if (exposure > 0.0F) {
 					state.ambientColor = new Vector3f(state.ambientColor).add(exposure, 0.68F * exposure, 0.33F * exposure);
 				}

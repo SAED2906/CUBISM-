@@ -173,7 +173,7 @@ public final class SeamLayout {
 	}
 
 	public CelestialPose pose(double ticks) {
-		if (!this.hasSpace()) {
+		if (!this.hasSpace() || CelestialWorlds.EXTENSION == null) {
 			return CelestialPose.IDENTITY;
 		}
 		MoonOrbit.Clock clock = this.moonClock();
@@ -185,7 +185,7 @@ public final class SeamLayout {
 			return cached.pose();
 		}
 		CelestialPose pose = this.celestialWorld == null || this.homeGrid == null
-			? CelestialPose.orbitingEarth(SolarPrimary.orbitRadius(this), ticks, solarTicks, solarRate)
+			? CelestialWorlds.EXTENSION.homePose(this, ticks, solarTicks, solarRate)
 			: this.celestialWorld.pose(this.homeGrid, ticks, clock).around(this.homeGrid.pose(ticks));
 		this.recentPose = new TimedPose(ticks, solarTicks, solarRate, clock, pose);
 		return pose;

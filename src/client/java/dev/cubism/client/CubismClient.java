@@ -64,6 +64,12 @@ public class CubismClient implements ClientModInitializer {
 		}
 
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SeamPayload.TYPE, (payload, context) -> {
+			if (payload.extended() != (CelestialWorlds.EXTENSION != null)) {
+				context.player().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal(
+					payload.extended() ? "Install Cubism Extended to join this world."
+						: "This world uses the Cubism base without Cubism Extended."));
+				return;
+			}
 			CubePlanetMath.setEdgeRounding(payload.edgeRounding());
 			SeamLayout overworld = new SeamLayout(payload.diameterChunks());
 			Map<ResourceKey<Level>, SeamLayout> companions = new HashMap<>();
@@ -81,12 +87,15 @@ public class CubismClient implements ClientModInitializer {
 				: SeamLayout.at(level, (SeamClient.viewCenterX << 4) + 8, (SeamClient.viewCenterZ << 4) + 8);
 		});
 
-		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.MoonClockPayload.TYPE, (payload, context) -> {
-			SeamLayout root = SeamLayout.clientOverworld();
-			if (root != null) {
-				root.setMoonClock(payload.clock());
-			}
-		});
+		if (CelestialWorlds.EXTENSION != null) {
+			ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.MoonClockPayload.TYPE, (payload, context) -> {
+				SeamLayout root = SeamLayout.clientOverworld();
+				if (root != null) {
+					root.setMoonClock(payload.clock());
+				}
+			});
+		}
+
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPatchPayload.TYPE,
 			(payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.patch(payload.grid(), payload.samples())));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.dimension(), payload.data())));
