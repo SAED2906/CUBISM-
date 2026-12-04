@@ -4,7 +4,7 @@
 
 Cubism Extended is based on **Cubism by Coolpick**, the Minecraft mod that makes the overworld a finite cube planet in space. [Original Cubism project and downloads](https://www.curseforge.com/minecraft/mc-mods/cubism).
 
-Each of the six faces is a full Minecraft world. When you walk over an edge, gravity turns and you stand on the next face. Above the build height, you can float into space and see the whole planet. Overworld and Nether supported, End not yet supported.
+Each of the six faces is a full Minecraft world. When you walk over an edge, gravity turns and you stand on the next face. Above the build height, you can float into space and see the whole planet.
 
 [DESIGN.md](DESIGN.md) lists the features and the known limits.
 
@@ -69,7 +69,11 @@ Mars is the bundled custom planet. It follows its own orbit around the Sun and h
 terracotta, impact craters with raised rims, and a thin orange atmosphere. Fly close to Mars to enter its local space,
 then descend to the surface.
 
-With cheats or operator permissions, use `/planet tp mars`, `/planet tp moon` or `/planet tp earth`
+The End is a distant End Stone cube in its own orbit around the Sun. Fly there or enter a stronghold's End Portal to reach
+the dragon arena. Ten floating obsidian pillars carry destructible End Crystals. The pillars orbit above the arena and
+have no gravity fields of their own. Defeat the Ender Dragon to open the return portal and a gateway to the outer End.
+
+With cheats or operator permissions, use `/planet tp mars`, `/planet tp moon`, `/planet tp end` or `/planet tp earth`
 to land near the centre of a planet's top face. Use the datapack ID for a custom planet, for example
 `/planet tp example:europa`. Tab completes installed destinations.
 
@@ -90,7 +94,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.2.5.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.2.6.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

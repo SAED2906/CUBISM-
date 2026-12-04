@@ -1,0 +1,33 @@
+{
+  "storage_slot": 7,
+  "radius": 224,
+  "rounding": 14,
+  "orbit": {
+    "parent": "minecraft:sun",
+    "radius": 44000,
+    "period_ticks": 5760000,
+    "phase_degrees": -129,
+    "inclination_degrees": 27
+  },
+  "gravity": 0.55,
+  "gravity_range": 3200,
+  "noise_settings": "minecraft:overworld",
+  "biome_source": {
+    "type": "minecraft:fixed",
+    "biome": "minecraft:the_end"
+  },
+  "terrain": {
+    "surface": "minecraft:end_stone",
+    "subsurface": "minecraft:end_stone",
+    "foundation": "minecraft:end_stone",
+    "craters": [
+      {"face": 0, "x": -130, "z": 115, "radius": 62, "depth": 19, "rim": 5},
+      {"face": 0, "x": 141, "z": -124, "radius": 54, "depth": 16, "rim": 5},
+      {"face": 1, "x": 45, "z": 37, "radius": 80, "depth": 31, "rim": 8},
+      {"face": 2, "x": -83, "z": -41, "radius": 100, "depth": 28, "rim": 7},
+      {"face": 3, "x": 90, "z": -68, "radius": 95, "depth": 32, "rim": 7},
+      {"face": 4, "x": -76, "z": 67, "radius": 87, "depth": 28, "rim": 6},
+      {"face": 5, "x": 78, "z": -27, "radius": 94, "depth": 32, "rim": 6}
+    ]
+  }
+}

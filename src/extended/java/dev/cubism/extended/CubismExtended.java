@@ -7,6 +7,7 @@ import dev.cubism.cube.MoonOrbit;
 import dev.cubism.cube.PlanetTeleport;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.SolarPrimary;
+import dev.cubism.end.EndPlanet;
 import dev.cubism.worldgen.MoonDust;
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
@@ -34,6 +35,7 @@ public final class CubismExtended implements CelestialExtension, ModInitializer 
 			Identifier.withDefaultNamespace("natural_blocks"))).register(output -> output.accept(dust));
 		MoonOrbit.register();
 		PlanetTeleport.register();
+		EndPlanet.register();
 	}
 
 	@Override
