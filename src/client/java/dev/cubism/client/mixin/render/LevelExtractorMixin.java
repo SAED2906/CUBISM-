@@ -1,5 +1,6 @@
 package dev.cubism.client.mixin.render;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -64,6 +65,18 @@ public abstract class LevelExtractorMixin {
 		boolean playerEdit = playerChanged || SeamInteraction.predicting();
 		SeamRenderer.markDirty(sectionX, sectionY, sectionZ, urgent, playerEdit);
 		SeamRenderer.markAcrossSeamDirty(sectionX, sectionY, sectionZ, playerEdit);
+	}
+
+	@ModifyExpressionValue(method = "extractBlockOutline", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/phys/BlockHitResult;getBlockPos()Lnet/minecraft/core/BlockPos;"))
+	private BlockPos cubism$outlineOwner(BlockPos hit) {
+		var layout = SeamClient.layout;
+		if (layout == null) {
+			return hit;
+		}
+		int[] owner = new int[3];
+		return layout.spaceOwnerStorage(hit.getX(), hit.getY(), hit.getZ(), owner)
+			? new BlockPos(owner[0], owner[1], owner[2]) : SeamInteraction.owner(layout, hit);
 	}
 
 	@Inject(method = "extractVisibleBlockEntities", at = @At("TAIL"))

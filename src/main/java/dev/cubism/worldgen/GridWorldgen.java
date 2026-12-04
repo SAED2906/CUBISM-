@@ -2,13 +2,13 @@ package dev.cubism.worldgen;
 
 import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.RegistryOps;
+import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
-import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.jspecify.annotations.Nullable;
@@ -26,7 +26,7 @@ public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState rando
 			var definition = java.util.Objects.requireNonNull(grid.celestialDefinition());
 			var noise = registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(definition.noiseSettings());
 			var biomes = definition.custom() == null
-				? new FixedBiomeSource(registries.lookupOrThrow(Registries.BIOME).getOrThrow(definition.biome()))
+				? java.util.Objects.requireNonNull(CelestialWorlds.EXTENSION).companionBiomes(definition, registries)
 				: BiomeSource.CODEC.parse(RegistryOps.create(JsonOps.INSTANCE, registries), definition.custom().biomeSource())
 					.getOrThrow(message -> new IllegalArgumentException("Invalid biome_source for " + definition.id() + ": " + message));
 			var generator = new NoiseBasedChunkGenerator(biomes, noise);

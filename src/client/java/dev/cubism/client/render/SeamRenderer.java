@@ -733,6 +733,13 @@ public final class SeamRenderer {
 		return new Quaternionf().setFromNormalized(new Matrix3f(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]));
 	}
 
+	/** Subtract the camera before passing the offset to the float pose matrix. */
+	public static void applyBlockMotion(PoseStack poseStack, int[] motion, BlockPos pos, Vec3 camera) {
+		Vec3 offset = SeamInteraction.move(motion, Vec3.atLowerCornerOf(pos)).subtract(camera);
+		poseStack.translate(offset.x, offset.y, offset.z);
+		poseStack.rotate(motionRotation(motion));
+	}
+
 	public static void applyMotion(PoseStack poseStack, int[] m, Vec3 camera, boolean faceShading) {
 		poseStack.translate(m[9] - camera.x, m[10] - camera.y, m[11] - camera.z);
 		Quaternionf rotation = motionRotation(m);

@@ -34,6 +34,7 @@
 		"render.IndigoAoCalculatorMixin",
 		"render.IndigoRendererMixin",
 		"render.LevelExtractorAccessor",
+		"render.BlockColorsMixin",
 		"render.LevelExtractorMixin",
 		"render.LevelRendererMixin",
 		"render.ItemPickupParticleMixin",

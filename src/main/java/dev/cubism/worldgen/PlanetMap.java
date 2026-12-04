@@ -98,7 +98,8 @@ public final class PlanetMap {
 						var body = layout.celestialDefinition();
 						surface.set(x, top, z);
 						boolean snowy = layout.hasAtmosphere() && biome.getPrecipitationAt(surface, sea) == Biome.Precipitation.SNOW;
-						int rgb = body != null && body.custom() == null ? 0xA6A39D : color(biome, surface, sea, water, sea - floor, snowy);
+						int rgb = MoonDust.MOON.equals(layout.gridId()) ? MoonDust.mapColor(biome, x, z)
+							: body != null && body.custom() == null ? 0xA6A39D : color(biome, surface, sea, water, sea - floor, snowy);
 						writeNode(out, top - layout.surfaceY, rgb, snowy);
 					}
 				}

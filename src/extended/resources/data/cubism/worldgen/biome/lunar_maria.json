@@ -1,0 +1,12 @@
+{
+  "attributes": {},
+  "carvers": [],
+  "downfall": 0.5,
+  "effects": {
+    "grass_color": "#827f7d",
+    "water_color": "#3f76e4"
+  },
+  "features": [],
+  "has_precipitation": false,
+  "temperature": 0.5
+}

@@ -42,7 +42,7 @@
   "default_fluid": "minecraft:air",
   "disable_mob_generation": true,
   "legacy_random_source": false,
-  "material_rule": "minecraft:end",
+  "material_rule": "cubism:moon_surface",
   "noise": {
     "height": 304,
     "min_y": -128
@@ -92,7 +92,12 @@
       }
     },
     "ridges": 0.0,
-    "temperature": 0.0,
+    "temperature": {
+      "type": "minecraft:noise",
+      "noise": "minecraft:continentalness",
+      "xz_scale": 8.0,
+      "y_scale": 0.0
+    },
     "vegetation": 0.0
   },
   "sea_level": -128,

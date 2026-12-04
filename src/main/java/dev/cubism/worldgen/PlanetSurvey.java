@@ -13,6 +13,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -135,9 +136,12 @@ public final class PlanetSurvey extends SavedData {
 			pos.setY(pos.getY() - 1);
 		}
 		int height = y + 1 - grid.surfaceY;
-		Biome biome = chunk.getNoiseBiome(x >> 2, y >> 2, z >> 2).value();
+		Biome biome = chunk.getNoiseBiome(x >> 2, pos.getY() >> 2, z >> 2).value();
 		boolean cold = grid.hasAtmosphere() && biome.getPrecipitationAt(pos, level.getSeaLevel()) == Biome.Precipitation.SNOW;
-		int rgb = color == MapColor.NONE ? 0x292929
+		var surface = chunk.getBlockState(pos);
+		boolean lunarDust = MoonDust.isDust(surface) || MoonDust.MOON.equals(grid.gridId()) && surface.is(Blocks.END_STONE);
+		int rgb = lunarDust ? MoonDust.mapColor(biome, x, z)
+			: color == MapColor.NONE ? 0x292929
 			: color == MapColor.WATER ? PlanetMap.waterTint(biome)
 			: color == MapColor.SNOW ? PlanetMap.snowTint()
 			: color == MapColor.GRASS ? biome.getGrassColor(x, z) & 0xFFFFFF

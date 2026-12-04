@@ -108,8 +108,7 @@ public abstract class LevelRendererMixin {
 		if (cameraFace < 0 || blockFace < 0 || cameraFace == blockFace) {
 			original.call(poseStack, x, y, z);
 		} else {
-			SeamRenderer.applyMotion(poseStack, layout.motion(blockFace, cameraFace), camera, false);
-			original.call(poseStack, (double) pos.getX(), (double) pos.getY(), (double) pos.getZ());
+			SeamRenderer.applyBlockMotion(poseStack, layout.motion(blockFace, cameraFace), pos, camera);
 		}
 	}
 
@@ -126,8 +125,7 @@ public abstract class LevelRendererMixin {
 		if (cameraFace < 0 || blockFace < 0 || cameraFace == blockFace) {
 			original.call(poseStack, x, y, z);
 		} else {
-			SeamRenderer.applyMotion(poseStack, layout.motion(blockFace, cameraFace), camera, false);
-			original.call(poseStack, (double) pos.getX(), (double) pos.getY(), (double) pos.getZ());
+			SeamRenderer.applyBlockMotion(poseStack, layout.motion(blockFace, cameraFace), pos, camera);
 		}
 	}
 
