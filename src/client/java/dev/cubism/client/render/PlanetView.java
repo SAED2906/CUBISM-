@@ -39,8 +39,8 @@ public final class PlanetView {
 	static final RenderPipeline PIPELINE = RenderPipelines.register(
 		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/planet"))
-			.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/planet"))
-			.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/planet"))
+			.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/extended_planet"))
+			.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/extended_planet"))
 			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
 			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))

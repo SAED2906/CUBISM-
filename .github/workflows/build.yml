@@ -22,8 +22,10 @@ jobs:
           curl --fail --location --retry 2 --max-time 45 \
             https://mediafilez.forgecdn.net/files/9975/033/cubism-0.2.0.jar -o "$RUNNER_TEMP/cubism-0.2.0.jar"
           version="$(sed -n 's/^version=//p' gradle.properties)"
-          python3 tools/cubism_patch.py create "$RUNNER_TEMP/cubism-0.2.0.jar" "build/libs/cubism-${version}.jar" dist
-          cp tools/cubism_patch.py README.md LICENSE build/libs/cubism-extended-*.jar dist/
+          extended_version="$(sed -n 's/^extended_version=//p' gradle.properties)"
+          python3 tools/package_extended.py "$RUNNER_TEMP/cubism-0.2.0.jar" \
+            "build/libs/cubism-${version}.jar" "build/libs/cubism-extended-${extended_version}-dev.jar" \
+            "dist/cubism-extended-${extended_version}.jar"
       - uses: actions/upload-artifact@v4
         with:
           name: cubism-extended

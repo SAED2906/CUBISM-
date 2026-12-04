@@ -93,6 +93,7 @@ tasks.named('processExtendedResources') {
 tasks.register('extendedJar', Jar) {
 	archiveBaseName = 'cubism-extended'
 	archiveVersion = project.extended_version
+	archiveClassifier = 'dev'
 	from sourceSets.extended.output
 	from 'LICENSE'
 }

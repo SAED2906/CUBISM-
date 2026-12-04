@@ -1,0 +1,28 @@
+package dev.cubism.extended;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Arrays;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
+
+/** Checks the classpath before Cubism's entrypoints resolve the Extended classes. */
+public final class UpstreamCompatibility implements PreLaunchEntrypoint {
+	@Override
+	public void onPreLaunch() {
+		var addon = FabricLoader.getInstance().getModContainer("celestial_cubism").orElseThrow();
+		// Fabric 0.20 loads released mods in ID order, so celestial_cubism precedes cubism.
+		for (String name : new String[] {"dev/cubism/CubismMod.class", "cubism.mixins.json"}) {
+			try (var selected = getClass().getClassLoader().getResourceAsStream(name)) {
+				var expected = addon.findPath(name);
+				if (expected.isEmpty() || selected == null
+					|| !Arrays.equals(selected.readAllBytes(), Files.readAllBytes(expected.get()))) {
+					throw new IllegalStateException("Cubism Extended could not load its changes. Use the packaged Extended JAR "
+						+ "with Coolpick's Cubism 0.2.0 and Fabric Loader 0.20.1.");
+				}
+			} catch (IOException error) {
+				throw new IllegalStateException("Cubism Extended could not verify " + name, error);
+			}
+		}
+	}
+}

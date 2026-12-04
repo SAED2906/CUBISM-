@@ -55,8 +55,8 @@ public final class CubeSky {
 	private static final int TABLE_SIZE = 96;
 
 	private static final RenderPipeline.Snippet SNIPPET = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-		.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/air"))
-		.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/air"))
+		.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/extended_air"))
+		.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/extended_air"))
 		.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
 		.withVertexBinding(0, DefaultVertexFormat.POSITION)
 		.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)

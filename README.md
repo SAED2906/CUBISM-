@@ -19,17 +19,11 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 
 ## Install Cubism Extended
 
-1. Download [Coolpick's Cubism 0.2.0 for Minecraft 26.3](https://www.curseforge.com/minecraft/mc-mods/cubism/files/9975033). Keep the original JAR in your downloads folder.
-2. Extract the Cubism Extended build. It includes the Extended JAR, a patch and the patch installer.
-3. With Minecraft closed, remove any existing Cubism or Cubism Extended JARs from the instance's `mods` folder. From the extracted build directory, run the installer with Python 3.11 or later.
+1. Put the Cubism Extended JAR from the GitHub Actions download in the instance's `mods` folder.
+2. Put [Coolpick's original Cubism 0.2.0 for Minecraft 26.3](https://www.curseforge.com/minecraft/mc-mods/cubism/files/9975033) in the same folder. Fabric reports the missing Cubism dependency at launch if this JAR is absent.
+3. Launch Minecraft. For multiplayer, use the same pair on the server and each client.
 
-   ```sh
-   python3 cubism_patch.py apply "/path/to/cubism-0.2.0.jar" "/path/to/instance/mods"
-   ```
-
-4. Copy the Extended JAR into the same `mods` folder. Install the same pair on the server and each client for multiplayer.
-
-The installer verifies the original download and creates a compatible Cubism JAR locally. Keep the original download outside the `mods` folder for future updates. Fabric loads the generated Cubism JAR as Extended's required dependency.
+When upgrading from an earlier Extended build, remove the old Extended and `space-api` JARs before installing the pair.
 
 ## Mod support
 
@@ -80,7 +74,7 @@ Each body definition declares a stable block-storage range and its position in s
 2. Clone this repository.
 3. Run `./gradlew build`.
 
-The development JARs are in `build/libs`. The GitHub Actions download ships the add-on and a patch that players apply to Coolpick's release.
+The development JARs are in `build/libs`. GitHub Actions packages the installable Extended JAR against Coolpick's published release. The workflow in `.github/workflows/build.yml` contains the packaging command.
 
 To copy each build into the mods folder of a test instance, add this line to `~/.gradle/gradle.properties`:
 
