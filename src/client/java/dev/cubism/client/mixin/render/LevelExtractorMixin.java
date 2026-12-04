@@ -49,8 +49,9 @@ public abstract class LevelExtractorMixin {
 		this.cubism$blockChanging = false;
 	}
 
-	@ModifyArg(method = "setSectionDirty(IIIZ)V", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/client/SectionUpdateTracker;setDirty(IIIZ)V"), index = 3)
+	// Sodium replaces the dirty methods themselves. Pass the priority through their shared caller.
+	@ModifyArg(method = "blockChanged", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;setBlockDirty(Lnet/minecraft/core/BlockPos;Z)V"), index = 1)
 	private boolean cubism$prioritisePredictedPlacement(boolean playerChanged) {
 		return playerChanged || SeamClient.layout != null && SeamInteraction.predicting();
 	}
