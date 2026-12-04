@@ -81,7 +81,10 @@ public class CubismClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPatchPayload.TYPE,
 			(payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.patch(payload.grid(), payload.samples())));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.dimension(), payload.data())));
-		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> dev.cubism.client.render.PlanetView.clear());
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			dev.cubism.client.render.PlanetView.clear();
+			dev.cubism.client.render.FaceLightmaps.clear();
+		});
 
 		// The seam chunks of the old level are of another cube, or of none.
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {

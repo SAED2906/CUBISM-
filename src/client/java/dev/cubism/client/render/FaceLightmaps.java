@@ -4,6 +4,8 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.compat.sodium.SeamFaces;
 import dev.cubism.cube.SeamLayout;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.Lightmap;
@@ -26,11 +28,17 @@ import org.jspecify.annotations.Nullable;
  */
 public final class FaceLightmaps {
 	private static final int FACES = SeamLayout.FACES.length;
-	private static final Lightmap[] MAPS = new Lightmap[FACES];
-	private static final LightmapRenderState[] STATES = new LightmapRenderState[FACES];
-	private static final EnvironmentAttributeProbe[] PROBES = new EnvironmentAttributeProbe[FACES];
-	private static final boolean[] PENDING = new boolean[FACES];
-	private static boolean ready, rendering;
+	private static final Map<SeamLayout, Lighting> GRIDS = new IdentityHashMap<>();
+	private static boolean rendering;
+	private static @Nullable SeamLayout drawingGrid;
+
+	private static final class Lighting {
+		final Lightmap[] maps = new Lightmap[FACES];
+		final LightmapRenderState[] states = new LightmapRenderState[FACES];
+		final EnvironmentAttributeProbe[] probes = new EnvironmentAttributeProbe[FACES];
+		boolean ready;
+		boolean pending;
+	}
 	/** The probe that the camera gives to the extractor of the lightmap while it reads a face. */
 	private static @Nullable EnvironmentAttributeProbe override;
 
@@ -46,30 +54,51 @@ public final class FaceLightmaps {
 
 	/** Called after the extractor filled the state of the camera. {@code fill} reads a state, with the probe that it gets from the camera. */
 	public static void extract(ClientLevel level, LightmapRenderState camera, BiConsumer<LightmapRenderState, EnvironmentAttributeProbe> fill) {
-		SeamLayout layout = SeamLayout.of(level);
-		float orbit = CubeSky.orbit();
-		ready = false;
-		if (layout == null || orbit <= 0.0F) {
+		SeamLayout root = SeamLayout.of(level);
+		SeamLayout current = SeamClient.layout;
+		GRIDS.values().forEach(lighting -> lighting.ready = false);
+		if (root == null || current == null) {
 			return;
 		}
-		for (int f = 0; f < FACES; f++) {
-			if (PROBES[f] == null) {
-				PROBES[f] = new EnvironmentAttributeProbe();
-				STATES[f] = new LightmapRenderState();
+		extractGrid(level, root, camera, fill, current == root ? CubeSky.orbit() : 1.0F);
+		if (SeamClient.VOXY) {
+			for (SeamLayout grid : root.grids()) {
+				extractGrid(level, grid, camera, fill, grid == current ? CubeSky.orbit() : 1.0F);
 			}
-			// The middle of the top of the face: the surface there has the local time of the face.
-			PROBES[f].tick(level, new Vec3(layout.offsetX(f) + 0.5, layout.centerY + layout.radius, 0.5));
-			override = PROBES[f];
+		} else if (current != root) {
+			extractGrid(level, current, camera, fill, CubeSky.orbit());
+		}
+	}
+
+	private static void extractGrid(ClientLevel level, SeamLayout grid, LightmapRenderState camera,
+		BiConsumer<LightmapRenderState, EnvironmentAttributeProbe> fill, float amount) {
+		if (amount <= 0.0F) {
+			return;
+		}
+		Lighting lighting = GRIDS.computeIfAbsent(grid, key -> new Lighting());
+		for (int face = 0; face < FACES; face++) {
+			if (lighting.probes[face] == null) {
+				lighting.probes[face] = new EnvironmentAttributeProbe();
+				lighting.states[face] = new LightmapRenderState();
+			}
+			EnvironmentAttributeProbe probe = lighting.probes[face];
+			probe.tick(level, new Vec3(grid.offsetX(face) + 0.5, grid.surfaceY, 0.5));
+			override = probe;
+			LightmapRenderState state = lighting.states[face];
 			try {
-				fill.accept(STATES[f], PROBES[f]);
+				fill.accept(state, probe);
 			} finally {
 				override = null;
 			}
-			LightmapRenderState state = STATES[f];
-			state.skyFactor = Mth.lerp(orbit, camera.skyFactor, state.skyFactor);
-			state.skyLightColor = lerp(orbit, camera.skyLightColor, state.skyLightColor);
-			state.ambientColor = lerp(orbit, camera.ambientColor, state.ambientColor);
-			// Everything else of a face is the same as of the camera.
+			Vector3fc sky = state.skyLightColor;
+			Vector3fc ambient = state.ambientColor;
+			if (!grid.hasAtmosphere() && grid.hasSpace()) {
+				sky = neutral(sky);
+				ambient = neutral(ambient);
+			}
+			state.skyFactor = Mth.lerp(amount, camera.skyFactor, state.skyFactor);
+			state.skyLightColor = lerp(amount, camera.skyLightColor, sky);
+			state.ambientColor = lerp(amount, camera.ambientColor, ambient);
 			state.blockFactor = camera.blockFactor;
 			state.blockLightTint = camera.blockLightTint;
 			state.brightness = camera.brightness;
@@ -78,43 +107,72 @@ public final class FaceLightmaps {
 			state.nightVisionColor = camera.nightVisionColor;
 			state.bossOverlayWorldDarkening = camera.bossOverlayWorldDarkening;
 			state.needsUpdate = true;
-			PENDING[f] = true;
 		}
-		ready = true;
+		lighting.ready = true;
+		lighting.pending = true;
+	}
+
+	private static Vector3fc neutral(Vector3fc color) {
+		float brightness = color.x() * 0.2126F + color.y() * 0.7152F + color.z() * 0.0722F;
+		return new Vector3f(brightness);
 	}
 
 	private static Vector3fc lerp(float t, Vector3fc from, Vector3fc to) {
 		return new Vector3f(Mth.lerp(t, from.x(), to.x()), Mth.lerp(t, from.y(), to.y()), Mth.lerp(t, from.z(), to.z()));
 	}
 
-	/** Draws the lightmaps of the faces, right after the lightmap of the camera. */
+	/** Draws each body's lightmaps after Minecraft draws the camera lightmap. */
 	public static void render() {
-		if (rendering || !ready) {
+		if (rendering) {
 			return;
 		}
 		rendering = true;
 		try {
-			for (int f = 0; f < FACES; f++) {
-				if (PENDING[f]) {
-					if (MAPS[f] == null) {
-						MAPS[f] = new Lightmap();
-					}
-					MAPS[f].render(STATES[f]);
-					PENDING[f] = false;
+			for (Lighting lighting : GRIDS.values()) {
+				if (!lighting.ready || !lighting.pending) {
+					continue;
 				}
+				for (int face = 0; face < FACES; face++) {
+					if (lighting.maps[face] == null) {
+						lighting.maps[face] = new Lightmap();
+					}
+					lighting.maps[face].render(lighting.states[face]);
+				}
+				lighting.pending = false;
 			}
 		} finally {
 			rendering = false;
 		}
 	}
 
-	/** The color of the cloud layer of a face: the color at the local time of the face, turned in from the camera color with the orbit. */
+	public static void setDrawingGrid(@Nullable SeamLayout grid) {
+		drawingGrid = grid;
+	}
+
+	private static @Nullable SeamLayout currentGrid() {
+		return drawingGrid == null ? SeamClient.layout : drawingGrid;
+	}
+
+	public static void clear() {
+		for (Lighting lighting : GRIDS.values()) {
+			for (Lightmap map : lighting.maps) {
+				if (map != null) {
+					map.close();
+				}
+			}
+		}
+		GRIDS.clear();
+		drawingGrid = null;
+	}
+
+	/** Blends the cloud layer toward the sky color of its own face. */
 	public static int cloudColor(int face, int cameraColor, float partialTicks) {
 		float orbit = CubeSky.orbit();
-		if (!ready || orbit <= 0.0F || face < 0 || face >= FACES || PROBES[face] == null) {
+		Lighting lighting = GRIDS.get(SeamClient.layout);
+		if (lighting == null || !lighting.ready || orbit <= 0.0F || face < 0 || face >= FACES) {
 			return cameraColor;
 		}
-		Vector4fc own = PROBES[face].getValue(EnvironmentAttributes.CLOUD_COLOR, partialTicks);
+		Vector4fc own = lighting.probes[face].getValue(EnvironmentAttributes.CLOUD_COLOR, partialTicks);
 		return ARGB.colorFromFloat(
 			Mth.lerp(orbit, ARGB.alphaFloat(cameraColor), own.w()),
 			Mth.lerp(orbit, ARGB.redFloat(cameraColor), own.x()),
@@ -124,7 +182,8 @@ public final class FaceLightmaps {
 	}
 
 	public static boolean ready() {
-		return ready;
+		Lighting lighting = GRIDS.get(currentGrid());
+		return lighting != null && lighting.ready;
 	}
 
 	/**
@@ -133,8 +192,9 @@ public final class FaceLightmaps {
 	 */
 	public static GpuTextureView[] neighbors(int face, GpuTextureView fallback) {
 		GpuTextureView[] views = {fallback, fallback, fallback, fallback};
-		SeamLayout layout = SeamClient.layout;
-		if (layout == null || face < 0 || face >= FACES) {
+		SeamLayout layout = currentGrid();
+		Lighting lighting = GRIDS.get(layout);
+		if (layout == null || lighting == null || !lighting.ready || face < 0 || face >= FACES) {
 			return views;
 		}
 		int[] m = layout.rotation(face);
@@ -142,8 +202,8 @@ public final class FaceLightmaps {
 		for (int side = 0; side < 4; side++) {
 			for (int other = 0; other < FACES; other++) {
 				int[] n = layout.rotation(other);
-				if (MAPS[other] != null && n[1] == sides[side][0] && n[4] == sides[side][1] && n[7] == sides[side][2]) {
-					views[side] = MAPS[other].getTextureView();
+				if (lighting.maps[other] != null && n[1] == sides[side][0] && n[4] == sides[side][1] && n[7] == sides[side][2]) {
+					views[side] = lighting.maps[other].getTextureView();
 				}
 			}
 		}
@@ -152,11 +212,11 @@ public final class FaceLightmaps {
 
 	/** The lightmap of the face that draws now, where the one of the camera is asked for. */
 	public static GpuTextureView view(GpuTextureView requested, GpuTextureView camera) {
-		SeamLayout layout = SeamClient.layout;
-		if (!ready || requested != camera || layout == null || !SeamClient.SODIUM) {
+		Lighting lighting = GRIDS.get(currentGrid());
+		if (lighting == null || !lighting.ready || requested != camera || !SeamClient.SODIUM) {
 			return requested;
 		}
 		int face = SeamFaces.currentFace();
-		return face < 0 || face >= FACES || MAPS[face] == null ? requested : MAPS[face].getTextureView();
+		return face < 0 || face >= FACES || lighting.maps[face] == null ? requested : lighting.maps[face].getTextureView();
 	}
 }

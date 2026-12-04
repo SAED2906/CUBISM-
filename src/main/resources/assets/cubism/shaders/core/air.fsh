@@ -7,8 +7,8 @@
 // Inputs, packed into the transform uniforms by CubeSky:
 //   TextureMat: columns 0-2 turn the camera face frame into the cube frame. Column 3 is the camera position in the
 //               cube frame, and in w the local time at the camera.
-//   ColorModulator: x the cube radius, y the brightest stars of the day, z how far the camera is into orbit, 0 to 1, w the sky fog distance of the planet.
-//   ModelOffset: the direction toward the sun in the cube frame.
+//   ColorModulator: x the cube radius, y the edge rounding, z how far the camera is into orbit, 0 to 1, w the sky fog distance of the planet.
+//   ModelOffset: the solar direction scaled by the brightest stars.
 // Sampler0 holds the vanilla colors over one day: row 0 the sky color with the star brightness in alpha, row 1 the
 // fog color, row 2 the sunrise and sunset glow with its strength in alpha.
 uniform sampler2D Sampler0;
@@ -19,8 +19,6 @@ layout(location = 0) out vec4 fragColor;
 
 const float DAY = 24000.0;
 const float PI = 3.14159265;
-// The rounded edges of the cube surface have this radius, as in CubeTime.
-const float EDGE = 32.0;
 // The air ends this high above the surface, at the build limit.
 const float TOP = 256.0;
 const float SCALE_HEIGHT = 48.0;
@@ -48,15 +46,16 @@ void main() {
     vec3 view = normalize(faceDirection);
     vec3 direction = mat3(TextureMat) * view;
     vec3 camera = TextureMat[3].xyz;
-    float inner = ColorModulator.x - EDGE;
-    vec2 interval = atmosphereInterval(camera, direction, inner + EDGE + TOP);
+    float edge = ColorModulator.y;
+    float inner = ColorModulator.x - edge;
+    vec2 interval = atmosphereInterval(camera, direction, ColorModulator.x + TOP);
     float span = interval.y - interval.x;
     if (span <= 0.0) {
         fragColor = vec4(0.0);
         return;
     }
-    float starMax = ColorModulator.y;
-    vec3 sun = ModelOffset;
+    float starMax = length(ModelOffset);
+    vec3 sun = ModelOffset / max(starMax, 0.01);
     // The fog values of vanilla belong to the camera and change with the face under it, so they turn into the same
     // value for the whole planet as the camera rises.
     float skyEnd = mix(FogSkyEnd, ColorModulator.w, ColorModulator.z);
@@ -69,7 +68,7 @@ void main() {
     vec3 fogTint = (FogColor.rgb - texture(Sampler0, vec2(TextureMat[3].w / DAY, 0.5)).rgb) * (1.0 - ColorModulator.z);
 
     vec3 q0 = camera - clamp(camera, -inner, inner);
-    float ground = min(-48.0, length(q0) - EDGE - 16.0);
+    float ground = min(-48.0, length(q0) - edge - 16.0);
 
     float transmittance = 1.0;
     float starlight = 0.0;
@@ -89,7 +88,7 @@ void main() {
 
         vec3 q = p - clamp(p, -inner, inner);
         float r = length(q);
-        float height = r - EDGE;
+        float height = r - edge;
         if (height >= TOP) {
             continue;
         }

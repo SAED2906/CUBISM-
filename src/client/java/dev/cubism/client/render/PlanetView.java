@@ -394,10 +394,14 @@ public final class PlanetView {
 			double ny = this.radius - this.core;
 			double nz = v - qz;
 			double length = Math.sqrt(nx * nx + ny * ny + nz * nz);
-			double out = this.rounding + height;
-			double x = qx + nx / length * out;
-			double y = this.core + ny / length * out;
-			double z = qz + nz / length * out;
+			// Once a column sinks below the rounded edge, inset the core as well. A negative rounding
+			// radius would turn the corner normals inside out and leave overlapping faces.
+			double out = Math.max(0.5, this.rounding + height);
+			double inset = Math.min(0.0, this.rounding + height - out);
+			double scale = this.core > 0.0 ? Math.max(0.0, this.core + inset) / this.core : 1.0;
+			double x = qx * scale + nx / length * out;
+			double y = this.core * scale + ny / length * out;
+			double z = qz * scale + nz / length * out;
 			int[] m = this.layout.rotation(face);
 			return new float[] {
 				(float) (m[0] * x + m[1] * y + m[2] * z),

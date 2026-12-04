@@ -76,9 +76,7 @@ public abstract class SkyRendererMixin {
 		PoseStack poseStack = new PoseStack();
 		poseStack.rotate(new Quaternionf().setFromNormalized(celestial));
 		this.renderStars(renderPass, CubeSky.starMax(), poseStack);
-		if (CubeSky.hasAtmosphere()) {
-			CubeSky.renderAir(renderPass);
-		}
+		CubeSky.renderAir(renderPass);
 	}
 
 	/**
@@ -93,6 +91,9 @@ public abstract class SkyRendererMixin {
 	) {
 		original.call(renderer, renderPass, poseStack, sunAngle, moonAngle, starAngle, moonPhase, rainBrightness, starBrightness);
 		if (cubism$celestial != null && CubeSky.active()) {
+			if (SeamClient.IRIS && CubeShaderPatch.packInUse() && !CubeSky.hasAtmosphere()) {
+				CubeSky.renderAir(renderPass);
+			}
 			CubeSky.renderPlanet(renderPass);
 		}
 	}

@@ -12,21 +12,9 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
     float inner = ColorModulator.x - ColorModulator.y;
-    vec3 normal = normalize(cubePosition - clamp(cubePosition, -inner, inner));
-    // The day and night of the planet follow the smooth normal. The normal of the face under the pixel, from the
-    // slope of the position on the screen, shades the walls and tops of the columns against the sun. Culling leaves
-    // only faces toward the camera, so the normal is turned toward it.
-    vec3 view = normalize(cubePosition - TextureMat[3].xyz);
-    vec3 faceNormal = normalize(cross(dFdx(cubePosition), dFdy(cubePosition)));
-    faceNormal *= -sign(dot(faceNormal, view));
-    float planetDay = smoothstep(-0.15, 0.35, dot(normal, ModelOffset));
-    float faceDay = smoothstep(-0.15, 0.35, dot(faceNormal, ModelOffset));
-    float day = planetDay * (0.4 + 0.6 * faceDay);
-    // The night side keeps a dim blue, as under starlight.
-    vec3 night = mix(vec3(0.09), vec3(0.07, 0.09, 0.16), ColorModulator.w);
-    vec3 color = vertexColor.rgb * mix(night, vec3(1.0), day);
-    // A thin haze of air over the disc, thicker toward the rim, only on the day side.
-    float rim = pow(1.0 - clamp(dot(normal, -view), 0.0, 1.0), 3.0);
-    color = mix(color, vec3(0.45, 0.65, 1.0) * mix(0.15, 1.0, day), rim * 0.6 * ColorModulator.w);
-    fragColor = vec4(color, ColorModulator.z);
+    vec3 radial = cubePosition - clamp(cubePosition, -inner, inner);
+    vec3 normal = dot(radial, radial) > 0.0 ? normalize(radial) : normalize(cubePosition);
+    float day = smoothstep(-0.40, 0.25, dot(normal, ModelOffset));
+    vec3 night = mix(vec3(0.34), vec3(0.33, 0.38, 0.49), ColorModulator.w);
+    fragColor = vec4(vertexColor.rgb * mix(night, vec3(1.0), day), ColorModulator.z);
 }

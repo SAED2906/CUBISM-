@@ -86,7 +86,9 @@ public final class CubeSky {
 	private static @Nullable SeamLayout cameraGrid;
 	private static final Matrix4f FRAME = new Matrix4f();
 	private static final Vector3f SUN = new Vector3f();
-	private static float radius;
+	private static final Matrix4f AIR_FRAME = new Matrix4f();
+	private static @Nullable SeamLayout airGrid;
+	private static float airOrbit;
 	/** The air turns from the one of the face under the camera to the one of the whole planet over this height range. */
 	private static final double ORBIT_START = 64.0;
 	private static final double ORBIT_SPAN = 400.0;
@@ -279,7 +281,7 @@ public final class CubeSky {
 	}
 
 	public static float starMax() {
-		return hasAtmosphere ? starMax : 1.0F;
+		return starMax > 0.0F ? starMax : 0.5F;
 	}
 
 	/**
@@ -299,11 +301,10 @@ public final class CubeSky {
 		if (hasAtmosphere && SeamClient.IRIS && dev.cubism.client.compat.iris.CubeShaderPatch.packInUse()) {
 			PlanetView.prepare(layout);
 		}
-		radius = layout.radius;
 		double[] up = CubeTime.surfaceNormal(layout, body.x, body.y, body.z);
 		SURFACE_UP.set((float) up[0], (float) up[1], (float) up[2]).normalize();
 		TILT.rotation(new org.joml.Quaternionf().rotationTo(SURFACE_UP, new Vector3f(0.0F, 1.0F, 0.0F)));
-		core = layout.radius - CubeTime.EDGE_BLEND;
+		core = layout.radius - layout.edgeRounding();
 		centerY = layout.centerY;
 
 		int face = layout.regionOfX(Mth.floor(camera.x));
@@ -326,7 +327,7 @@ public final class CubeSky {
 		FRAME.setColumn(3, new Vector4f((float) cubeX, (float) cubeY, (float) cubeZ, cameraTicks));
 		// How high the camera is over the rounded cube, from cloud height to well past the top of the air.
 		double over = Math.sqrt(sq(cubeX - Math.clamp(cubeX, -core, core)) + sq(cubeY - Math.clamp(cubeY, -core, core))
-			+ sq(cubeZ - Math.clamp(cubeZ, -core, core))) - CubeTime.EDGE_BLEND - ORBIT_START;
+			+ sq(cubeZ - Math.clamp(cubeZ, -core, core))) - layout.edgeRounding() - ORBIT_START;
 		orbit = Mth.smoothstep(Mth.clamp((float) (over / ORBIT_SPAN), 0.0F, 1.0F));
 		double aboveAir = over + ORBIT_START - (layout.stratosphereTop() - layout.radius);
 		// Near an edge an entity moves to space by its side distance, before it is over the stratosphere.
@@ -344,13 +345,31 @@ public final class CubeSky {
 		double[] sun = CubeTime.sunDirection(ticks);
 		SUN.set(sun[0], sun[1], sun[2]);
 
-		// Atmospheric samples change on game ticks. Camera transforms still update every frame.
-		if (hasAtmosphere && atmosphereVisible && (paletteLayout != layout || paletteTick != level.getGameTime())) {
-			Vec3 planet = new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5);
-			Vec3 sample = orbit >= 1.0F ? planet : layout.ownerStorage(camera);
+		// The atmospheric shell stays at its body's origin when the camera changes storage frames.
+		SeamLayout earth = SeamLayout.clientOverworld();
+		airGrid = layout.hasAtmosphere() ? layout : earth;
+		if (airGrid == null || !atmosphereVisible) {
+			return;
+		}
+		AIR_FRAME.set(FRAME);
+		airOrbit = orbit;
+		if (airGrid != layout) {
+			CelestialBody home = layout.gravity.solarSystem().companions().stream()
+				.filter(other -> other.id().equals("home")).findFirst().orElse(null);
+			if (home == null) {
+				airGrid = null;
+				return;
+			}
+			AIR_FRAME.setColumn(3, new Vector4f((float) (cubeX - home.center().x), (float) (cubeY - home.center().y),
+				(float) (cubeZ - home.center().z), cameraTicks));
+			airOrbit = 1.0F;
+		}
+		if (paletteLayout != airGrid || paletteTick != level.getGameTime()) {
+			Vec3 planet = new Vec3(airGrid.offsetX(0) + 0.5, airGrid.surfaceY, 0.5);
+			Vec3 sample = airOrbit >= 1.0F ? planet : airGrid.ownerStorage(camera);
 			updatePalette(time, level, sample, planet);
 			planetSkyEnd = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_FOG_END_DISTANCE, planet, null);
-			paletteLayout = layout;
+			paletteLayout = airGrid;
 			paletteTick = level.getGameTime();
 		}
 	}
@@ -377,12 +396,12 @@ public final class CubeSky {
 		DynamicTexture texture = skyTexture();
 		float maxStars = 0.0F;
 		float maxSky = 1.0E-4F;
-		boolean blendPlanet = orbit > 0.0F && orbit < 1.0F;
+		boolean blendPlanet = airOrbit > 0.0F && airOrbit < 1.0F;
 		for (int i = 0; i < TABLE_SIZE; i++) {
 			long sampleTicks = (long) i * CubeTime.DAY_TICKS / TABLE_SIZE;
 			SkySample colors = time.sampleAt(sampleTicks, () -> {
 				SkySample cameraColors = SkySample.read(level, sample);
-				return blendPlanet ? cameraColors.blend(SkySample.read(level, planet), orbit) : cameraColors;
+				return blendPlanet ? cameraColors.blend(SkySample.read(level, planet), airOrbit) : cameraColors;
 			});
 			Vector3fc sky = colors.sky();
 			Vector3fc fog = colors.fog();
@@ -403,12 +422,15 @@ public final class CubeSky {
 
 	/** Draws black space, for the stars that the caller draws next. */
 	public static void renderSpace(RenderPass renderPass) {
-		draw(renderPass, SPACE, "Cube space");
+		draw(renderPass, SPACE, "Cube space", FRAME, new Vector4f());
 	}
 
 	/** Draws the air over the space and stars. */
 	public static void renderAir(RenderPass renderPass) {
-		draw(renderPass, AIR, "Cube air");
+		SeamLayout grid = airGrid;
+		if (atmosphereVisible && grid != null) {
+			draw(renderPass, AIR, "Cube air", AIR_FRAME, new Vector4f(grid.radius, grid.edgeRounding(), airOrbit, planetSkyEnd));
+		}
 	}
 
 	/** Draws the planet and companion bodies into the sky pass, which has no depth. */
@@ -483,7 +505,7 @@ public final class CubeSky {
 		return table;
 	}
 
-	private static void draw(RenderPass renderPass, RenderPipeline pipeline, String label) {
+	private static void draw(RenderPass renderPass, RenderPipeline pipeline, String label, Matrix4f frame, Vector4f parameters) {
 		DynamicTexture texture = skyTexture();
 		GpuBuffer vertices = box;
 		if (vertices == null) {
@@ -491,7 +513,7 @@ public final class CubeSky {
 			box = vertices;
 		}
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
-			RenderSystem.getModelViewMatrixCopy(), new Vector4f(radius, starMax, orbit, planetSkyEnd), SUN, FRAME
+			RenderSystem.getModelViewMatrixCopy(), parameters, new Vector3f(SUN).mul(starMax()), frame
 		);
 		renderPass.pushDebugGroup(() -> label);
 		renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));

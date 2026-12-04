@@ -1,6 +1,15 @@
 package dev.cubism.client.compat.voxy.mixin;
 
 import dev.cubism.client.compat.voxy.VoxyFaces;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import me.cortex.voxy.client.core.rendering.RenderDistanceTracker;
+import me.cortex.voxy.client.core.rendering.hierachical.AsyncNodeManager;
+import net.caffeinemc.mods.sodium.client.util.FogParameters;
+import org.joml.Matrix4fc;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import me.cortex.voxy.client.core.VoxyRenderSystem;
 import me.cortex.voxy.client.core.rendering.Viewport;
 import me.cortex.voxy.client.core.rendering.bounding.IBoundStore;
@@ -26,22 +35,19 @@ public abstract class VoxyRenderSystemMixin {
 		return VoxyFaces.active() && store instanceof StreamedBoundStore ? VoxyFaces.store((VoxyRenderSystem) (Object) this) : store;
 	}
 
-	@ModifyArg(
-		method = "renderOpaque",
-		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/rendering/RenderDistanceTracker;setCenterAndProcess(DD)Z"),
-		index = 0
-	)
-	private double cubism$centerX(double x) {
-		return VoxyFaces.centerX(x);
+	@Shadow @Final
+	private AsyncNodeManager nodeManager;
+
+	@WrapOperation(method = "renderOpaque",
+		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/rendering/RenderDistanceTracker;setCenterAndProcess(DD)Z"))
+	private boolean cubism$trackBodyRoots(RenderDistanceTracker tracker, double x, double z, Operation<Boolean> original) {
+		return !VoxyFaces.trackBodies(this.nodeManager) && original.call(tracker, VoxyFaces.centerX(x), VoxyFaces.centerZ(z));
 	}
 
-	@ModifyArg(
-		method = "renderOpaque",
-		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/rendering/RenderDistanceTracker;setCenterAndProcess(DD)Z"),
-		index = 1
-	)
-	private double cubism$centerZ(double z) {
-		return VoxyFaces.centerZ(z);
+	@Inject(method = "setupViewport", at = @At("RETURN"))
+	private void cubism$rememberView(Matrix4fc projection, Matrix4fc view, FogParameters fog, int width, int height,
+		double x, double y, double z, CallbackInfoReturnable<Viewport<?>> cir) {
+		VoxyFaces.rememberView(cir.getReturnValue(), projection, view, fog, width, height);
 	}
 
 	@Inject(method = "renderOpaque", at = @At("HEAD"), cancellable = true)
