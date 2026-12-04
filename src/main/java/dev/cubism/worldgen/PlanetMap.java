@@ -58,7 +58,13 @@ public final class PlanetMap {
 	}
 
 	public static synchronized CompletableFuture<byte[]> of(ServerLevel level, SeamLayout layout) {
-		return MAPS.computeIfAbsent(layout, key -> CompletableFuture.supplyAsync(() -> build(level, key), WORKER));
+		return MAPS.computeIfAbsent(layout, key -> {
+			PlanetTerrain terrain = key.planetTerrain();
+			// An authored height profile needs no chunk or noise reads. Publish it without waiting behind the
+			// noise maps, so a newly joined player can see the destination while Earth's map is still sampling.
+			return terrain == null ? CompletableFuture.supplyAsync(() -> build(level, key), WORKER)
+				: CompletableFuture.completedFuture(buildProfile(key, terrain));
+		});
 	}
 
 	public static synchronized void clear() {
@@ -73,7 +79,6 @@ public final class PlanetMap {
 		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
 		int sea = generator.getSeaLevel();
 		FlatLayers flat = layout.flat();
-		PlanetTerrain planetTerrain = layout.planetTerrain();
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
 		try (DataOutputStream out = new DataOutputStream(bytes)) {
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
@@ -81,11 +86,6 @@ public final class PlanetMap {
 					int x = layout.offsetX(face) + sampleCoordinate(layout.radius, i);
 					for (int j = 0; j <= CELLS; j++) {
 						int z = sampleCoordinate(layout.radius, j);
-						if (planetTerrain != null) {
-							int height = planetTerrain.elevation(face, x - layout.offsetX(face), z);
-							writeNode(out, height, planetTerrain.surface().defaultMapColor().col, false);
-							continue;
-						}
 						if (flat != null) {
 							writeFlatNode(out, level, layout, flat, x, z);
 							continue;
@@ -104,6 +104,25 @@ public final class PlanetMap {
 			throw new UncheckedIOException(e);
 		}
 		org.slf4j.LoggerFactory.getLogger("cubism").info("Planet map made in {} ms", (System.nanoTime() - start) / 1_000_000L);
+		return bytes.toByteArray();
+	}
+
+	private static byte[] buildProfile(SeamLayout layout, PlanetTerrain terrain) {
+		int color = terrain.surface().defaultMapColor().col;
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
+		try (DataOutputStream out = new DataOutputStream(bytes)) {
+			for (int face = 0; face < SeamLayout.FACES.length; face++) {
+				for (int i = 0; i <= CELLS; i++) {
+					int x = sampleCoordinate(layout.radius, i);
+					for (int j = 0; j <= CELLS; j++) {
+						int z = sampleCoordinate(layout.radius, j);
+						writeNode(out, terrain.elevation(face, x, z), color, false);
+					}
+				}
+			}
+		} catch (IOException error) {
+			throw new UncheckedIOException(error);
+		}
 		return bytes.toByteArray();
 	}
 
