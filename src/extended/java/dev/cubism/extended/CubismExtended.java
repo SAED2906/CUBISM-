@@ -1,6 +1,5 @@
 package dev.cubism.extended;
 
-import com.mojang.datafixers.util.Pair;
 import dev.cubism.cube.CelestialExtension;
 import dev.cubism.cube.CelestialPose;
 import dev.cubism.cube.CelestialWorlds;
@@ -13,12 +12,12 @@ import java.util.List;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.BiomeSource;
-import net.minecraft.world.level.biome.Climate;
-import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.phys.Vec3;
 
 public final class CubismExtended implements CelestialExtension, ModInitializer {
@@ -30,6 +29,7 @@ public final class CubismExtended implements CelestialExtension, ModInitializer 
 	@Override
 	public void onInitialize() {
 		var dust = MoonDust.register();
+		Registry.register(BuiltInRegistries.BIOME_SOURCE, Identifier.fromNamespaceAndPath("cubism", "lunar_surface"), LunarBiomeSource.CODEC);
 		CreativeModeTabEvents.modifyOutputEvent(ResourceKey.create(Registries.CREATIVE_MODE_TAB,
 			Identifier.withDefaultNamespace("natural_blocks"))).register(output -> output.accept(dust));
 		MoonOrbit.register();
@@ -42,15 +42,12 @@ public final class CubismExtended implements CelestialExtension, ModInitializer 
 	}
 
 	@Override
-	public BiomeSource companionBiomes(CelestialWorlds.Definition definition, HolderLookup.Provider registries) {
+	public BiomeSource companionBiomes(SeamLayout grid, HolderLookup.Provider registries) {
 		var biomes = registries.lookupOrThrow(Registries.BIOME);
-		var highlands = biomes.getOrThrow(definition.biome());
+		var highlands = biomes.getOrThrow(MOON.biome());
 		var maria = biomes.getOrThrow(ResourceKey.create(Registries.BIOME,
 			Identifier.fromNamespaceAndPath("cubism", "lunar_maria")));
-		return MultiNoiseBiomeSource.createFromList(new Climate.ParameterList<>(List.of(
-			Pair.of(Climate.parameters(0.45F, 0, 0, 0, 0, 0, 0), highlands),
-			Pair.of(Climate.parameters(-0.75F, 0, 0, 0, 0, 0, 0), maria)
-		)));
+		return new LunarBiomeSource(highlands, maria, grid.offsetX(0), grid.spacing, grid.radius);
 	}
 
 	@Override

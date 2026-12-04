@@ -10,7 +10,8 @@ import net.minecraft.world.level.biome.FixedBiomeSource;
 public interface CelestialExtension {
 	List<CelestialWorlds.Definition> companions();
 
-	default BiomeSource companionBiomes(CelestialWorlds.Definition definition, HolderLookup.Provider registries) {
+	default BiomeSource companionBiomes(SeamLayout grid, HolderLookup.Provider registries) {
+		var definition = java.util.Objects.requireNonNull(grid.celestialDefinition());
 		return new FixedBiomeSource(registries.lookupOrThrow(Registries.BIOME).getOrThrow(definition.biome()));
 	}
 

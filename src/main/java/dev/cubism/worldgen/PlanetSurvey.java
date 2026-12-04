@@ -60,12 +60,22 @@ public final class PlanetSurvey extends SavedData {
 			return baseline;
 		}
 		byte[] snapshot = baseline.clone();
+		boolean moon = MoonDust.MOON.equals(id);
 		for (int offset = 0; offset < override.length; offset += PlanetMap.BYTES_PER_NODE) {
 			if ((override[offset + 5] & PlanetMap.SURVEYED) != 0) {
 				System.arraycopy(override, offset, snapshot, offset, PlanetMap.BYTES_PER_NODE);
+				if (moon && legacyLunarColor(override, offset)) {
+					System.arraycopy(baseline, offset + 2, snapshot, offset + 2, 3);
+				}
 			}
 		}
 		return snapshot;
+	}
+
+	private static boolean legacyLunarColor(byte[] survey, int offset) {
+		int color = (survey[offset + 2] & 255) << 16 | (survey[offset + 3] & 255) << 8 | (survey[offset + 4] & 255);
+		// Older surveys store the End Stone map colour or one of two fixed dust shades.
+		return color == Blocks.END_STONE.defaultMapColor().col || color == 0xB5B0A8 || color == 0x73716F;
 	}
 
 	public static void blockChanged(ServerLevel level, LevelChunk chunk, BlockPos pos) {
@@ -139,8 +149,9 @@ public final class PlanetSurvey extends SavedData {
 		Biome biome = chunk.getNoiseBiome(x >> 2, pos.getY() >> 2, z >> 2).value();
 		boolean cold = grid.hasAtmosphere() && biome.getPrecipitationAt(pos, level.getSeaLevel()) == Biome.Precipitation.SNOW;
 		var surface = chunk.getBlockState(pos);
-		boolean lunarDust = MoonDust.isDust(surface) || MoonDust.MOON.equals(grid.gridId()) && surface.is(Blocks.END_STONE);
-		int rgb = lunarDust ? MoonDust.mapColor(biome, x, z)
+		boolean lunarSurface = MoonDust.MOON.equals(grid.gridId()) && (MoonDust.isDust(surface) || surface.is(Blocks.END_STONE));
+		int rgb = lunarSurface ? LunarSurface.orbitalColor(LunarSurface.light(grid, x, z))
+			: MoonDust.isDust(surface) ? MoonDust.mapColor(biome, x, z)
 			: color == MapColor.NONE ? 0x292929
 			: color == MapColor.WATER ? PlanetMap.waterTint(biome)
 			: color == MapColor.SNOW ? PlanetMap.snowTint()

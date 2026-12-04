@@ -26,7 +26,7 @@ public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState rando
 			var definition = java.util.Objects.requireNonNull(grid.celestialDefinition());
 			var noise = registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(definition.noiseSettings());
 			var biomes = definition.custom() == null
-				? java.util.Objects.requireNonNull(CelestialWorlds.EXTENSION).companionBiomes(definition, registries)
+				? java.util.Objects.requireNonNull(CelestialWorlds.EXTENSION).companionBiomes(grid, registries)
 				: BiomeSource.CODEC.parse(RegistryOps.create(JsonOps.INSTANCE, registries), definition.custom().biomeSource())
 					.getOrThrow(message -> new IllegalArgumentException("Invalid biome_source for " + definition.id() + ": " + message));
 			var generator = new NoiseBasedChunkGenerator(biomes, noise);

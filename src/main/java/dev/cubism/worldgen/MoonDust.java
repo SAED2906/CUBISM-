@@ -36,9 +36,9 @@ public final class MoonDust {
 
 	public static int mapColor(Biome biome, int x, int z) {
 		int tint = biome.getGrassColor(x, z);
-		// Average colour of the white concrete powder texture used by the dust model.
-		return ((tint >> 16 & 255) * 226 / 255) << 16
-			| ((tint >> 8 & 255) * 227 / 255) << 8
-			| (tint & 255) * 228 / 255;
+		// Average colour of the supplied 16×16 dust texture.
+		return ((tint >> 16 & 255) * 131 / 255) << 16
+			| ((tint >> 8 & 255) * 142 / 255) << 8
+			| (tint & 255) * 148 / 255;
 	}
 }

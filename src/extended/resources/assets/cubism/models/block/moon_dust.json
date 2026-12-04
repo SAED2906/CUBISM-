@@ -1,7 +1,7 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "dust": "minecraft:block/white_concrete_powder",
+    "dust": "cubism:block/moon_dust",
     "particle": "#dust"
   },
   "elements": [
