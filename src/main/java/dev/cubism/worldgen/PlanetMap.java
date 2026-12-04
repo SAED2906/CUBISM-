@@ -31,6 +31,11 @@ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 public final class PlanetMap {
 	public static final int CELLS = 64;
 	public static final int BYTES_PER_NODE = 6;
+	public static final int NODES = CELLS + 1;
+	public static final int NODE_COUNT = SeamLayout.FACES.length * NODES * NODES;
+	public static final int MAP_BYTES = NODE_COUNT * BYTES_PER_NODE;
+	public static final int PATCH_BYTES = Integer.BYTES + BYTES_PER_NODE;
+	public static final int SURVEYED = 2;
 	private static final int SNOW_ABOVE = 110;
 	private static final int STONE_ABOVE = 80;
 	/** The temperature at and under which a biome snows, as the snowy biomes of shader packs. */
@@ -64,13 +69,13 @@ public final class PlanetMap {
 		RandomState random = binding == null ? level.getChunkSource().randomState() : binding.randomState();
 		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
 		int sea = generator.getSeaLevel();
-		ByteArrayOutputStream bytes = new ByteArrayOutputStream(SeamLayout.FACES.length * (CELLS + 1) * (CELLS + 1) * BYTES_PER_NODE);
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
 		try (DataOutputStream out = new DataOutputStream(bytes)) {
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
 				for (int i = 0; i <= CELLS; i++) {
-					int x = layout.offsetX(face) + Math.round(-layout.radius + 2.0F * layout.radius * i / CELLS);
+					int x = layout.offsetX(face) + sampleCoordinate(layout.radius, i);
 					for (int j = 0; j <= CELLS; j++) {
-						int z = Math.round(-layout.radius + 2.0F * layout.radius * j / CELLS);
+						int z = sampleCoordinate(layout.radius, j);
 						int floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
 						boolean water = floor <= sea;
 						int top = water ? sea : floor;
@@ -89,6 +94,10 @@ public final class PlanetMap {
 		}
 		org.slf4j.LoggerFactory.getLogger("cubism").info("Planet map made in {} ms", (System.nanoTime() - start) / 1_000_000L);
 		return bytes.toByteArray();
+	}
+
+	static int sampleCoordinate(int radius, int node) {
+		return Math.round(-radius + 2.0F * radius * node / CELLS);
 	}
 
 	/** The color of a node as 0xRRGGBB. */

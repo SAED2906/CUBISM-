@@ -14,8 +14,9 @@ layout(location = 1) out vec3 cubePosition;
 
 void main() {
     vec3 direction = transpose(mat3(TextureMat)) * (Position - TextureMat[3].xyz);
-    // The pass has no depth, so each vertex goes to a fixed distance along its view ray. The picture on the screen is the same.
-    gl_Position = ProjMat * ModelViewMat * vec4(normalize(direction) * 40.0, 1.0);
+    // A common scale for the whole body preserves perspective and keeps it within the sky projection.
+    float scale = 40.0 / max(length(TextureMat[3].xyz), 1.0);
+    gl_Position = ProjMat * ModelViewMat * vec4(direction * scale, 1.0);
     vertexColor = Color;
     cubePosition = Position;
 }

@@ -15,12 +15,12 @@ import java.util.List;
 
 /** Binds physical celestial bodies to dimension storage and independent noise generators. */
 public final class CelestialWorlds {
-	public static final Definition MOON = new Definition("moon", 96, 8, 1_048_576, "lunar_highlands", new Vec3(1.0, 0.75, 0.5), 1.0);
+	public static final Definition MOON = new Definition("moon", 96, 8, 1_048_576, "lunar_highlands", false, new Vec3(1.0, 0.75, 0.5), 1.0);
 	public static final List<Definition> COMPANIONS = List.of(MOON);
 
 	private CelestialWorlds() {}
 
-	public record Definition(String name, int radius, int rounding, int storageX, String biomeName, Vec3 direction, double distanceScale) {
+	public record Definition(String name, int radius, int rounding, int storageX, String biomeName, boolean atmosphere, Vec3 direction, double distanceScale) {
 		public Identifier id() {
 			return Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, this.name);
 		}

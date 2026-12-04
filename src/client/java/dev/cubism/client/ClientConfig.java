@@ -30,7 +30,7 @@ public final class ClientConfig {
 	 * Debug, set with {@code /cubevoxy hide}: where Voxy hides its levels of detail. 0 nowhere, 1 behind the sections
 	 * that Sodium draws (Voxy alone), 2 also behind the chunks that Sodium will build.
 	 */
-	public static int voxyHide = 2;
+	public static int voxyHide = 1;
 
 	/** Debug, set with {@code /cubevoxy only}: the one face that Voxy draws, or -1 for all faces. */
 	public static int voxyOnly = -1;

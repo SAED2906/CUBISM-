@@ -10,7 +10,6 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import dev.cubism.client.SeamClient;
 import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.cube.SeamLayout;
 import java.nio.ByteBuffer;
@@ -18,6 +17,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -60,121 +63,121 @@ public final class PlanetView {
 	private static @Nullable DynamicTexture texture;
 
 	private static final Map<Identifier, byte[]> MAPS = new HashMap<>();
-	private static @Nullable GpuBuffer mesh;
-	private static final int COMPANION_CELLS = 12;
-	static final int COMPANION_VERTICES = SeamLayout.FACES.length * COMPANION_CELLS * COMPANION_CELLS * 6;
-	private static final Map<Integer, GpuBuffer> companionMeshes = new HashMap<>();
-	private static int vertices;
-	private static final int[] faceStart = new int[SeamLayout.FACES.length];
-	private static final int[] faceCount = new int[SeamLayout.FACES.length];
-	private static @Nullable SeamLayout builtFor;
+	private static final Map<Identifier, Mesh> MESHES = new HashMap<>();
+	private static final Map<Identifier, CompletableFuture<PreparedMesh>> BUILDS = new HashMap<>();
+	private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "Cubism planet meshes");
+		thread.setDaemon(true);
+		return thread;
+	});
+	private static @Nullable Mesh textureSource;
 
-	private PlanetView() {}
+	record Mesh(SeamLayout layout, byte[] source, GpuBuffer buffer, int[] faceStart, int[] faceCount,
+		int[][] top, boolean[][] cold) {}
 
-	public static void load(Identifier dimension, byte[] bytes) {
-		int expected = SeamLayout.FACES.length * (PlanetMap.CELLS + 1) * (PlanetMap.CELLS + 1) * PlanetMap.BYTES_PER_NODE;
-		if (bytes.length != expected) {
-			LoggerFactory.getLogger("cubism").warn("Planet map for {} has {} bytes, expected {}", dimension, bytes.length, expected);
-			return;
+	private record PreparedMesh(SeamLayout layout, byte[] source, ByteBufferBuilder allocation, MeshData vertices,
+		int[] faceStart, int[] faceCount, int[][] top, boolean[][] cold) implements AutoCloseable {
+		Mesh upload() {
+			GpuBuffer buffer = RenderSystem.getDevice().createBuffer(() -> "Cube planet " + this.layout.gridId(), 32, this.vertices.vertexBuffer());
+			return new Mesh(this.layout, this.source, buffer, this.faceStart, this.faceCount, this.top, this.cold);
 		}
-		MAPS.put(dimension, bytes);
-		SeamLayout grid = SeamClient.layout;
-		if (grid != null && grid.gridId().equals(dimension)) {
-			close();
+
+		@Override
+		public void close() {
+			try {
+				this.vertices.close();
+			} finally {
+				this.allocation.close();
+			}
 		}
 	}
 
-	public static void close() {
-		if (mesh != null) {
-			if (!mesh.isClosed()) {
-				mesh.close();
-			}
-			mesh = null;
+	private PlanetView() {}
+
+	public static void load(Identifier grid, byte[] bytes) {
+		if (bytes.length != PlanetMap.MAP_BYTES) {
+			LoggerFactory.getLogger("cubism").warn("Invalid planet map size for {}", grid);
+			return;
 		}
-		builtFor = null;
-		vertices = 0;
+		MAPS.put(grid, bytes);
+	}
+
+	public static void patch(Identifier grid, byte[] bytes) {
+		byte[] map = MAPS.get(grid);
+		if (map == null || bytes.length % PlanetMap.PATCH_BYTES != 0 || bytes.length > PlanetMap.NODE_COUNT * PlanetMap.PATCH_BYTES) {
+			return;
+		}
+		byte[] updated = map.clone();
+		ByteBuffer input = ByteBuffer.wrap(bytes);
+		while (input.hasRemaining()) {
+			int node = input.getInt();
+			if (node < 0 || node >= PlanetMap.NODE_COUNT) {
+				return;
+			}
+			input.get(updated, node * PlanetMap.BYTES_PER_NODE, PlanetMap.BYTES_PER_NODE);
+		}
+		MAPS.put(grid, updated);
+	}
+
+	public static void close() {
+		for (Mesh mesh : MESHES.values()) {
+			if (!mesh.buffer().isClosed()) {
+				mesh.buffer().close();
+			}
+		}
+		MESHES.clear();
+		BUILDS.values().forEach(build -> build.thenAccept(PreparedMesh::close));
+		BUILDS.clear();
+		textureSource = null;
 	}
 
 	public static void clear() {
 		close();
 		MAPS.clear();
-		for (GpuBuffer buffer : companionMeshes.values()) {
-			if (!buffer.isClosed()) {
-				buffer.close();
-			}
-		}
-		companionMeshes.clear();
 	}
 
-	/** The mesh buffer, built when the data or the layout is new. Null while the server has not sent the map. */
-	static @Nullable GpuBuffer mesh() {
-		prepare();
-		return mesh != null && !mesh.isClosed() ? mesh : null;
-	}
-
-	/** Builds the mesh and the texture when the data or the layout is new. */
-	static void prepare() {
-		SeamLayout layout = SeamClient.layout;
-		var level = Minecraft.getInstance().level;
-		if (layout == null || level == null) {
-			return;
+	static @Nullable Mesh mesh(SeamLayout layout) {
+		Identifier id = layout.gridId();
+		byte[] data = MAPS.get(id);
+		if (data == null) {
+			return null;
 		}
-		if (mesh != null && !mesh.isClosed() && builtFor == layout) {
-			return;
-		}
-		byte[] data = MAPS.get(layout.gridId());
-		if (builtFor != layout) {
-			close();
-		}
-		if (data != null) {
-			build(layout, data);
-			builtFor = layout;
-		}
-	}
-
-	static int vertices() {
-		return vertices;
-	}
-
-	static int faceStart(int face) {
-		return faceStart[face];
-	}
-
-	static int faceCount(int face) {
-		return faceCount[face];
-	}
-
-	/** Lightweight body-local surface for a companion without a terrain map. */
-	static GpuBuffer companionMesh(SeamLayout layout, int radius) {
-		GpuBuffer cached = companionMeshes.get(radius);
-		if (cached != null && !cached.isClosed()) {
-			return cached;
-		}
-		try (ByteBufferBuilder buffer = new ByteBufferBuilder(1 << 16)) {
-			BufferBuilder builder = new BufferBuilder(buffer, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-			Corners corners = new Corners(layout, radius, 32, COMPANION_CELLS);
-			for (int face = 0; face < SeamLayout.FACES.length; face++) {
-				for (int u = 0; u < COMPANION_CELLS; u++) {
-					for (int v = 0; v < COMPANION_CELLS; v++) {
-						float[] a = corners.at(face, u, v, 0);
-						float[] b = corners.at(face, u, v + 1, 0);
-						float[] c = corners.at(face, u + 1, v, 0);
-						float[] d = corners.at(face, u + 1, v + 1, 0);
-						emit(builder, 0xFFA6A39D, a, b, c);
-						emit(builder, 0xFFA6A39D, c, b, d);
+		Mesh mesh = MESHES.get(id);
+		var build = BUILDS.get(id);
+		if (build != null && build.isDone()) {
+			BUILDS.remove(id);
+			try (PreparedMesh ready = build.join()) {
+				if (ready.layout() == layout) {
+					Mesh replacement = ready.upload();
+					Mesh old = MESHES.put(id, replacement);
+					if (old != null && !old.buffer().isClosed()) {
+						old.buffer().close();
 					}
+					mesh = replacement;
 				}
-			}
-			try (MeshData data = builder.buildOrThrow()) {
-				GpuBuffer mesh = RenderSystem.getDevice().createBuffer(() -> "Companion surface", 32, data.vertexBuffer());
-				companionMeshes.put(radius, mesh);
+			} catch (CompletionException error) {
+				LoggerFactory.getLogger("cubism").error("Could not build planet mesh for {}", id, error);
 				return mesh;
 			}
+			build = null;
+		}
+		if (build == null && (mesh == null || mesh.buffer().isClosed() || mesh.layout() != layout || mesh.source() != data)) {
+			BUILDS.put(id, CompletableFuture.supplyAsync(() -> build(layout, data), WORKER));
+		}
+		return mesh != null && mesh.layout() == layout && !mesh.buffer().isClosed() ? mesh : null;
+	}
+
+	/** The shader pack samples the atmospheric body's columns. */
+	static void prepare(SeamLayout layout) {
+		Mesh mesh = mesh(layout);
+		if (mesh != null && mesh != textureSource) {
+			fillTexture(layout, mesh.top(), mesh.cold());
+			textureSource = mesh;
 		}
 	}
 
 	/** Cells are columns: a flat top at one height, and a wall on each side where the next cell is lower. */
-	private static void build(SeamLayout layout, byte[] bytes) {
+	private static PreparedMesh build(SeamLayout layout, byte[] bytes) {
 		int cells = PlanetMap.CELLS;
 		int nodes = cells + 1;
 		int faces = SeamLayout.FACES.length;
@@ -182,11 +185,14 @@ public final class PlanetView {
 		short[][] nodeHeight = new short[faces][nodes * nodes];
 		int[][] nodeColor = new int[faces][nodes * nodes];
 		boolean[][] nodeCold = new boolean[faces][nodes * nodes];
+		boolean[][] surveyed = new boolean[faces][nodes * nodes];
 		for (int face = 0; face < faces; face++) {
 			for (int n = 0; n < nodes * nodes; n++) {
 				nodeHeight[face][n] = in.getShort();
 				nodeColor[face][n] = (in.get() & 0xFF) << 16 | (in.get() & 0xFF) << 8 | (in.get() & 0xFF);
-				nodeCold[face][n] = in.get() != 0;
+				int flags = in.get();
+				nodeCold[face][n] = (flags & 1) != 0;
+				surveyed[face][n] = (flags & PlanetMap.SURVEYED) != 0;
 			}
 		}
 		int[][] top = new int[faces][cells * cells];
@@ -197,13 +203,14 @@ public final class PlanetView {
 					int a = i * nodes + j;
 					// Under the real ground, so that where the terrain draws it covers the mesh, and the mesh shows only
 					// where no terrain draws. A mean of the nodes stands over valleys and shows past hills of other faces.
-					top[face][i * cells + j] = Math.min(Math.min(nodeHeight[face][a], nodeHeight[face][a + 1]),
+					top[face][i * cells + j] = surveyed[face][a] ? nodeHeight[face][a] - 1 : Math.min(Math.min(nodeHeight[face][a], nodeHeight[face][a + 1]),
 						Math.min(nodeHeight[face][a + nodes], nodeHeight[face][a + nodes + 1])) - SINK;
 					cellColor[face][i * cells + j] = 0xFF000000 | nodeColor[face][a];
 				}
 			}
 		}
-		fillTexture(layout, top, nodeCold);
+		int[] faceStart = new int[faces];
+		int[] faceCount = new int[faces];
 		Corners corners = new Corners(layout);
 		// The columns on the two sides of a diagonal share the two nodes of their common edge. Their tops differ, and the
 		// higher one gets a wall down to the lower, found by the position of that edge.
@@ -226,7 +233,8 @@ public final class PlanetView {
 				}
 			}
 		}
-		try (ByteBufferBuilder buffer = new ByteBufferBuilder(1 << 20)) {
+		ByteBufferBuilder buffer = new ByteBufferBuilder(1 << 20);
+		try {
 			BufferBuilder builder = new BufferBuilder(buffer, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 			int total = 0;
 			for (int face = 0; face < faces; face++) {
@@ -262,10 +270,10 @@ public final class PlanetView {
 				}
 				faceCount[face] = total - faceStart[face];
 			}
-			try (MeshData data = builder.buildOrThrow()) {
-				mesh = RenderSystem.getDevice().createBuffer(() -> "Cube planet", 32, data.vertexBuffer());
-				vertices = total;
-			}
+			return new PreparedMesh(layout, bytes, buffer, builder.buildOrThrow(), faceStart, faceCount, top, nodeCold);
+		} catch (RuntimeException | Error error) {
+			buffer.close();
+			throw error;
 		}
 	}
 
@@ -298,14 +306,7 @@ public final class PlanetView {
 		target.getPixels().setPixel(0, cells, packed(layout.edgeRounding(), false));
 		target.getPixels().setPixel(1, cells, packed(highest, false));
 		target.upload();
-		int cold = 0;
-		for (boolean[] face : nodeCold) {
-			for (boolean node : face) {
-				cold += node ? 1 : 0;
-			}
-		}
-		LoggerFactory.getLogger("cubism").info("Planet texture for shader packs: rounding {}, highest column {}, {} cold nodes, registered {}",
-			layout.edgeRounding(), highest, cold, Minecraft.getInstance().getTextureManager().getTexture(TEXTURE) == target);
+
 	}
 
 	private static int texel(double along, int radius) {

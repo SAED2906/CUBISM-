@@ -20,6 +20,7 @@ import dev.cubism.cube.CelestialBody;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -81,6 +82,8 @@ public final class CubeSky {
 	private static boolean active;
 	private static boolean planetMeshesVisible = true;
 	private static boolean atmosphereVisible = true;
+	private static boolean hasAtmosphere;
+	private static @Nullable SeamLayout cameraGrid;
 	private static final Matrix4f FRAME = new Matrix4f();
 	private static final Vector3f SUN = new Vector3f();
 	private static float radius;
@@ -232,6 +235,14 @@ public final class CubeSky {
 		return active;
 	}
 
+	public static boolean hasAtmosphere() {
+		return hasAtmosphere;
+	}
+
+	public static boolean customSky() {
+		return !hasAtmosphere || atmosphereVisible;
+	}
+
 	public static boolean atmosphereVisible() {
 		return atmosphereVisible;
 	}
@@ -268,7 +279,7 @@ public final class CubeSky {
 	}
 
 	public static float starMax() {
-		return starMax;
+		return hasAtmosphere ? starMax : 1.0F;
 	}
 
 	/**
@@ -278,12 +289,16 @@ public final class CubeSky {
 	public static void extract(ClientLevel level, Vec3 camera, Vec3 body, double ticks) {
 		SeamLayout layout = SeamLayout.at(level, Mth.floor(camera.x), Mth.floor(camera.z));
 		CubeTime.State time = ((CubeTimeLevel) level).cubism$cubeTime();
+		cameraGrid = layout;
 		active = layout != null && time != null;
 		if (!active) {
 			return;
 		}
-		// A shader pack reads the texture of the planet on the ground too, for its auroras.
-		PlanetView.prepare();
+		hasAtmosphere = layout.hasAtmosphere();
+		// A shader pack reads the columns below the atmosphere even on the ground.
+		if (hasAtmosphere && SeamClient.IRIS && dev.cubism.client.compat.iris.CubeShaderPatch.packInUse()) {
+			PlanetView.prepare(layout);
+		}
 		radius = layout.radius;
 		double[] up = CubeTime.surfaceNormal(layout, body.x, body.y, body.z);
 		SURFACE_UP.set((float) up[0], (float) up[1], (float) up[2]).normalize();
@@ -321,12 +336,16 @@ public final class CubeSky {
 		double side = Math.max(Math.min(ax, ay), Math.min(Math.max(ax, ay), az));
 		double toSide = side - layout.sideSpaceLevel() + 4.0 + FOG_CLEAR_SPAN;
 		fogClear = Mth.smoothstep(Mth.clamp((float) (Math.max(aboveAir, toSide) / FOG_CLEAR_SPAN), 0.0F, 1.0F));
+		if (!hasAtmosphere) {
+			orbit = 1.0F;
+			fogClear = 1.0F;
+		}
 		CUBE_FROM_FEET.set(FRAME).m33(1.0F);
 		double[] sun = CubeTime.sunDirection(ticks);
 		SUN.set(sun[0], sun[1], sun[2]);
 
 		// Atmospheric samples change on game ticks. Camera transforms still update every frame.
-		if (atmosphereVisible && (paletteLayout != layout || paletteTick != level.getGameTime())) {
+		if (hasAtmosphere && atmosphereVisible && (paletteLayout != layout || paletteTick != level.getGameTime())) {
 			Vec3 planet = new Vec3(layout.offsetX(0) + 0.5, layout.centerY + layout.radius, 0.5);
 			Vec3 sample = orbit >= 1.0F ? planet : layout.ownerStorage(camera);
 			updatePalette(time, level, sample, planet);
@@ -355,11 +374,7 @@ public final class CubeSky {
 	}
 
 	private static void updatePalette(CubeTime.State time, ClientLevel level, Vec3 sample, Vec3 planet) {
-		DynamicTexture texture = table;
-		if (texture == null) {
-			texture = new DynamicTexture(() -> "Cube sky colors", TABLE_SIZE, 3, false);
-			table = texture;
-		}
+		DynamicTexture texture = skyTexture();
 		float maxStars = 0.0F;
 		float maxSky = 1.0E-4F;
 		boolean blendPlanet = orbit > 0.0F && orbit < 1.0F;
@@ -398,80 +413,78 @@ public final class CubeSky {
 
 	/** Draws the planet and companion bodies into the sky pass, which has no depth. */
 	public static void renderPlanet(RenderPass renderPass) {
-		SeamLayout layout = SeamClient.layout;
-		if (!planetMeshesVisible || layout == null) {
+		var level = Minecraft.getInstance().level;
+		SeamLayout activeGrid = cameraGrid;
+		SeamLayout root = level == null ? null : SeamLayout.of(level);
+		if (!planetMeshesVisible || activeGrid == null || root == null) {
 			return;
 		}
 		Vector3f translation = FRAME.getTranslation(new Vector3f());
 		Vec3 camera = new Vec3(translation.x, translation.y, translation.z);
-		double homeDistance = camera.lengthSqr();
-		var companions = layout.gravity.solarSystem().companions().stream()
+		var system = activeGrid.gravity.solarSystem();
+		var bodies = java.util.stream.Stream.concat(java.util.stream.Stream.of(system.home()), system.companions().stream())
 			.sorted(java.util.Comparator.comparingDouble((CelestialBody body) -> body.center().subtract(camera).lengthSqr()).reversed())
 			.toList();
-		GpuBuffer home = orbit > 0.0F ? PlanetView.mesh() : null;
-		for (CelestialBody body : companions) {
-			if (home != null && body.center().subtract(camera).lengthSqr() < homeDistance) {
-				renderHome(renderPass, layout, home, translation);
-				home = null;
+		for (CelestialBody body : bodies) {
+			SeamLayout grid;
+			if (body == system.home()) {
+				grid = activeGrid;
+			} else if (body.id().equals("home")) {
+				grid = root.isCompanion() ? SeamLayout.clientOverworld() : root;
+			} else {
+				grid = root.grids().stream().filter(other -> other.gridId().getPath().equals(body.id())).findFirst().orElse(null);
 			}
-			renderCompanion(renderPass, layout, body, camera);
-		}
-		if (home != null) {
-			renderHome(renderPass, layout, home, translation);
+			if (grid != null) {
+				renderBody(renderPass, grid, camera.subtract(body.center()));
+			}
 		}
 	}
 
-	private static void renderCompanion(RenderPass renderPass, SeamLayout layout, CelestialBody body, Vec3 camera) {
-		Vec3 local = camera.subtract(body.center());
-		if (CubePlanetMath.roundedCubeDistance(local.x, local.y, local.z, body.radius(), 32) < 1.0) {
+	private static void renderBody(RenderPass renderPass, SeamLayout layout, Vec3 local) {
+		double altitude = CubePlanetMath.roundedCubeDistance(local.x, local.y, local.z, layout.radius, layout.edgeRounding());
+		// Distance is measured from this body in every camera frame. Terrain passes cover the backdrop wherever they
+		// have geometry, and the backdrop fades out close to the surface, where a coarse column can obscure a skyline.
+		float opacity = Mth.smoothstep(Mth.clamp((float) ((altitude - 16.0) / 80.0), 0.0F, 1.0F));
+		PlanetView.Mesh mesh = opacity > 0.0F ? PlanetView.mesh(layout) : null;
+		if (mesh == null) {
 			return;
 		}
 		Matrix4f frame = new Matrix4f(FRAME).setColumn(3, new Vector4f((float) local.x, (float) local.y, (float) local.z, FRAME.m33()));
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
-			RenderSystem.getModelViewMatrixCopy(), new Vector4f(body.radius(), starMax, 1.0F, planetSkyEnd), SUN, frame
+			RenderSystem.getModelViewMatrixCopy(), new Vector4f(layout.radius, layout.edgeRounding(), opacity, layout.hasAtmosphere() ? 1.0F : 0.0F), SUN, frame
 		);
-		GpuBuffer mesh = PlanetView.companionMesh(layout, body.radius());
-		renderPass.pushDebugGroup(() -> "Companion body");
+		renderPass.pushDebugGroup(() -> "Cube planet " + layout.gridId());
 		renderPass.setPipeline(RenderSystem.getCompiledPipeline(PlanetView.PIPELINE));
 		RenderSystem.bindDefaultUniforms(renderPass);
 		renderPass.setUniform("DynamicTransforms", transforms);
-		renderPass.setVertexBuffer(0, mesh.slice());
-		renderPass.draw(PlanetView.COMPANION_VERTICES, 1, 0, 0);
-		renderPass.popDebugGroup();
-	}
-
-	private static void renderHome(RenderPass renderPass, SeamLayout layout, GpuBuffer vertices, Vector3f camera) {
-		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
-			RenderSystem.getModelViewMatrixCopy(), new Vector4f(radius, starMax, orbit, planetSkyEnd), SUN, FRAME
-		);
-		renderPass.pushDebugGroup(() -> "Cube planet");
-		renderPass.setPipeline(RenderSystem.getCompiledPipeline(PlanetView.PIPELINE));
-		RenderSystem.bindDefaultUniforms(renderPass);
-		renderPass.setUniform("DynamicTransforms", transforms);
-		renderPass.setVertexBuffer(0, vertices.slice());
+		renderPass.setVertexBuffer(0, mesh.buffer().slice());
 		// The pass has no depth, so the faces draw from the farthest to the nearest.
 		Integer[] order = new Integer[SeamLayout.FACES.length];
 		double[] distance = new double[order.length];
 		for (int face = 0; face < order.length; face++) {
 			int[] m = layout.rotation(face);
-			double dx = m[1] * layout.radius - camera.x;
-			double dy = m[4] * layout.radius - camera.y;
-			double dz = m[7] * layout.radius - camera.z;
+			double dx = m[1] * layout.radius - local.x;
+			double dy = m[4] * layout.radius - local.y;
+			double dz = m[7] * layout.radius - local.z;
 			distance[face] = dx * dx + dy * dy + dz * dz;
 			order[face] = face;
 		}
 		java.util.Arrays.sort(order, (a, b) -> Double.compare(distance[b], distance[a]));
 		for (int face : order) {
-			renderPass.draw(PlanetView.faceCount(face), 1, PlanetView.faceStart(face), 0);
+			renderPass.draw(mesh.faceCount()[face], 1, mesh.faceStart()[face], 0);
 		}
 		renderPass.popDebugGroup();
 	}
 
-	private static void draw(RenderPass renderPass, RenderPipeline pipeline, String label) {
-		DynamicTexture texture = table;
-		if (texture == null) {
-			return;
+	private static DynamicTexture skyTexture() {
+		if (table == null) {
+			table = new DynamicTexture(() -> "Cube sky colors", TABLE_SIZE, 3, false);
 		}
+		return table;
+	}
+
+	private static void draw(RenderPass renderPass, RenderPipeline pipeline, String label) {
+		DynamicTexture texture = skyTexture();
 		GpuBuffer vertices = box;
 		if (vertices == null) {
 			vertices = buildBox();

@@ -106,6 +106,9 @@ public final class CubeClouds {
 		if (layout == null) {
 			return false;
 		}
+		if (!layout.hasAtmosphere()) {
+			return true;
+		}
 		// The loop at the cloud height must be a whole number of cells long, so that the pattern wraps on itself.
 		// That needs a height in steps of 1.5 blocks over the center.
 		double height = Math.round((bottomY - layout.centerY - CENTER) / 1.5) * 1.5;

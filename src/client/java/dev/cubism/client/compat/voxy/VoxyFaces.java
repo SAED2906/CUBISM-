@@ -4,6 +4,8 @@ import dev.cubism.client.compat.sodium.SeamFaces;
 
 import dev.cubism.client.SeamClient;
 import dev.cubism.cube.SeamLayout;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import me.cortex.voxy.client.core.VoxyRenderSystem;
 import me.cortex.voxy.client.core.rendering.Viewport;
 import me.cortex.voxy.client.core.rendering.bounding.StreamedBoundStore;
@@ -39,18 +41,12 @@ public final class VoxyFaces {
 	private static final int FACES = SeamLayout.FACES.length;
 	/** The faces and space: Sodium has a manager for the empty chunks of space too, and Voxy needs a store and a viewport for it. */
 	private static final int REGIONS = FACES + 1;
-	private static final Object[] VIEWPORT_KEYS = new Object[REGIONS];
-	private static final StreamedBoundStore[] STORES = new StreamedBoundStore[REGIONS];
+	private static final Map<SeamLayout, Object[]> VIEWPORT_KEYS = new IdentityHashMap<>();
+	private static final Map<SeamLayout, StreamedBoundStore[]> STORES = new IdentityHashMap<>();
 	private static @Nullable VoxyRenderSystem storesOf;
 	private static int depthCopy, copyWidth, copyHeight, copyFormat;
 	private static final java.util.List<Deferred> DEFERRED = new java.util.ArrayList<>();
 	private static boolean drawingDeferred, copied, laterFace, waterHeld, waterPass, firstWater;
-
-	static {
-		for (int f = 0; f < REGIONS; f++) {
-			VIEWPORT_KEYS[f] = new Object();
-		}
-	}
 
 	private VoxyFaces() {}
 
@@ -59,7 +55,12 @@ public final class VoxyFaces {
 	}
 
 	public static Object viewportKey() {
-		return VIEWPORT_KEYS[SeamFaces.currentFace()];
+		Object[] keys = VIEWPORT_KEYS.computeIfAbsent(SeamClient.layout, layout -> {
+			Object[] faces = new Object[REGIONS];
+			java.util.Arrays.setAll(faces, face -> new Object());
+			return faces;
+		});
+		return keys[SeamFaces.currentFace()];
 	}
 
 	/** The sections that the Sodium manager of the current face draws, where Voxy draws none of its own. */
@@ -69,22 +70,28 @@ public final class VoxyFaces {
 
 	public static StreamedBoundStore store(VoxyRenderSystem system, int face) {
 		if (storesOf != system) {
-			free();
+			if (storesOf != null) {
+				free();
+			}
 			storesOf = system;
 		}
-		if (STORES[face] == null) {
-			STORES[face] = new StreamedBoundStore();
+		StreamedBoundStore[] stores = STORES.computeIfAbsent(SeamClient.layout, layout -> new StreamedBoundStore[REGIONS]);
+		if (stores[face] == null) {
+			stores[face] = new StreamedBoundStore();
 		}
-		return STORES[face];
+		return stores[face];
 	}
 
 	public static void free() {
-		for (int f = 0; f < REGIONS; f++) {
-			if (STORES[f] != null) {
-				STORES[f].free();
-				STORES[f] = null;
+		for (StreamedBoundStore[] stores : STORES.values()) {
+			for (StreamedBoundStore store : stores) {
+				if (store != null) {
+					store.free();
+				}
 			}
 		}
+		STORES.clear();
+		VIEWPORT_KEYS.clear();
 		storesOf = null;
 		freeDepthCopy();
 	}
@@ -374,7 +381,7 @@ public final class VoxyFaces {
 	 */
 	public static double centerX(double cameraX) {
 		SeamLayout layout = SeamClient.layout;
-		return layout == null ? cameraX : layout.offsetX(FACES - 1) / 2.0;
+		return layout == null ? cameraX : (layout.offsetX(0) + layout.offsetX(FACES - 1)) / 2.0;
 	}
 
 	public static double centerZ(double cameraZ) {
@@ -389,12 +396,12 @@ public final class VoxyFaces {
 	 * This runs on a Voxy thread and reads the client level, as the meshers of Sodium do from their threads.
 	 */
 	public static VoxelizedSection fillPastWedge(VoxelizedSection section, Mapper mapper) {
-		SeamLayout layout = SeamClient.layout;
 		ClientLevel level = Minecraft.getInstance().level;
-		if (layout == null || level == null) {
+		int bx = section.x << 4, by = section.y << 4, bz = section.z << 4;
+		SeamLayout layout = level == null ? null : SeamLayout.at(level, bx + 8, bz + 8);
+		if (layout == null || !layout.inRegion(bx + 8, bz + 8)) {
 			return section;
 		}
-		int bx = section.x << 4, by = section.y << 4, bz = section.z << 4;
 		// The wedge is convex, so a section with all its corners inside is all inside.
 		boolean inside = true;
 		for (int c = 0; c < 8 && inside; c++) {
@@ -460,8 +467,8 @@ public final class VoxyFaces {
 	 * loaded, see {@link #fillPastWedge}. Those voxels lie within a section of the diagonal of their own face.
 	 */
 	public static void reingestAcrossSeam(ClientLevel level, int chunkX, int chunkZ) {
-		SeamLayout layout = SeamClient.layout;
 		int x0 = chunkX << 4, z0 = chunkZ << 4;
+		SeamLayout layout = SeamLayout.at(level, x0 + 8, z0 + 8);
 		if (layout == null || !layout.inRegion(x0 + 8, z0 + 8)) {
 			return;
 		}

@@ -80,7 +80,10 @@ public class CubismMod implements ModInitializer {
 		ExtraItemSources.register();
 		GravityLock.register();
 		CubeNetworking.register();
-		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> SeamLight.onChunkLoad(level, chunk));
+		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
+			SeamLight.onChunkLoad(level, chunk);
+			dev.cubism.worldgen.PlanetSurvey.chunkLoaded(level, chunk);
+		});
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			SeamCrossing.tick(level);
 			CelestialTravel.tick(level);

@@ -14,6 +14,7 @@
 		"block.HopperContainerMixin",
 		"block.InstantNeighborUpdaterMixin",
 		"block.LevelMixin",
+		"block.LevelChunkMixin",
 		"block.LightEngineSeamMixin",
 		"block.PistonStructureResolverMixin",
 		"block.PoweredRailMixin",

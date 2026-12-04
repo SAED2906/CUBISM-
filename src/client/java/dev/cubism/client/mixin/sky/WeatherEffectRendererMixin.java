@@ -27,6 +27,15 @@ public abstract class WeatherEffectRendererMixin {
 	@Unique
 	private boolean cubism$gathering;
 
+	@Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
+	private void cubism$skipAirlessWeather(ClientLevel level, float partialTicks, Vec3 cameraPos, WeatherRenderState state, CallbackInfo ci) {
+		SeamLayout grid = SeamLayout.at(level, Mth.floor(cameraPos.x), Mth.floor(cameraPos.z));
+		if (grid != null && grid.hasSpace() && !grid.hasAtmosphere()) {
+			state.reset();
+			ci.cancel();
+		}
+	}
+
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void cubism$addNeighborFaces(ClientLevel level, float partialTicks, Vec3 cameraPos, WeatherRenderState state, CallbackInfo ci) {
 		SeamLayout layout = SeamClient.layout;

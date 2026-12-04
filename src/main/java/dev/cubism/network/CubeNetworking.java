@@ -4,6 +4,7 @@ import dev.cubism.CubismMod;
 import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.PlanetMap;
+import dev.cubism.worldgen.PlanetSurvey;
 import dev.cubism.cube.SeamLayout;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -67,6 +68,21 @@ public final class CubeNetworking {
 		}
 	}
 
+	/** Replaces the sampled surface columns that changed since the previous update. */
+	public record PlanetPatchPayload(Identifier grid, byte[] samples) implements CustomPacketPayload {
+		public static final Type<PlanetPatchPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "planet_patch"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, PlanetPatchPayload> CODEC = StreamCodec.composite(
+			Identifier.STREAM_CODEC, PlanetPatchPayload::grid,
+			ByteBufCodecs.byteArray(PlanetMap.NODE_COUNT * PlanetMap.PATCH_BYTES), PlanetPatchPayload::samples,
+			PlanetPatchPayload::new
+		);
+
+		@Override
+		public Type<PlanetPatchPayload> type() {
+			return TYPE;
+		}
+	}
+
 	/**
 	 * A moving piston block next to a seam. The client runs piston moves itself, but it does not see the blocks across a
 	 * seam, so it cannot make the moving blocks that come from or go to the next face.
@@ -110,6 +126,8 @@ public final class CubeNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(SeamPayload.TYPE, SeamPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MovingBlockPayload.TYPE, MovingBlockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPayload.TYPE, PlanetPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(PlanetPatchPayload.TYPE, PlanetPatchPayload.CODEC);
+		ServerTickEvents.END_LEVEL_TICK.register(PlanetSurvey::flush);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> PlanetMap.clear());
 
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
@@ -150,7 +168,7 @@ public final class CubeNetworking {
 		PlanetMap.of(level, grid).thenAccept(data -> level.getServer().execute(() -> {
 			ServerPlayer player = handler.getPlayer();
 			if (player.connection == handler && ServerPlayNetworking.canSend(player, PlanetPayload.TYPE)) {
-				ServerPlayNetworking.send(player, new PlanetPayload(grid.gridId(), data));
+				ServerPlayNetworking.send(player, new PlanetPayload(grid.gridId(), PlanetSurvey.snapshot(level, grid.gridId(), data)));
 			}
 		})).exceptionally(error -> {
 			org.slf4j.LoggerFactory.getLogger("cubism").error("Could not generate planet map for " + level.dimension().identifier(), error);

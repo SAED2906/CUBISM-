@@ -124,6 +124,7 @@ public final class CubeShaderPatch {
 		    uniform vec3 cubism_shadowLight;
 		    uniform vec3 cubism_daySkyColor;
 		    uniform float cubism_orbit;
+		    uniform int cubism_atmosphere;
 		    // The columns of the planet mesh, see PlanetView. Voxy binds no textures of the pack.
 		    #define CUBISM_PLANET
 		    uniform sampler2D cubism_planetTex;
@@ -366,6 +367,7 @@ public final class CubeShaderPatch {
 
 		// The ray ends at maxT, where it meets the ground.
 		vec3 GetAuroraBorealisCube(vec3 viewPos, float VdotU, float dither, float maxT) {
+		    if (cubism_atmosphere == 0) return vec3(0.0);
 		    // The rain is at the camera, and from orbit the camera sees past it.
 		    float vis = 1.0 - rainFactor * (1.0 - cubismSpace());
 		    #if AURORA_CONDITION == 1 || AURORA_CONDITION == 3
@@ -945,6 +947,7 @@ public final class CubeShaderPatch {
 				    // The planet mesh, which draws from orbit where the terrain does not, writes no depth. The march stops at it.
 				    float cubismStop = distanceThreshold;
 				    if (cubism_active != 0) {
+				        if (cubism_atmosphere == 0) return vec4(0.0);
 				        nPlayerPos = normalize(mat3(cubism_cubeFromFeet) * nPlayerPos);
 				        #ifdef CUBISM_PLANET
 				            if (cubismSpace() > 0.0) cubismStop = cubismPlanetHit(cameraPos, nPlayerPos, distanceThreshold);
@@ -1063,5 +1066,6 @@ public final class CubeShaderPatch {
 		uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "cubism_core", CubeSky::core);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "cubism_centerY", CubeSky::centerY);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "cubism_orbit", CubeSky::orbit);
+		uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "cubism_atmosphere", () -> CubeSky.hasAtmosphere() ? 1 : 0);
 	}
 }

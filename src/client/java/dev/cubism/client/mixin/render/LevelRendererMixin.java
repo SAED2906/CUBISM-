@@ -183,6 +183,9 @@ public abstract class LevelRendererMixin {
 
 	@WrapOperation(method = "executeClassicTransparency", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
 	private void cubism$renderCubeClouds(CloudRenderer renderer, CloudStatus status, RenderPass renderPass, Operation<Void> original) {
+		if (SeamClient.layout != null && !SeamClient.layout.hasAtmosphere()) {
+			return;
+		}
 		if (CubeClouds.active()) {
 			CubeClouds.forEachShown(layer -> original.call(layer, status, renderPass));
 		} else {
@@ -194,6 +197,9 @@ public abstract class LevelRendererMixin {
 	private void cubism$renderCubeCloudsOit(
 		CloudRenderer renderer, CloudStatus status, OitStage stage, GpuTextureView depth, OitRenderPassProvider.Parameters params, Operation<Void> original
 	) {
+		if (SeamClient.layout != null && !SeamClient.layout.hasAtmosphere()) {
+			return;
+		}
 		if (CubeClouds.active()) {
 			CubeClouds.forEachShown(layer -> original.call(layer, status, stage, depth, params));
 		} else {

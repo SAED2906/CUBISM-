@@ -165,6 +165,10 @@ public final class SeamLayout {
 		return this.celestialWorld == null ? Level.OVERWORLD.identifier() : this.celestialWorld.id();
 	}
 
+	public boolean hasAtmosphere() {
+		return !this.nether && (this.celestialWorld == null || this.celestialWorld.atmosphere());
+	}
+
 	public boolean isCompanion() {
 		return this.celestialWorld != null;
 	}
@@ -275,6 +279,10 @@ public final class SeamLayout {
 		clientOverworld = overworld;
 		clientNether = nether;
 		clientCompanions = Map.copyOf(companions);
+	}
+
+	public static @Nullable SeamLayout clientOverworld() {
+		return clientOverworld;
 	}
 
 	/** The layout of a server or client level, or null when the level has no seams. */
