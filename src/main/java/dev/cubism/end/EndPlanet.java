@@ -56,7 +56,7 @@ public final class EndPlanet {
 				}
 			}
 			if (level.players().stream().anyMatch(player -> player.distanceToSqr(Vec3.atCenterOf(origin.above(grid.surfaceY))) < 192 * 192)) {
-				OrbitalPillars.move(level, origin);
+				OrbitalPillars.move(level, grid, origin);
 			}
 		});
 	}

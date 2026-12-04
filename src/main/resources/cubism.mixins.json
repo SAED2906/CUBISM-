@@ -23,8 +23,6 @@
 		"block.RedstoneWireMixin",
 		"block.ServerExplosionMixin",
 		"debug.ChunkStatusTasksMixin",
-		"end.DisplayAccess",
-		"end.BlockDisplayAccess",
 		"end.DragonLandingApproachMixin",
 		"end.EnderDragonFightMixin",
 		"end.EnderDragonMixin",

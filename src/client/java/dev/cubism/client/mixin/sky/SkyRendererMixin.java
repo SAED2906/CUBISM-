@@ -49,6 +49,9 @@ public abstract class SkyRendererMixin {
 		if (layout == null || state.skybox != DimensionType.Skybox.OVERWORLD) {
 			return;
 		}
+		if (!layout.hasAtmosphere()) {
+			state.skyColor = new org.joml.Vector3f();
+		}
 		level.dimensionType().defaultClock().ifPresent(clock -> {
 			ClockInstance instance = level.clockManager().getInstance(clock);
 			double ticks = instance.totalTicks() + (instance.isPaused() ? 0.0F : partialTicks * instance.rate());

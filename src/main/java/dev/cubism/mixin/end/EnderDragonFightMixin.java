@@ -7,6 +7,7 @@ import dev.cubism.end.EndPlanet;
 import dev.cubism.end.OrbitalPillars;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
@@ -30,6 +31,7 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 public abstract class EnderDragonFightMixin {
 	@Shadow private ServerLevel level;
 	@Shadow private BlockPos origin;
+	@Shadow private ServerBossEvent dragonEvent;
 	@Shadow private int aliveCrystals;
 	@Shadow private int ticksSinceCrystalsScanned;
 	@Shadow protected abstract void setRespawnStage(DragonRespawnStage stage);
@@ -37,6 +39,14 @@ public abstract class EnderDragonFightMixin {
 	@Unique
 	private boolean cubism$planetFight() {
 		return this.level.dimension() == Level.OVERWORLD && !this.origin.equals(BlockPos.ZERO);
+	}
+
+	@Inject(method = "init", at = @At("RETURN"))
+	private void cubism$keepSpaceSky(ServerLevel level, long seed, BlockPos origin, CallbackInfo ci) {
+		if (this.cubism$planetFight()) {
+			// Vanilla's dragon fog disables the entire sky pass, including Cubism's sky.
+			this.dragonEvent.setCreateWorldFog(false);
+		}
 	}
 
 	@ModifyExpressionValue(method = "tick", at = @At(value = "NEW", target = "(II)Lnet/minecraft/world/level/ChunkPos;"), require = 2)
@@ -141,6 +151,11 @@ public abstract class EnderDragonFightMixin {
 	@ModifyArg(method = "spawnNewGateway()V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/dimension/end/EnderDragonFight;spawnNewGateway(Lnet/minecraft/core/BlockPos;)V"))
 	private BlockPos cubism$gatewayOnPlanet(BlockPos pos) {
-		return this.cubism$planetFight() ? pos.offset(this.origin) : pos;
+		var grid = this.cubism$planetFight() ? EndPlanet.grid(this.level) : null;
+		if (grid == null) {
+			return pos;
+		}
+		double scale = Math.max(16, grid.radius - 12) / 96.0;
+		return this.origin.offset((int) Math.round(pos.getX() * scale), pos.getY(), (int) Math.round(pos.getZ() * scale));
 	}
 }

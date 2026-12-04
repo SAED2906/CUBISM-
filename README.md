@@ -70,8 +70,9 @@ terracotta, impact craters with raised rims, and a thin orange atmosphere. Fly c
 then descend to the surface.
 
 The End is a distant End Stone cube in its own orbit around the Sun. Fly there or enter a stronghold's End Portal to reach
-the dragon arena. Ten floating obsidian pillars carry destructible End Crystals. The pillars orbit above the arena and
-have no gravity fields of their own. Defeat the Ender Dragon to open the return portal and a gateway to the outer End.
+the dragon arena. Ten solid obsidian spikes orbit the planet's rim without gravity fields of their own. Each spike
+carries its End Crystal on its bedrock cap, with iron-bar cages on the guarded spikes. Defeat the Ender Dragon to open
+the return portal and a gateway to the outer End.
 
 With cheats or operator permissions, use `/planet tp mars`, `/planet tp moon`, `/planet tp end` or `/planet tp earth`
 to land near the centre of a planet's top face. Use the datapack ID for a custom planet, for example
@@ -94,7 +95,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.2.6.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.2.7.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 
