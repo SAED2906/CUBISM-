@@ -67,6 +67,7 @@ public abstract class MinecraftServerMixin {
 
 	@Inject(method = "createLevels", at = @At("HEAD"))
 	private void cubism$traceCreateLevels(CallbackInfo ci) {
+		dev.cubism.cube.PlanetCatalog.load((MinecraftServer) (Object) this);
 		LoadTrace.event("server: createLevels start");
 	}
 
@@ -186,6 +187,7 @@ public abstract class MinecraftServerMixin {
 	private void cubism$stopTracking(CallbackInfo ci) {
 		CubePregen.stopTracking();
 		SeamLayout.clearServerLevels();
+		dev.cubism.cube.PlanetCatalog.clear();
 		LoadTrace.end("server stopped");
 	}
 }

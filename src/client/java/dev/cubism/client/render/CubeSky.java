@@ -346,7 +346,11 @@ public final class CubeSky {
 		double over = Math.sqrt(sq(cubeX - Math.clamp(cubeX, -core, core)) + sq(cubeY - Math.clamp(cubeY, -core, core))
 			+ sq(cubeZ - Math.clamp(cubeZ, -core, core))) - layout.edgeRounding() - ORBIT_START;
 		orbit = Mth.smoothstep(Mth.clamp((float) (over / ORBIT_SPAN), 0.0F, 1.0F));
-		double aboveAir = over + ORBIT_START - (layout.stratosphereTop() - layout.radius);
+		double airTop = layout.stratosphereTop() - layout.radius;
+		if (layout.isCompanion() && layout.atmosphere() != null) {
+			airTop = layout.atmosphere().height();
+		}
+		double aboveAir = over + ORBIT_START - airTop;
 		// Near an edge an entity moves to space by its side distance, before it is over the stratosphere.
 		double ax = Math.abs(cubeX);
 		double ay = Math.abs(cubeY);
@@ -487,10 +491,30 @@ public final class CubeSky {
 
 	/** Draws the air over the space and stars. */
 	public static void renderAir(RenderPass renderPass) {
-		SeamLayout grid = airGrid;
-		if (atmosphereVisible && grid != null) {
-			draw(renderPass, AIR, "Cube air", AIR_FRAME, new Vector4f(grid.radius, grid.edgeRounding(), airOrbit, planetSkyEnd), AIR_SUN);
+		if (!atmosphereVisible || cameraGrid == null) {
+			return;
 		}
+		SeamLayout root = cameraGrid.systemRoot();
+		var distant = java.util.stream.Stream.concat(java.util.stream.Stream.of(root), root.grids().stream())
+			.filter(grid -> grid != airGrid && grid.atmosphere() != null)
+			.sorted(java.util.Comparator.comparingDouble((SeamLayout grid) ->
+				grid.pose(orbitTicks).center().distanceToSqr(spaceCamera)).reversed()).toList();
+		for (SeamLayout grid : distant) {
+			CelestialPose pose = grid.pose(orbitTicks);
+			Vector3f sun = new Vector3f();
+			setSun(sun, pose, grid);
+			drawAtmosphere(renderPass, grid, bodyFrame(pose, pose.toLocal(spaceCamera)), 1.0F, sun);
+		}
+		if (airGrid != null && airGrid.atmosphere() != null) {
+			drawAtmosphere(renderPass, airGrid, AIR_FRAME, airOrbit, AIR_SUN);
+		}
+	}
+
+	private static void drawAtmosphere(RenderPass pass, SeamLayout grid, Matrix4f frame, float orbit, Vector3f sun) {
+		var air = java.util.Objects.requireNonNull(grid.atmosphere());
+		// The shader uses the first three columns as a mat3. Their final components hold shell settings.
+		var params = new Matrix4f(frame).m03(air.color()).m13(air.density()).m23(air.height());
+		draw(pass, AIR, "Cube air", params, new Vector4f(grid.radius, grid.edgeRounding(), orbit, planetSkyEnd), sun);
 	}
 
 	/** Draws the planet and companion bodies into the sky pass, which has no depth. */
@@ -514,7 +538,7 @@ public final class CubeSky {
 			} else if (body.id().equals("home")) {
 				grid = root.isCompanion() ? SeamLayout.clientOverworld() : root;
 			} else {
-				grid = root.grids().stream().filter(other -> other.gridId().getPath().equals(body.id())).findFirst().orElse(null);
+				grid = root.grids().stream().filter(other -> other.celestialDefinition() != null && other.celestialDefinition().name().equals(body.id())).findFirst().orElse(null);
 			}
 			if (grid != null) {
 				CelestialPose pose = grid.pose(orbitTicks);

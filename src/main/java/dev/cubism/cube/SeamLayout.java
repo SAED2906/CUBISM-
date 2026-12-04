@@ -118,15 +118,23 @@ public final class SeamLayout {
 	}
 
 	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth) {
+		this(diameterChunks, deepslateDepth, coreDepth, CelestialWorlds.COMPANIONS);
+	}
+
+	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth, List<CelestialWorlds.Definition> definitions) {
 		this(
 			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
-			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, false, null, null, 0
+			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, false, null, null, 0, definitions
 		);
 	}
 
 	public static SeamLayout of(CubeSettings settings) {
+		return of(settings, CelestialWorlds.COMPANIONS);
+	}
+
+	public static SeamLayout of(CubeSettings settings, List<CelestialWorlds.Definition> definitions) {
 		int[] depths = settings.layerDepths();
-		SeamLayout layout = new SeamLayout(settings.diameterChunks(), depths[0], depths[1]);
+		SeamLayout layout = new SeamLayout(settings.diameterChunks(), depths[0], depths[1], definitions);
 		// A flat cube has no sea, so the land setting would only move the ocean biomes.
 		layout.land = settings.flat().isPresent() ? 0 : settings.land();
 		layout.flat = settings.flat().orElse(null);
@@ -134,7 +142,7 @@ public final class SeamLayout {
 	}
 
 	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, boolean nether,
-		CelestialWorlds.@Nullable Definition celestialWorld, @Nullable SeamLayout home, int firstFaceX) {
+		CelestialWorlds.@Nullable Definition celestialWorld, @Nullable SeamLayout home, int firstFaceX, List<CelestialWorlds.Definition> definitions) {
 		this.nether = nether;
 		this.celestialWorld = celestialWorld;
 		this.radius = radius;
@@ -167,16 +175,16 @@ public final class SeamLayout {
 		}
 		this.fold = new SeamFold(this);
 		this.gravity = celestialWorld == null
-			? new CubeGravity(this)
+			? new CubeGravity(this, SolarSystem.forLayout(this, definitions))
 			: new CubeGravity(this, SolarSystem.fromCompanion(celestialWorld, Objects.requireNonNull(home)));
-		this.grids = nether || celestialWorld != null ? List.of() : CelestialWorlds.COMPANIONS.stream()
+		this.grids = nether || celestialWorld != null ? List.of() : definitions.stream()
 			.map(definition -> embedded(definition, this)).toList();
 	}
 
 	/** A companion stores its own six wedges and uses the same space axes as the overworld. */
 	public static SeamLayout companion(CelestialWorlds.Definition definition, SeamLayout home) {
 		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
-			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, 0);
+			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, 0, List.of());
 	}
 
 	private static SeamLayout embedded(CelestialWorlds.Definition definition, SeamLayout home) {
@@ -188,7 +196,33 @@ public final class SeamLayout {
 			storageX += 8_388_608;
 		}
 		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
-			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, storageX);
+			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, storageX, List.of());
+	}
+
+	public CelestialWorlds.@Nullable Definition celestialDefinition() {
+		return this.celestialWorld;
+	}
+
+	public SeamLayout orbitParent(Identifier id) {
+		if (id.equals(this.gridId())) {
+			return this;
+		}
+		return this.grids.stream().filter(grid -> grid.gridId().equals(id)).findFirst().orElseThrow();
+	}
+
+	public PlanetDefinition.@Nullable Atmosphere atmosphere() {
+		if (this.nether) {
+			return null;
+		}
+		if (this.celestialWorld != null && this.celestialWorld.custom() != null) {
+			return this.celestialWorld.custom().atmosphere().orElse(null);
+		}
+		return this.celestialWorld == null || this.celestialWorld.atmosphere() ? PlanetDefinition.Atmosphere.EARTH : null;
+	}
+
+	public @Nullable PlanetTerrain planetTerrain() {
+		return this.celestialWorld == null || this.celestialWorld.custom() == null
+			? null : this.celestialWorld.custom().terrain().orElse(null);
 	}
 
 	public List<SeamLayout> grids() {
@@ -223,7 +257,7 @@ public final class SeamLayout {
 		}
 		CelestialPose pose = this.celestialWorld == null || this.homeGrid == null
 			? CelestialWorlds.EXTENSION.homePose(this, ticks, solarTicks, solarRate)
-			: this.celestialWorld.pose(this.homeGrid, ticks, clock).around(this.homeGrid.pose(ticks));
+			: this.celestialWorld.pose(this.homeGrid, ticks, clock);
 		this.recentPose = new TimedPose(ticks, solarTicks, solarRate, clock, pose);
 		return pose;
 	}
@@ -268,7 +302,7 @@ public final class SeamLayout {
 	}
 
 	public boolean hasAtmosphere() {
-		return !this.nether && (this.celestialWorld == null || this.celestialWorld.atmosphere());
+		return this.atmosphere() != null;
 	}
 
 	public boolean isCompanion() {
@@ -282,7 +316,7 @@ public final class SeamLayout {
 	 */
 	public static SeamLayout nether(SeamLayout overworld) {
 		int radius = Math.max(MIN_NETHER_RADIUS, overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL);
-		SeamLayout nether = new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, Math.max(1, radius - NETHER_DEPTH_SPAN), NETHER_DEPTH_SPAN / 2, true, null, null, 0);
+		SeamLayout nether = new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, Math.max(1, radius - NETHER_DEPTH_SPAN), NETHER_DEPTH_SPAN / 2, true, null, null, 0, List.of());
 		nether.overworldRadius = overworld.radius;
 		return nether;
 	}
@@ -348,11 +382,11 @@ public final class SeamLayout {
 	 * has the layout of {@link #withActive}.
 	 */
 	public static @Nullable SeamLayout of(ChunkGenerator generator) {
-		if (!(generator instanceof NoiseBasedChunkGenerator noise) || !isSeam(noise)) {
+		if (!(generator instanceof NoiseBasedChunkGenerator noise)) {
 			return null;
 		}
 		SeamLayout own = ((CubeSettings.Holder) (Object) noise).cubism$layout();
-		return own != null ? own : active();
+		return own != null ? own : isSeam(noise) ? active() : null;
 	}
 
 	/** True for a generator whose settings store a cube in seam regions. */

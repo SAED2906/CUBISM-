@@ -39,8 +39,8 @@ public final class CubeNetworking {
 	 * Tells the client the shape of the overworld cube, and whether the Nether is a cube too. Worlds made before the cube
 	 * Nether have a vanilla Nether.
 	 */
-	public record SeamPayload(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, boolean cubeNether, boolean extended, List<Identifier> companions) implements CustomPacketPayload {
-		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "extended_seam_layers"));
+	public record SeamPayload(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, boolean cubeNether, boolean extended, List<CelestialWorlds.Definition> planets) implements CustomPacketPayload {
+		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "extended_planet_catalog"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.composite(
 			ByteBufCodecs.VAR_INT, SeamPayload::diameterChunks,
 			ByteBufCodecs.VAR_INT, SeamPayload::edgeRounding,
@@ -48,7 +48,7 @@ public final class CubeNetworking {
 			ByteBufCodecs.VAR_INT, SeamPayload::coreDepth,
 			ByteBufCodecs.BOOL, SeamPayload::cubeNether,
 			ByteBufCodecs.BOOL, SeamPayload::extended,
-			ByteBufCodecs.collection(ArrayList::new, Identifier.STREAM_CODEC, 128), SeamPayload::companions,
+			ByteBufCodecs.collection(ArrayList::new, CelestialWorlds.Definition.STREAM_CODEC, 32), SeamPayload::planets,
 			SeamPayload::new
 		);
 
@@ -185,13 +185,11 @@ public final class CubeNetworking {
 				}
 				CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
 				ServerLevel nether = server.getLevel(Level.NETHER);
-				List<Identifier> companions = CelestialWorlds.COMPANIONS.stream()
-					.filter(body -> SeamLayout.ofServerLevel(body.dimension()) != null)
-					.map(CelestialWorlds.Definition::id)
-					.toList();
+				var planets = root.grids().stream().map(SeamLayout::celestialDefinition)
+					.filter(java.util.Objects::nonNull).filter(body -> body.custom() != null).toList();
 				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(),
 					settings.layerDepths()[0], settings.layerDepths()[1],
-					nether != null && SeamLayout.of(nether) != null, extended, companions));
+					nether != null && SeamLayout.of(nether) != null, extended, planets));
 				if (extended) {
 					ServerPlayNetworking.send(handler.getPlayer(), new MoonClockPayload(root.moonClock()));
 				}

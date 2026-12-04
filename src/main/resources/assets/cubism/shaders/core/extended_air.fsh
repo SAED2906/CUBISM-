@@ -20,8 +20,8 @@ layout(location = 0) out vec4 fragColor;
 const float DAY = 24000.0;
 const float PI = 3.14159265;
 // The air ends this high above the surface, at the build limit.
-const float TOP = 256.0;
-const float SCALE_HEIGHT = 48.0;
+
+
 const float DENSITY = 0.15;
 // The highest the sun stands over a face, as a sine: 54.7 degrees.
 const float SUN_REACH = 0.81649658;
@@ -56,6 +56,10 @@ void main() {
     vec3 direction = mat3(TextureMat) * view;
     vec3 camera = TextureMat[3].xyz;
     float edge = ColorModulator.y;
+    float TOP = TextureMat[2].w;
+    float SCALE_HEIGHT = TOP * (48.0 / 256.0);
+    uint rgb = uint(TextureMat[0].w);
+    vec3 tint = vec3((rgb >> 16u) & 255u, (rgb >> 8u) & 255u, rgb & 255u) / 255.0;
     float inner = ColorModulator.x - edge;
     vec2 interval = atmosphereInterval(camera, direction, ColorModulator.x + TOP);
     vec2 core = atmosphereInterval(camera, direction, inner);
@@ -109,7 +113,7 @@ void main() {
         if (height >= ground) {
             // The density goes to zero at the top, so the end of the air has no edge.
             float density = (exp(-max(height, 0.0) / SCALE_HEIGHT) - topDensity) / (1.0 - topDensity);
-            opacity = 1.0 - exp(-DENSITY * density * step);
+            opacity = 1.0 - exp(-DENSITY * TextureMat[1].w * density * step);
         }
         vec3 normal = r > 0.0 ? q / r : vec3(0.0, 1.0, 0.0);
 
@@ -130,7 +134,7 @@ void main() {
         // over the edges with the air.
         float elevation = dot(direction, normal);
         float haze = elevation <= 0.0 ? 1.0 : clamp(16.0 / (elevation * skyEnd), 0.0, 1.0);
-        vec3 air = mix(sky.rgb, fog, haze * fogAlpha);
+        vec3 air = mix(sky.rgb, fog, haze * fogAlpha) * tint;
 
         float weight = transmittance * opacity;
         color += weight * air;

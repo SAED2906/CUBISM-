@@ -15,10 +15,6 @@ public final class CubeGravity {
 
 	private record TimedSystem(double ticks, double solarTicks, MoonOrbit.Clock clock, SolarSystem system) {}
 
-	CubeGravity(SeamLayout layout) {
-		this(layout, SolarSystem.forLayout(layout));
-	}
-
 	CubeGravity(SeamLayout layout, SolarSystem solarSystem) {
 		this.layout = layout;
 		this.solarSystem = solarSystem;

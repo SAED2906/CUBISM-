@@ -71,10 +71,11 @@ public class CubismClient implements ClientModInitializer {
 				return;
 			}
 			CubePlanetMath.setEdgeRounding(payload.edgeRounding());
-			SeamLayout overworld = new SeamLayout(payload.diameterChunks(), payload.deepslateDepth(), payload.coreDepth());
+			SeamLayout overworld = new SeamLayout(payload.diameterChunks(), payload.deepslateDepth(), payload.coreDepth(),
+				dev.cubism.cube.PlanetCatalog.validate(payload.planets()));
 			Map<ResourceKey<Level>, SeamLayout> companions = new HashMap<>();
 			for (CelestialWorlds.Definition definition : CelestialWorlds.COMPANIONS) {
-				if (payload.companions().contains(definition.id())) {
+				if (overworld.grids().stream().anyMatch(grid -> grid.gridId().equals(definition.id()))) {
 					companions.put(definition.dimension(), SeamLayout.companion(definition, overworld));
 				}
 			}

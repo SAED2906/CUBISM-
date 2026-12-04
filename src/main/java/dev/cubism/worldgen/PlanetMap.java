@@ -2,6 +2,7 @@ package dev.cubism.worldgen;
 
 import dev.cubism.core.CoreCavern;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.PlanetTerrain;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -72,6 +73,7 @@ public final class PlanetMap {
 		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
 		int sea = generator.getSeaLevel();
 		FlatLayers flat = layout.flat();
+		PlanetTerrain planetTerrain = layout.planetTerrain();
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
 		try (DataOutputStream out = new DataOutputStream(bytes)) {
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
@@ -79,6 +81,11 @@ public final class PlanetMap {
 					int x = layout.offsetX(face) + sampleCoordinate(layout.radius, i);
 					for (int j = 0; j <= CELLS; j++) {
 						int z = sampleCoordinate(layout.radius, j);
+						if (planetTerrain != null) {
+							int height = planetTerrain.elevation(face, x - layout.offsetX(face), z);
+							writeNode(out, height, planetTerrain.surface().defaultMapColor().col, false);
+							continue;
+						}
 						if (flat != null) {
 							writeFlatNode(out, level, layout, flat, x, z);
 							continue;
@@ -87,12 +94,9 @@ public final class PlanetMap {
 						boolean water = floor <= sea;
 						int top = water ? sea : floor;
 						Biome biome = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2).value();
-						int rgb = layout.isCompanion() ? 0xA6A39D : color(biome, x, z, top - sea, water, sea - floor);
-						out.writeShort(top - layout.surfaceY);
-						out.writeByte(rgb >> 16);
-						out.writeByte(rgb >> 8);
-						out.writeByte(rgb);
-						out.writeByte(biome.getBaseTemperature() <= COLD ? 1 : 0);
+						var body = layout.celestialDefinition();
+						int rgb = body != null && body.custom() == null ? 0xA6A39D : color(biome, x, z, top - sea, water, sea - floor);
+						writeNode(out, top - layout.surfaceY, rgb, biome.getBaseTemperature() <= COLD);
 					}
 				}
 			}
@@ -123,11 +127,15 @@ public final class PlanetMap {
 		double depth = layout.depthAt(x, low, z);
 		int color = depth > minimumDepth ? flat.at(depth, layout.deepslateDepth, core).getBlock().defaultMapColor().col
 			: Blocks.BEDROCK.defaultMapColor().col;
-		out.writeShort(low + 1 - layout.surfaceY);
+		writeNode(out, low + 1 - layout.surfaceY, color, false);
+	}
+
+	private static void writeNode(DataOutputStream out, int height, int color, boolean cold) throws IOException {
+		out.writeShort(height);
 		out.writeByte(color >> 16);
 		out.writeByte(color >> 8);
 		out.writeByte(color);
-		out.writeByte(0);
+		out.writeByte(cold ? 1 : 0);
 	}
 
 	static int sampleCoordinate(int radius, int node) {

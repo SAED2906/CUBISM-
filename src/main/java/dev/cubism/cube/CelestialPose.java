@@ -37,6 +37,18 @@ public final class CelestialPose {
 		return new CelestialPose(center, axis.cross(center).scale(rate), axis, angle, rate);
 	}
 
+	static CelestialPose circularOrbit(PlanetDefinition.Orbit orbit, double radius, double ticks) {
+		double inclination = Math.toRadians(orbit.inclination());
+		Vec3 axis = new Vec3(0.0, Math.cos(inclination), Math.sin(inclination));
+		double rate = 2.0 * Math.PI / orbit.period();
+		double angle = Math.toRadians(orbit.phase()) + (ticks % orbit.period()) * rate;
+		Vec3 center = rotate(new Vec3(radius, 0.0, 0.0), axis, Math.sin(angle), Math.cos(angle));
+		int rotation = orbit.rotationPeriod();
+		double spin = rotation == 0 ? rate : 2.0 * Math.PI / rotation;
+		double facing = rotation == 0 ? angle : (ticks % rotation) * spin;
+		return new CelestialPose(center, axis.cross(center).scale(rate), axis, facing, spin);
+	}
+
 	public static CelestialPose orbitingEarth(double radius, double orbitalTicks, double solarTicks, double solarRate, int year) {
 		Vec3 axis = new Vec3(1, 1, 1).normalize();
 		Vec3 noon = new Vec3(-1, 2, -1).normalize();

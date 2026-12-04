@@ -50,17 +50,26 @@ public abstract class SpaceChunksMixin {
 		} else {
 			GridWorldgen binding = grid == root ? null : GridWorldgen.of(grid);
 			if (binding != null) {
-				chunk.fillBiomesFromNoise((bx, by, bz) -> binding.biome());
-				cir.setReturnValue(CompletableFuture.completedFuture(chunk));
+				cir.setReturnValue(binding.generator().createBiomes(binding.randomState(), blender, structureManager, chunk));
 			}
 		}
 	}
 
 	@Inject(method = "applyBiomeDecoration", at = @At("HEAD"), cancellable = true)
 	private void cubism$noFeaturesInSpace(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager, CallbackInfo ci) {
-		if (this.cubism$alternateGenerator(chunk.getPos())) {
-			ci.cancel();
+		if (!this.cubism$alternateGenerator(chunk.getPos())) {
+			return;
 		}
+		SeamLayout root = SeamLayout.of((ChunkGenerator) (Object) this);
+		var pos = chunk.getPos();
+		SeamLayout grid = java.util.Objects.requireNonNull(root).gridAt(pos.getMiddleBlockX(), pos.getMiddleBlockZ());
+		var definition = grid.celestialDefinition();
+		var binding = GridWorldgen.of(grid);
+		if (binding != null && !grid.inSpace(pos.getMiddleBlockX(), pos.getMiddleBlockZ())
+			&& definition != null && definition.custom() != null && grid.planetTerrain() == null) {
+			binding.generator().applyBiomeDecoration(level, chunk, structureManager);
+		}
+		ci.cancel();
 	}
 
 	@Inject(method = "createStructures", at = @At("HEAD"), cancellable = true)

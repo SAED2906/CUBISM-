@@ -15,6 +15,7 @@ import dev.cubism.worldgen.GridWorldgen;
 import dev.cubism.worldgen.FlatLayers;
 import dev.cubism.worldgen.structure.SeamFold;
 import dev.cubism.cube.CubePlanetMath;
+import dev.cubism.cube.PlanetTerrain;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.LevelHeightAccessor;
@@ -415,10 +416,19 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 			return;
 		}
+		PlanetTerrain terrain = grid.planetTerrain();
+		if (terrain != null && grid.inRegion(x, z)) {
+			cubism$fillPlanet(chunk, grid, terrain);
+			clearOutsideWedge(chunk, grid);
+			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
+			return;
+		}
 		GridWorldgen binding = grid == layout ? null : GridWorldgen.of(grid);
 		if (binding != null) {
+			boolean custom = java.util.Objects.requireNonNull(grid.celestialDefinition()).custom() != null;
 			cir.setReturnValue(binding.generator().buildTerrain(chunk, blender, binding.randomState(), structureManager,
-				biomeManager.withDifferentSource((bx, by, bz) -> binding.biome()), null, Set.of(binding.biome())));
+				biomeManager.withDifferentSource(binding.biomeResolver()), custom ? carverRegion : null,
+				binding.generator().getBiomeSource().possibleBiomes()));
 		}
 	}
 
@@ -454,6 +464,31 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		if (layout != null && layout.flat() != null) {
 			ci.cancel();
 		}
+	}
+
+	@Unique
+	private static void cubism$fillPlanet(ChunkAccess chunk, SeamLayout layout, PlanetTerrain terrain) {
+		int minX = chunk.getPos().getMinBlockX();
+		int minZ = chunk.getPos().getMinBlockZ();
+		var position = new BlockPos.MutableBlockPos();
+		for (int x = 0; x < 16; x++) {
+			for (int z = 0; z < 16; z++) {
+				int sx = minX + x, sz = minZ + z;
+				if (!layout.inRegion(sx, sz)) {
+					continue;
+				}
+				int face = layout.faceIndexAt(sx);
+				int elevation = terrain.elevation(face, sx - layout.offsetX(face), sz);
+				for (int y = chunk.getMinY(); y <= Math.min(chunk.getMaxY() - 1, layout.surfaceY + elevation); y++) {
+					double depth = layout.depthAt(sx, y, sz) + elevation;
+					if (depth > 0.0) {
+						var block = depth <= 1.0 ? terrain.surface() : depth <= 5.0 ? terrain.subsurface() : terrain.foundation();
+						chunk.setBlockState(position.set(sx, y, sz), block.defaultBlockState(), 0);
+					}
+				}
+			}
+		}
+		Heightmap.primeHeightmaps(chunk, EnumSet.of(Heightmap.Types.WORLD_SURFACE_WG, Heightmap.Types.OCEAN_FLOOR_WG));
 	}
 
 	/** Sets every block of a flat cube by its depth, which also removes the water that the aquifer put above the ground. */

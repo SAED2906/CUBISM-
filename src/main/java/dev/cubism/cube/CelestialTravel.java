@@ -43,12 +43,19 @@ public final class CelestialTravel {
 				}
 				continue;
 			}
+			Vec3 shared = home.pose(ticks).toSpace(local);
+			SeamLayout arrival = null;
+			double nearest = Double.POSITIVE_INFINITY;
 			for (SeamLayout grid : home.grids()) {
-				double range = grid.radius + ARRIVAL_ALTITUDE;
-				if (boxLevel(grid.pose(ticks).toLocal(home.pose(ticks).toSpace(local))) <= range) {
-					transfers.add(new Transfer(entity, level, source, grid, local));
-					break;
+				Vec3 destination = grid.pose(ticks).toLocal(shared);
+				double distance = destination.lengthSqr();
+				if (distance < nearest && boxLevel(destination) <= grid.radius + ARRIVAL_ALTITUDE) {
+					arrival = grid;
+					nearest = distance;
 				}
+			}
+			if (arrival != null) {
+				transfers.add(new Transfer(entity, level, source, arrival, local));
 			}
 		}
 		for (Transfer transfer : transfers) {

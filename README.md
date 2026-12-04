@@ -88,3 +88,58 @@ MIT. See [LICENSE](LICENSE).
 ## AI
 
 This mod was heavily assisted by AI code. I extensively test every new feature by hand, and always respond to issues and feedback myself. All of the assets, currently just a few textures, were and will in the future always be human-made.
+
+## Custom planets
+
+Add a datapack to the Cubism world's `datapacks` folder. Define each planet in
+`data/<namespace>/cubism/planets/<name>.json` and restart the world. The file
+above defines the planet ID `<namespace>:<name>`. Clients receive planet
+definitions from the server. Install any mods that supply biomes, terrain
+blocks or worldgen codecs on both sides when those mods require it.
+
+Each planet has six playable faces. The orbit moves the planet through space
+while a fixed chunk range stores its terrain and builds. Use a unique
+`storage_slot` from 0 through 31. A save reserves each planet's ID, slot and
+radius to keep its terrain address stable. Orbit and sky settings can change
+after a restart. Move players off a planet before removing its definition.
+
+This example defines a Sun-orbiting planet with ordinary Minecraft noise
+terrain and one biome:
+
+```json
+{
+  "storage_slot": 1,
+  "radius": 96,
+  "orbit": {
+    "parent": "minecraft:sun",
+    "radius": 12000,
+    "period_ticks": 3600000,
+    "phase_degrees": 45,
+    "inclination_degrees": 8,
+    "rotation_ticks": 24000
+  },
+  "noise_settings": "minecraft:overworld",
+  "biome_source": {"type": "minecraft:fixed", "biome": "minecraft:badlands"},
+  "atmosphere": {"color": 16767887, "density": 0.55, "height": 96, "clouds": false}
+}
+```
+
+- Set `orbit.parent` to `minecraft:sun`, `minecraft:overworld` for Earth,
+  or another planet ID. Specify an absolute orbital `radius` in blocks or
+  `earth_orbit_scale` relative to Earth's orbital radius. Omit
+  `rotation_ticks` for tidal locking. Keep orbits far enough apart that
+  the bodies and their arrival regions have room to move.
+- Set `biome_source` to a Minecraft or mod-provided biome source. A
+  `minecraft:fixed` source accepts modded biome IDs. Multi-biome sources
+  accept their normal codec fields. The `noise_settings` registry ID
+  controls the noise generator, including custom density and surface rules.
+  Embedded planets skip Minecraft structure starts and references.
+- Omit `atmosphere` for vacuum. The atmosphere values set its RGB tint,
+  visual density, height in blocks and cloud rendering.
+- Add a `terrain` object for flat terrain. Specify `surface`,
+  `subsurface` and `foundation` block IDs. An optional `craters` array
+  uses `face`, face-local `x` and `z`, `radius`, `depth` and optional
+  `rim` height. Face indices are 0 up, 1 north, 2 east, 3 south, 4 west
+  and 5 down. Keep each crater and its rim within the face's flat area.
+- Optional `gravity` and `gravity_range` fields set the planet's
+  gravitational pull in flight and its range in blocks.

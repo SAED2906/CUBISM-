@@ -112,7 +112,7 @@ public final class CubeClouds {
 		if (layout == null) {
 			return false;
 		}
-		if (!layout.hasAtmosphere()) {
+		if (layout.atmosphere() == null || !layout.atmosphere().clouds()) {
 			return true;
 		}
 		// The loop at the cloud height must be a whole number of cells long, so that the pattern wraps on itself.
