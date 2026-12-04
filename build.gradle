@@ -82,10 +82,11 @@ sourceSets {
 	}
 }
 
+def addonVersion = project.extended_version
 tasks.named('processExtendedResources') {
-	inputs.property 'version', project.extended_version
+	inputs.property 'version', addonVersion
 	filesMatching('fabric.mod.json') {
-		expand(version: project.extended_version)
+		expand(version: addonVersion)
 	}
 }
 
