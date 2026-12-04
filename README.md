@@ -65,6 +65,10 @@ Use `/moonorbit speed` to check the Moon’s orbit speed. Operators can set a mu
 
 Earth and the Moon move around a luminous cube Sun. Earth’s year lasts 2,400,000 game ticks. The world clock still controls Earth’s local day. Solar gravity pulls toward the Sun and grows stronger on approach. Solar glare and the warm light around the camera increase near the Sun, and players within 96 blocks of the solar surface catch fire.
 
+Mars is the bundled custom planet. It follows its own orbit around the Sun and has six flat badlands faces, red
+terracotta, impact craters with raised rims, and a thin orange atmosphere. Fly close to Mars to enter its local space,
+then descend to the surface.
+
 The Moon has six playable faces with persistent end-stone terrain and its own noise generator. Fly toward it to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
 
 Each body definition declares a stable block-storage range and its position in shared space. Add a definition with a separate storage range and the matching biome and noise settings to extend the system. The block addresses do not depend on the body’s distance from the overworld.
@@ -139,7 +143,7 @@ terrain and one biome:
 - Add a `terrain` object for flat terrain. Specify `surface`,
   `subsurface` and `foundation` block IDs. An optional `craters` array
   uses `face`, face-local `x` and `z`, `radius`, `depth` and optional
-  `rim` height. Face indices are 0 up, 1 north, 2 east, 3 south, 4 west
-  and 5 down. Keep each crater and its rim within the face's flat area.
+  `rim` height. Face indices are 0 up, 1 east, 2 down, 3 west, 4 south
+  and 5 north. Keep each crater and its rim within the face's flat area.
 - Optional `gravity` and `gravity_range` fields set the planet's
   gravitational pull in flight and its range in blocks.
