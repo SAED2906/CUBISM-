@@ -78,6 +78,12 @@ public class CubismClient implements ClientModInitializer {
 				: SeamLayout.at(level, (SeamClient.viewCenterX << 4) + 8, (SeamClient.viewCenterZ << 4) + 8);
 		});
 
+		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.MoonClockPayload.TYPE, (payload, context) -> {
+			SeamLayout root = SeamLayout.clientOverworld();
+			if (root != null) {
+				root.setMoonClock(payload.clock());
+			}
+		});
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPatchPayload.TYPE,
 			(payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.patch(payload.grid(), payload.samples())));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.dimension(), payload.data())));

@@ -23,7 +23,7 @@ public final class CelestialPose {
 		this.rate = rate;
 	}
 
-	static CelestialPose lockedOrbit(Vec3 initial, int period, double ticks) {
+	static CelestialPose lockedOrbit(Vec3 initial, int period, double ticks, double speed) {
 		if (period <= 0) {
 			return new CelestialPose(initial, Vec3.ZERO, new Vec3(0, 1, 0), 0.0, 0.0);
 		}
@@ -32,6 +32,7 @@ public final class CelestialPose {
 		Vec3 axis = pole.subtract(radial.scale(pole.dot(radial))).normalize();
 		double rate = 2.0 * Math.PI / period;
 		double angle = (ticks % period) * rate;
+		rate *= speed;
 		Vec3 center = rotate(initial, axis, Math.sin(angle), Math.cos(angle));
 		return new CelestialPose(center, axis.cross(center).scale(rate), axis, angle, rate);
 	}

@@ -52,6 +52,8 @@ To write the load timeline on a dedicated server, start the server with `-Dcubis
 
 Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, their vector sum in shared coordinates, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle. Use `/cubegravity atmosphere` to compare Cubism’s atmospheric lighting with the vanilla sky.
 
+Use `/moonorbit speed` to check the Moon’s orbit speed. Operators can set a multiplier from 0 to 16 with `/moonorbit speed <multiplier>`. Use 0 to pause, 1 for the default 40-minute orbit at 20 TPS, or 2 for twice the speed. Speed changes preserve the current orbital position and are saved with the world.
+
 The Moon has six playable faces with persistent end-stone terrain and its own noise generator. Fly toward it to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
 
 Each body definition declares a stable block-storage range and its position in shared space. Add a definition with a separate storage range and the matching biome and noise settings to extend the system. The block addresses do not depend on the body’s distance from the overworld.

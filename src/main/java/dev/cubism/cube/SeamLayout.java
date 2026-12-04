@@ -84,8 +84,9 @@ public final class SeamLayout {
 	private final int firstFaceX;
 	private final @Nullable SeamLayout homeGrid;
 	private volatile @Nullable TimedPose recentPose;
+	private volatile MoonOrbit.Clock moonClock = MoonOrbit.Clock.DEFAULT;
 
-	private record TimedPose(double ticks, CelestialPose pose) {}
+	private record TimedPose(double ticks, MoonOrbit.Clock clock, CelestialPose pose) {}
 	private final BlockPos spaceOrigin;
 	private final int spaceHalf;
 	private final List<SeamLayout> grids;
@@ -174,13 +175,22 @@ public final class SeamLayout {
 		if (this.celestialWorld == null || this.homeGrid == null) {
 			return CelestialPose.IDENTITY;
 		}
+		MoonOrbit.Clock clock = this.moonClock();
 		TimedPose cached = this.recentPose;
-		if (cached != null && cached.ticks() == ticks) {
+		if (cached != null && cached.ticks() == ticks && cached.clock() == clock) {
 			return cached.pose();
 		}
-		CelestialPose pose = this.celestialWorld.pose(this.homeGrid, ticks);
-		this.recentPose = new TimedPose(ticks, pose);
+		CelestialPose pose = this.celestialWorld.pose(this.homeGrid, ticks, clock);
+		this.recentPose = new TimedPose(ticks, clock, pose);
 		return pose;
+	}
+
+	public MoonOrbit.Clock moonClock() {
+		return this.systemRoot().moonClock;
+	}
+
+	public void setMoonClock(MoonOrbit.Clock clock) {
+		this.systemRoot().moonClock = clock;
 	}
 
 	public SeamLayout systemRoot() {

@@ -2,6 +2,8 @@ package dev.cubism.network;
 
 import dev.cubism.CubismMod;
 import dev.cubism.cube.CelestialWorlds;
+import dev.cubism.cube.MoonOrbit;
+import net.minecraft.server.MinecraftServer;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.worldgen.PlanetSurvey;
@@ -50,6 +52,29 @@ public final class CubeNetworking {
 		@Override
 		public Type<SeamPayload> type() {
 			return TYPE;
+		}
+	}
+
+	public record MoonClockPayload(MoonOrbit.Clock clock) implements CustomPacketPayload {
+		public static final Type<MoonClockPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "moon_clock"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, MoonClockPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_LONG, MoonOrbit.Clock::anchorTick,
+			ByteBufCodecs.DOUBLE, MoonOrbit.Clock::phaseTicks,
+			ByteBufCodecs.DOUBLE, MoonOrbit.Clock::speed, MoonOrbit.Clock::new
+		).map(MoonClockPayload::new, MoonClockPayload::clock).cast();
+
+		@Override
+		public Type<MoonClockPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public static void broadcastMoonClock(MinecraftServer server, MoonOrbit.Clock clock) {
+		MoonClockPayload payload = new MoonClockPayload(clock);
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			if (ServerPlayNetworking.canSend(player, MoonClockPayload.TYPE)) {
+				ServerPlayNetworking.send(player, payload);
+			}
 		}
 	}
 
@@ -124,6 +149,7 @@ public final class CubeNetworking {
 
 	public static void register() {
 		PayloadTypeRegistry.clientboundPlay().register(SeamPayload.TYPE, SeamPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(MoonClockPayload.TYPE, MoonClockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MovingBlockPayload.TYPE, MovingBlockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPayload.TYPE, PlanetPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPatchPayload.TYPE, PlanetPatchPayload.CODEC);
@@ -156,6 +182,9 @@ public final class CubeNetworking {
 					.toList();
 				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(),
 					nether != null && SeamLayout.of(nether) != null, companions));
+				if (ServerPlayNetworking.canSend(handler.getPlayer(), MoonClockPayload.TYPE)) {
+					ServerPlayNetworking.send(handler.getPlayer(), new MoonClockPayload(root.moonClock()));
+				}
 				sendPlanetMap(server.overworld(), root, handler);
 				for (SeamLayout grid : root.grids()) {
 					sendPlanetMap(server.overworld(), grid, handler);

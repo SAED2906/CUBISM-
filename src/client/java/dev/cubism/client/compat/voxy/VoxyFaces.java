@@ -8,7 +8,6 @@ import dev.cubism.client.render.CubeSky;
 import dev.cubism.cube.SeamLayout;
 import java.util.IdentityHashMap;
 import java.util.Map;
-import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import net.caffeinemc.mods.sodium.client.util.FogParameters;
@@ -58,7 +57,7 @@ public final class VoxyFaces {
 	private static final Map<Viewport<?>, ViewParameters> VIEWS = new IdentityHashMap<>();
 	private static int depthCopy, copyWidth, copyHeight, copyFormat;
 	private static final java.util.List<Deferred> DEFERRED = new java.util.ArrayList<>();
-	private static boolean drawingDeferred, copied, laterFace, waterHeld, waterPass, firstWater;
+	private static boolean drawingDeferred, lodOnly, copied, laterFace, waterHeld, waterPass, firstWater;
 
 	private VoxyFaces() {}
 
@@ -92,9 +91,8 @@ public final class VoxyFaces {
 			storesOf = system;
 		}
 		SeamLayout grid = currentGrid();
-		if (grid != SeamClient.layout) {
-			// No Sodium geometry drew for the remote grid. Reusing its old occlusion bounds
-			// would cut holes wherever Sodium last had a chunk when the player left.
+		if (lodOnly || grid != SeamClient.layout) {
+			// This view drew no Sodium geometry, so its mask must be empty.
 			if (remoteBounds == null) {
 				remoteBounds = new StreamedBoundStore();
 			}
@@ -291,60 +289,57 @@ public final class VoxyFaces {
 	private record ViewParameters(Matrix4f projection, Matrix4f view, FogParameters fog, int width, int height) {}
 
 	public static void rememberView(Viewport<?> viewport, Matrix4fc projection, Matrix4fc view, FogParameters fog, int width, int height) {
-		if (viewport != null && active() && !drawingDeferred && SeamFaces.currentFace() == SeamFaces.primary()) {
+		if (viewport != null && active() && !drawingDeferred) {
 			VIEWS.put(viewport, new ViewParameters(new Matrix4f(projection), new Matrix4f(view), fog, width, height));
 		}
 	}
 
-	private static void addOtherBodyViews(VoxyRenderSystem system, SeamLayout current, Vec3 localCamera) {
+	private static void addLodViews(VoxyRenderSystem system, Deferred anchor, ViewParameters params) {
 		ClientLevel level = Minecraft.getInstance().level;
 		SeamLayout root = level == null ? null : SeamLayout.of(level);
 		if (root == null || root.grids().isEmpty()) {
 			return;
 		}
-		Deferred anchor = DEFERRED.stream().filter(draw -> draw.face == SeamFaces.primary()).findFirst().orElse(null);
-		ViewParameters params = anchor == null ? null : VIEWS.get(anchor.viewport);
-		if (params == null) {
-			return;
-		}
+		SeamLayout current = anchor.grid;
 		Matrix4f cubeView = new Matrix4f(params.view).mul(rotation(current, anchor.face).transpose());
 		double ticks = CubeSky.orbitTicks();
 		var currentPose = current.pose(ticks);
-		Vec3 spaceCamera = currentPose.toSpace(localCamera);
-		for (var body : current.gravity.solarSystem(ticks).companions()) {
-			SeamLayout other = body.id().equals("home") ? root : root.grids().stream()
-				.filter(grid -> grid.gridId().getPath().equals(body.id())).findFirst().orElse(null);
-			if (other == null) {
+		Vec3 spaceCamera = currentPose.toSpace(anchor.camera);
+		int submitted = 0;
+		for (Deferred draw : DEFERRED) {
+			submitted |= 1 << draw.face;
+		}
+		addGridViews(system, anchor, params, current, anchor.camera, cubeView, submitted);
+		if (root != current) {
+			addGridViews(system, anchor, params, root, spaceCamera, new Matrix4f(cubeView).mul(currentPose.localFrom(root.pose(ticks))), 0);
+		}
+		for (SeamLayout grid : root.grids()) {
+			if (grid != current) {
+				var pose = grid.pose(ticks);
+				addGridViews(system, anchor, params, grid, pose.toLocal(spaceCamera), new Matrix4f(cubeView).mul(currentPose.localFrom(pose)), 0);
+			}
+		}
+	}
+
+	private static void addGridViews(VoxyRenderSystem system, Deferred anchor, ViewParameters params, SeamLayout grid,
+		Vec3 camera, Matrix4f cubeView, int submitted) {
+		for (int face = 0; face < FACES; face++) {
+			if ((submitted & (1 << face)) != 0 || !grid.faceCanBeSeen(face, camera)) {
 				continue;
 			}
-			var pose = other.pose(ticks);
-			Vec3 camera = pose.toLocal(spaceCamera);
-			Matrix4f otherView = new Matrix4f(cubeView).mul(currentPose.localFrom(pose));
-			Vec3 min = new Vec3(-other.spacing / 2.0, level.getMinY() - other.centerY, -other.spacing / 2.0);
-			Vec3 max = new Vec3(other.spacing / 2.0, level.getMaxY() + 1.0 - other.centerY, other.spacing / 2.0);
-			for (int face = 0; face < FACES; face++) {
-				if (!other.faceCanBeSeen(face, camera)) {
-					continue;
-				}
-				Matrix4f turn = rotation(other, face);
-				Matrix4f view = new Matrix4f(otherView).mul(turn);
-				int[] m = other.rotation(face);
-				double x = m[0] * camera.x + m[3] * camera.y + m[6] * camera.z;
-				double y = m[1] * camera.x + m[4] * camera.y + m[7] * camera.z;
-				double z = m[2] * camera.x + m[5] * camera.y + m[8] * camera.z;
-				// Keep the side planes of the actual projection, including the spyglass FOV, and leave far clipping to Voxy.
-				FrustumIntersection frustum = new FrustumIntersection(new Matrix4f(params.projection).mul(view));
-				if (frustum.intersectAab((float) (min.x - x), (float) (min.y - y), (float) (min.z - z),
-					(float) (max.x - x), (float) (max.y - y), (float) (max.z - z), 0x0F) >= 0) {
-					continue;
-				}
-				drawingGrid = other;
-				SeamFaces.setWorking(face);
-				Viewport<?> viewport = system.setupViewport(params.projection, view, params.fog, params.width, params.height,
-					x + other.offsetX(face) + 0.5, y + other.offsetY(face) + 0.5, z + other.offsetZ(face) + 0.5);
-				if (viewport != null) {
-					DEFERRED.add(new Deferred(other, face, viewport, anchor.depth, anchor.color, camera));
-				}
+			// Sodium can cull a whole face at its chunk frustum. Voxy has its own far projection and
+			// per-section visibility. Keep the face viewport available while turning or using a spyglass.
+			Matrix4f view = new Matrix4f(cubeView).mul(rotation(grid, face));
+			int[] m = grid.rotation(face);
+			double x = m[0] * camera.x + m[3] * camera.y + m[6] * camera.z;
+			double y = m[1] * camera.x + m[4] * camera.y + m[7] * camera.z;
+			double z = m[2] * camera.x + m[5] * camera.y + m[8] * camera.z;
+			drawingGrid = grid;
+			SeamFaces.setWorking(face);
+			Viewport<?> viewport = system.setupViewport(params.projection, view, params.fog, params.width, params.height,
+				x + grid.offsetX(face) + 0.5, y + grid.offsetY(face) + 0.5, z + grid.offsetZ(face) + 0.5);
+			if (viewport != null) {
+				DEFERRED.add(new Deferred(grid, face, viewport, anchor.depth, anchor.color, camera, true));
 			}
 		}
 	}
@@ -371,7 +366,7 @@ public final class VoxyFaces {
 		SeamLayout grid = SeamClient.layout;
 		Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera().position();
 		Vec3 local = grid.cubeOffset(SeamFaces.primary(), camera.x, camera.y, camera.z);
-		DEFERRED.add(new Deferred(grid, SeamFaces.currentFace(), viewport, depth, color, local));
+		DEFERRED.add(new Deferred(grid, SeamFaces.currentFace(), viewport, depth, color, local, false));
 		return true;
 	}
 
@@ -396,9 +391,13 @@ public final class VoxyFaces {
 		drawingDeferred = true;
 		copied = false;
 		try {
-			if (!DEFERRED.isEmpty()) {
-				Deferred first = DEFERRED.getFirst();
-				addOtherBodyViews(system, first.grid, first.camera);
+			for (int i = 0; i < DEFERRED.size(); i++) {
+				Deferred anchor = DEFERRED.get(i);
+				ViewParameters params = VIEWS.get(anchor.viewport);
+				if (params != null) {
+					addLodViews(system, anchor, params);
+					break;
+				}
 			}
 			sortFarToNear();
 			laterFace = false;
@@ -406,6 +405,7 @@ public final class VoxyFaces {
 			DEFERRED.removeIf(draw -> only >= 0 && draw.face != only);
 			for (Deferred draw : DEFERRED) {
 				drawingGrid = draw.grid;
+				lodOnly = draw.lodOnly;
 				FaceLightmaps.setDrawingGrid(draw.grid);
 				SeamFaces.setWorking(draw.face);
 				system.renderOpaque(draw.viewport, draw.depth, draw.color);
@@ -416,6 +416,7 @@ public final class VoxyFaces {
 				firstWater = true;
 				for (Deferred draw : DEFERRED) {
 					drawingGrid = draw.grid;
+					lodOnly = draw.lodOnly;
 					FaceLightmaps.setDrawingGrid(draw.grid);
 					SeamFaces.setWorking(draw.face);
 					system.renderOpaque(draw.viewport, draw.depth, draw.color);
@@ -432,6 +433,7 @@ public final class VoxyFaces {
 			drawingGrid = null;
 			FaceLightmaps.setDrawingGrid(null);
 			SeamFaces.afterOpaque = null;
+			lodOnly = false;
 			drawingDeferred = false;
 		}
 	}
@@ -444,6 +446,10 @@ public final class VoxyFaces {
 	 */
 	public static boolean laterFace() {
 		return laterFace;
+	}
+
+	public static boolean drawFreshList() {
+		return laterFace || lodOnly;
 	}
 
 	/**
@@ -472,7 +478,7 @@ public final class VoxyFaces {
 		return firstWater;
 	}
 
-	private record Deferred(SeamLayout grid, int face, Viewport<?> viewport, int depth, int color, Vec3 camera) {}
+	private record Deferred(SeamLayout grid, int face, Viewport<?> viewport, int depth, int color, Vec3 camera, boolean lodOnly) {}
 
 	private static void freeDepthCopy() {
 		if (depthCopy != 0) {

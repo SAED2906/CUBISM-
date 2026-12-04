@@ -37,8 +37,10 @@ public final class CelestialWorlds {
 			return ResourceKey.create(Registries.NOISE_SETTINGS, this.id());
 		}
 
-		public CelestialPose pose(SeamLayout home, double ticks) {
-			return CelestialPose.lockedOrbit(this.body(home).center(), this.orbitalPeriod, ticks);
+		public CelestialPose pose(SeamLayout home, double ticks, MoonOrbit.Clock clock) {
+			double phase = this == MOON ? clock.phaseAt(ticks) : ticks;
+			double speed = this == MOON ? clock.speed() : 1.0;
+			return CelestialPose.lockedOrbit(this.body(home).center(), this.orbitalPeriod, phase, speed);
 		}
 
 		public CelestialBody body(SeamLayout home) {

@@ -80,6 +80,7 @@ public class CubismMod implements ModInitializer {
 		ExtraItemSources.register();
 		GravityLock.register();
 		CubeNetworking.register();
+		dev.cubism.cube.MoonOrbit.register();
 		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
 			SeamLight.onChunkLoad(level, chunk);
 			dev.cubism.worldgen.PlanetSurvey.chunkLoaded(level, chunk);

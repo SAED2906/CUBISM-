@@ -36,7 +36,7 @@ public abstract class VoxyPipelineMixin {
 		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/rendering/section/backend/AbstractSectionRenderer;renderOpaque(Lme/cortex/voxy/client/core/rendering/Viewport;)V")
 	)
 	private void cubism$skipOldList(AbstractSectionRenderer renderer, Viewport viewport, Operation<Void> original) {
-		if (!VoxyFaces.laterFace()) {
+		if (!VoxyFaces.drawFreshList()) {
 			original.call(renderer, viewport);
 		}
 	}
@@ -50,7 +50,7 @@ public abstract class VoxyPipelineMixin {
 			return;
 		}
 		original.call(renderer, viewport);
-		if (VoxyFaces.laterFace()) {
+		if (VoxyFaces.drawFreshList()) {
 			renderer.renderOpaque(viewport);
 		}
 	}
@@ -122,7 +122,7 @@ public abstract class VoxyPipelineMixin {
 		at = @At(value = "INVOKE", target = "Lme/cortex/voxy/client/core/rendering/section/backend/AbstractSectionRenderer;renderTemporal(Lme/cortex/voxy/client/core/rendering/Viewport;)V")
 	)
 	private void cubism$skipTemporal(AbstractSectionRenderer renderer, Viewport viewport, Operation<Void> original) {
-		if (!VoxyFaces.laterFace()) {
+		if (!VoxyFaces.drawFreshList()) {
 			original.call(renderer, viewport);
 		}
 	}
