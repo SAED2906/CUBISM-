@@ -9,6 +9,7 @@ import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
@@ -516,7 +517,7 @@ public final class CubeFlight {
 
 	/** The air frame at a body center for a radius of the turn over an edge, eased in by a weight. */
 	private static Quaternionf frameAt(SeamLayout layout, Vec3 center, float t, double radius, boolean local) {
-		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, radius);
+		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, radius, Minecraft.getInstance().level.getGameTime());
 		if (t <= 0.0F) {
 			return new Quaternionf();
 		}
@@ -543,7 +544,7 @@ public final class CubeFlight {
 			hasSpaceFrame = false;
 			return;
 		}
-		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, layout.gravity.turnRadius());
+		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, layout.gravity.turnRadius(), player.level().getGameTime());
 		if (gravity == null) {
 			return;
 		}

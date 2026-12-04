@@ -53,7 +53,7 @@ public abstract class ServerLevelMixin {
 		if (layout == null || sleeper == null) {
 			return original.call(clocks, clock, marker);
 		}
-		int ticks = CubeTime.ticksToMorning(layout, clocks.getInstance(clock).totalTicks(), sleeper.position());
+		int ticks = CubeTime.ticksToMorning(layout, clocks.getInstance(clock).totalTicks(), sleeper.position(), ((ServerLevel) (Object) this).getGameTime());
 		if (ticks == 0) {
 			return ServerClockManager.MoveResult.NOT_MOVED;
 		}

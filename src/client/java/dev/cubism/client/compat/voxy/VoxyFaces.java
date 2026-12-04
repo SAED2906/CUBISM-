@@ -4,6 +4,7 @@ import dev.cubism.client.compat.sodium.SeamFaces;
 
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.FaceLightmaps;
+import dev.cubism.client.render.CubeSky;
 import dev.cubism.cube.SeamLayout;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -138,14 +139,14 @@ public final class VoxyFaces {
 		SeamLayout layout = currentGrid();
 		if (layout == null || !SeamFaces.active()) {
 			// With the center far below, every block is inside the wedge and the region.
-			return new float[] {0.0F, -1.0E9F, 0.0F, 1.0E9F, 0.0F, 0.0F, 0.0F, 0.0F};
+			return new float[] {0.0F, -1.0E9F, 0.0F, 1.0E9F, 0.0F, 0.0F, 32.0F, 0.0F};
 		}
 		int face = SeamFaces.currentFace();
 		int baseX = viewport.section.x << 5, baseY = viewport.section.y << 5, baseZ = viewport.section.z << 5;
 		int normal = cubeAxisRank(layout, face, 0, 1, 0);
 		return new float[] {
 			layout.offsetX(face) - baseX, layout.centerY - baseY, -baseZ, layout.spacing / 2.0F,
-			normal > cubeAxisRank(layout, face, 1, 0, 0) ? 0.0F : 1.0F, normal > cubeAxisRank(layout, face, 0, 0, 1) ? 0.0F : 1.0F, 0.0F, 0.0F
+			normal > cubeAxisRank(layout, face, 1, 0, 0) ? 0.0F : 1.0F, normal > cubeAxisRank(layout, face, 0, 0, 1) ? 0.0F : 1.0F, layout.hasAtmosphere() ? 32.0F : Math.max(4.0F, layout.edgeRounding()), 0.0F
 		};
 	}
 
@@ -220,7 +221,7 @@ public final class VoxyFaces {
 		    vec2 uv = getLightmapUv(id);
 		    vec4 own = textureLod(cubismLight0, uv, 0);
 		    vec3 local = cubismPoint - cubismRegion.xyz;
-		    vec4 weights = 0.5 * (1.0 - clamp(vec4(local.y - local.x, local.y + local.x, local.y - local.z, local.y + local.z) / 32.0, 0.0, 1.0));
+		    vec4 weights = 0.5 * (1.0 - clamp(vec4(local.y - local.x, local.y + local.x, local.y - local.z, local.y + local.z) / cubismTies.z, 0.0, 1.0));
 		    float total = weights.x + weights.y + weights.z + weights.w;
 		    if (total <= 0.0) {
 		        return own;
@@ -307,13 +308,18 @@ public final class VoxyFaces {
 			return;
 		}
 		Matrix4f cubeView = new Matrix4f(params.view).mul(rotation(current, anchor.face).transpose());
-		for (var body : current.gravity.solarSystem().companions()) {
+		double ticks = CubeSky.orbitTicks();
+		var currentPose = current.pose(ticks);
+		Vec3 spaceCamera = currentPose.toSpace(localCamera);
+		for (var body : current.gravity.solarSystem(ticks).companions()) {
 			SeamLayout other = body.id().equals("home") ? root : root.grids().stream()
 				.filter(grid -> grid.gridId().getPath().equals(body.id())).findFirst().orElse(null);
 			if (other == null) {
 				continue;
 			}
-			Vec3 camera = localCamera.subtract(body.center());
+			var pose = other.pose(ticks);
+			Vec3 camera = pose.toLocal(spaceCamera);
+			Matrix4f otherView = new Matrix4f(cubeView).mul(currentPose.localFrom(pose));
 			Vec3 min = new Vec3(-other.spacing / 2.0, level.getMinY() - other.centerY, -other.spacing / 2.0);
 			Vec3 max = new Vec3(other.spacing / 2.0, level.getMaxY() + 1.0 - other.centerY, other.spacing / 2.0);
 			for (int face = 0; face < FACES; face++) {
@@ -321,7 +327,7 @@ public final class VoxyFaces {
 					continue;
 				}
 				Matrix4f turn = rotation(other, face);
-				Matrix4f view = new Matrix4f(cubeView).mul(turn);
+				Matrix4f view = new Matrix4f(otherView).mul(turn);
 				int[] m = other.rotation(face);
 				double x = m[0] * camera.x + m[3] * camera.y + m[6] * camera.z;
 				double y = m[1] * camera.x + m[4] * camera.y + m[7] * camera.z;

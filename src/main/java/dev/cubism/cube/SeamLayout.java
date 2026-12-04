@@ -82,6 +82,7 @@ public final class SeamLayout {
 	public final boolean nether;
 	private final CelestialWorlds.@Nullable Definition celestialWorld;
 	private final int firstFaceX;
+	private final @Nullable SeamLayout homeGrid;
 	private final BlockPos spaceOrigin;
 	private final int spaceHalf;
 	private final List<SeamLayout> grids;
@@ -108,12 +109,13 @@ public final class SeamLayout {
 		this.surfaceY = surfaceY;
 		this.centerY = surfaceY - radius;
 		this.firstFaceX = firstFaceX;
+		this.homeGrid = home;
 		if (home == null || celestialWorld == null || firstFaceX == 0) {
 			this.spaceOrigin = new BlockPos(SPACE_X, this.centerY, 0);
 			this.spaceHalf = SPACE_HALF;
 		} else {
-			Vec3 center = celestialWorld.body(home).center();
-			this.spaceOrigin = home.spaceOrigin.offset((int) center.x, (int) center.y, (int) center.z);
+			// Keep the rotating body's near-space storage outside the inertial Overworld space strip.
+			this.spaceOrigin = new BlockPos(firstFaceX + 65_536, this.centerY, 4_194_304);
 			this.spaceHalf = celestialWorld.radius() + 384;
 		}
 		this.openHeight = openHeight;
@@ -163,6 +165,19 @@ public final class SeamLayout {
 
 	public Identifier gridId() {
 		return this.celestialWorld == null ? Level.OVERWORLD.identifier() : this.celestialWorld.id();
+	}
+
+	public CelestialPose pose(double ticks) {
+		return this.celestialWorld == null || this.homeGrid == null
+			? CelestialPose.IDENTITY : this.celestialWorld.pose(this.homeGrid, ticks);
+	}
+
+	public SeamLayout systemRoot() {
+		return this.homeGrid == null ? this : this.homeGrid;
+	}
+
+	public Vec3 spaceStorage(Vec3 local) {
+		return local.add(this.offsetX(SPACE) + 0.5, this.offsetY(SPACE) + 0.5, this.offsetZ(SPACE) + 0.5);
 	}
 
 	public boolean hasAtmosphere() {

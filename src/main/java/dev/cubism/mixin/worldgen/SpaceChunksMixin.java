@@ -42,12 +42,12 @@ public abstract class SpaceChunksMixin {
 		}
 		int x = chunk.getPos().getMiddleBlockX();
 		int z = chunk.getPos().getMiddleBlockZ();
-		if (root.inSpace(x, z)) {
+		SeamLayout grid = root.gridAt(x, z);
+		if (grid.inSpace(x, z)) {
 			Holder<Biome> nothing = structureManager.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.THE_VOID);
 			chunk.fillBiomesFromNoise((bx, by, bz) -> nothing);
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 		} else {
-			SeamLayout grid = root.gridAt(x, z);
 			GridWorldgen binding = grid == root ? null : GridWorldgen.of(grid);
 			if (binding != null) {
 				chunk.fillBiomesFromNoise((bx, by, bz) -> binding.biome());

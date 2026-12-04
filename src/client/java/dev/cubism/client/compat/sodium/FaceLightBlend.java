@@ -31,7 +31,8 @@ public final class FaceLightBlend {
 		}
 		Matrix4f frame = new Matrix4f();
 		if (on) {
-			frame.m00((float) (cameraX - layout.offsetX(face))).m01((float) (cameraY - layout.centerY)).m02((float) cameraZ).m03(WIDTH);
+			float width = layout.hasAtmosphere() ? WIDTH : Math.max(4.0F, layout.edgeRounding());
+			frame.m00((float) (cameraX - layout.offsetX(face))).m01((float) (cameraY - layout.centerY)).m02((float) cameraZ).m03(width);
 		}
 		pass.setUniform("CubismLightBlend", RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(), new Vector4f(on ? 1.0F : 0.0F, 0.0F, 0.0F, 0.0F), new Vector3f(), frame));
 	}

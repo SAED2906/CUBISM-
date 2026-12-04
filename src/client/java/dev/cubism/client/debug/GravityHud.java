@@ -84,7 +84,7 @@ public final class GravityHud {
 		CelestialBody homeBody = gravity.solarSystem().home();
 		bodyLines.add(new Line(String.format(Locale.ROOT, "%s   %5.3f g   %,.0f blocks   %s",
 			homeBody.id(), home.length(), position.length(), blend < 1.0 ? "local" : radialStage(homeBody, position.length())), HOME));
-		for (CelestialBody body : gravity.solarSystem().companions()) {
+		for (CelestialBody body : gravity.solarSystem(player.level().getGameTime()).companions()) {
 			Vec3 pull = body.radialPull(position).scale(blend);
 			if (pull.lengthSqr() > 0.0) {
 				fields++;

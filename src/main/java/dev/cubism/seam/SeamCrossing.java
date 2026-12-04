@@ -594,7 +594,7 @@ public final class SeamCrossing {
 			return region == SeamLayout.SPACE ? layout.faceDown(lock) : null;
 		}
 		Vec3 center = entity.getBoundingBox().getCenter();
-		return layout.gravity.sharedPullAt(region, center.x, center.y, center.z);
+		return layout.gravity.sharedPullAt(region, center.x, center.y, center.z, entity.level().getGameTime());
 	}
 
 	/** False on the server while a chunk under the box is not loaded, where a block read would wait for it. */

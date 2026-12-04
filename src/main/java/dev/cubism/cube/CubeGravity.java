@@ -25,6 +25,10 @@ public final class CubeGravity {
 		return this.solarSystem;
 	}
 
+	public SolarSystem solarSystem(double ticks) {
+		return SolarSystem.at(this.layout, this.solarSystem, ticks);
+	}
+
 	/** The smallest radius of the turn over an edge, so that a sharp edge still turns the pull and the view smoothly. */
 	public static final int MIN_TURN_RADIUS = 12;
 
@@ -102,13 +106,13 @@ public final class CubeGravity {
 
 	/** The acceleration at a position in the shared space frame, in units of normal Minecraft gravity. */
 	public Vec3 spacePull(Vec3 position) {
-		return this.spacePull(position, this.turnRadius());
+		return this.spacePull(position, this.turnRadius(), 0.0);
 	}
 
-	private Vec3 spacePull(Vec3 position, double radius) {
+	private Vec3 spacePull(Vec3 position, double radius, double ticks) {
 		double blend = this.radialBlend(position);
 		Vec3 home = this.homePull(position, radius, blend);
-		return blend > 0.0 ? home.add(this.solarSystem.companionPull(position).scale(blend)) : home;
+		return blend > 0.0 ? home.add(this.solarSystem(ticks).companionPull(position).scale(blend)) : home;
 	}
 
 	/** The home planet's contribution in the shared frame, before summing the other bodies. */
@@ -152,22 +156,22 @@ public final class CubeGravity {
 	}
 
 	/** The shared field in the local storage frame, even above a face that still holds the entity. */
-	public @Nullable Vec3 sharedPullAt(int region, double x, double y, double z) {
-		return this.sharedPullAt(region, x, y, z, this.turnRadius());
+	public @Nullable Vec3 sharedPullAt(int region, double x, double y, double z, double ticks) {
+		return this.sharedPullAt(region, x, y, z, this.turnRadius(), ticks);
 	}
 
-	private @Nullable Vec3 sharedPullAt(int region, double x, double y, double z, double radius) {
+	private @Nullable Vec3 sharedPullAt(int region, double x, double y, double z, double radius, double ticks) {
 		if (region < 0 || !this.layout.hasSpace()) {
 			return null;
 		}
 		Vec3 position = this.layout.cubeOffset(region, x, y, z);
 		if (region == SeamLayout.SPACE) {
-			return this.spacePull(position, radius);
+			return this.spacePull(position, radius, ticks);
 		}
 		if (boxLevel(position) <= this.radialTransitionStart()) {
 			return null;
 		}
-		Vec3 pull = this.spacePull(position, radius);
+		Vec3 pull = this.spacePull(position, radius, ticks);
 		int[] m = this.layout.rotation(region);
 		return new Vec3(
 			m[0] * pull.x + m[3] * pull.y + m[6] * pull.z,
@@ -177,9 +181,9 @@ public final class CubeGravity {
 	}
 
 	/** Down for camera orientation in the current storage frame, or null when no direction is defined. */
-	public @Nullable Vec3 pullAt(double x, double y, double z, double radius) {
+	public @Nullable Vec3 pullAt(double x, double y, double z, double radius, double ticks) {
 		int region = this.layout.regionAt(Mth.floor(x), Mth.floor(z));
-		Vec3 pull = this.sharedPullAt(region, x, y, z, radius);
+		Vec3 pull = this.sharedPullAt(region, x, y, z, radius, ticks);
 		if (pull != null) {
 			return pull.lengthSqr() < 1.0E-6 ? null : pull.normalize();
 		}

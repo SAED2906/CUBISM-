@@ -47,14 +47,18 @@ public final class CubeTime {
 	 * cube surface under the position, which is the face normal except near the edges.
 	 */
 	public static int offsetTicks(SeamLayout layout, double x, double y, double z) {
+		return offsetTicks(layout, x, y, z, 0.0);
+	}
+
+	public static int offsetTicks(SeamLayout layout, double x, double y, double z, double orbitTicks) {
 		int face = layout.regionOrFace(Mth.floor(x), Mth.floor(z));
 		double[] e = surfaceNormal(layout, x, y, z);
 		double ex = e[0], ey = e[1], ez = e[2];
 		int[] m = layout.rotation(face);
-		double nx = m[0] * ex + m[1] * ey + m[2] * ez;
-		double ny = m[3] * ex + m[4] * ey + m[5] * ez;
-		double nz = m[6] * ex + m[7] * ey + m[8] * ez;
-		double phase = Math.atan2(nx * V[0] + ny * V[1] + nz * V[2], nx * U[0] + ny * U[1] + nz * U[2]);
+		Vec3 normal = layout.pose(orbitTicks).toSpaceDirection(new Vec3(
+			m[0] * ex + m[1] * ey + m[2] * ez, m[3] * ex + m[4] * ey + m[5] * ez, m[6] * ex + m[7] * ey + m[8] * ez));
+		double phase = Math.atan2(normal.x * V[0] + normal.y * V[1] + normal.z * V[2],
+			normal.x * U[0] + normal.y * U[1] + normal.z * U[2]);
 		return (int) Math.round(-phase / (2.0 * Math.PI) * DAY_TICKS);
 	}
 
@@ -84,19 +88,23 @@ public final class CubeTime {
 	 * The rotation from the sky frame of vanilla, where the sun is at +Y, into the storage frame of a face. The stars
 	 * keep their place relative to the sun, and the moon is opposite to it.
 	 */
-	public static Matrix3f celestial(SeamLayout layout, int face, double ticks) {
+	public static Matrix3f celestial(SeamLayout layout, int face, double ticks, double orbitTicks) {
 		double[] sun = sunDirection(ticks);
 		double[] side = new double[3];
 		side[0] = sun[1] * AXIS[2] - sun[2] * AXIS[1];
 		side[1] = sun[2] * AXIS[0] - sun[0] * AXIS[2];
 		side[2] = sun[0] * AXIS[1] - sun[1] * AXIS[0];
 		// A cube direction goes into the face frame with the transpose of the face rotation.
+		var pose = layout.pose(orbitTicks);
+		Vec3 localSide = pose.toLocalDirection(new Vec3(side[0], side[1], side[2]));
+		Vec3 localSun = pose.toLocalDirection(new Vec3(sun[0], sun[1], sun[2]));
+		Vec3 localAxis = pose.toLocalDirection(new Vec3(AXIS[0], AXIS[1], AXIS[2]));
 		int[] m = layout.rotation(face);
 		Matrix3f result = new Matrix3f();
 		for (int row = 0; row < 3; row++) {
-			result.setRowColumn(row, 0, (float) (m[row] * side[0] + m[3 + row] * side[1] + m[6 + row] * side[2]));
-			result.setRowColumn(row, 1, (float) (m[row] * sun[0] + m[3 + row] * sun[1] + m[6 + row] * sun[2]));
-			result.setRowColumn(row, 2, (float) (m[row] * AXIS[0] + m[3 + row] * AXIS[1] + m[6 + row] * AXIS[2]));
+			result.setRowColumn(row, 0, (float) (m[row] * localSide.x + m[3 + row] * localSide.y + m[6 + row] * localSide.z));
+			result.setRowColumn(row, 1, (float) (m[row] * localSun.x + m[3 + row] * localSun.y + m[6 + row] * localSun.z));
+			result.setRowColumn(row, 2, (float) (m[row] * localAxis.x + m[3 + row] * localAxis.y + m[6 + row] * localAxis.z));
 		}
 		return result;
 	}
@@ -112,8 +120,8 @@ public final class CubeTime {
 	}
 
 	/** Ticks until the next local morning at a position, when sleepers wake. */
-	public static int ticksToMorning(SeamLayout layout, long clockTicks, Vec3 pos) {
-		return Math.floorMod(-(clockTicks + offsetTicks(layout, pos.x, pos.y, pos.z)), DAY_TICKS);
+	public static int ticksToMorning(SeamLayout layout, long clockTicks, Vec3 pos, long gameTime) {
+		return Math.floorMod(-(clockTicks + offsetTicks(layout, pos.x, pos.y, pos.z, gameTime)), DAY_TICKS);
 	}
 
 	/**
@@ -180,7 +188,7 @@ public final class CubeTime {
 			return action.get();
 		}
 		int previous = access.cubism$skyDarken();
-		access.cubism$setSkyDarken(state.darken(offsetTicks(layout, x, y, z)));
+		access.cubism$setSkyDarken(state.darken(offsetTicks(layout, x, y, z, level.getGameTime())));
 		try {
 			return action.get();
 		} finally {
@@ -192,7 +200,7 @@ public final class CubeTime {
 	public static int darkenAt(Level level, double x, double y, double z) {
 		State state = ((CubeTimeLevel) level).cubism$cubeTime();
 		SeamLayout layout = state == null ? null : SeamLayout.at(level, Mth.floor(x), Mth.floor(z));
-		return layout == null ? level.getSkyDarken() : state.darken(offsetTicks(layout, x, y, z));
+		return layout == null ? level.getSkyDarken() : state.darken(offsetTicks(layout, x, y, z, level.getGameTime()));
 	}
 
 	public static final class State {
@@ -211,7 +219,7 @@ public final class CubeTime {
 
 		private int offsetAt(Vec3 pos) {
 			SeamLayout layout = SeamLayout.at(this.level, Mth.floor(pos.x), Mth.floor(pos.z));
-			return layout == null ? 0 : offsetTicks(layout, pos.x, pos.y, pos.z);
+			return layout == null ? 0 : offsetTicks(layout, pos.x, pos.y, pos.z, this.level.getGameTime());
 		}
 
 		private long ticks(long clockTicks, int offset) {

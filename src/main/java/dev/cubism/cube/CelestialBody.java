@@ -10,8 +10,8 @@ public record CelestialBody(
 	String id, Vec3 center, int radius, double gravity,
 	double referenceDistance, double fadeStart, double fadeEnd
 ) {
-	CelestialBody relativeTo(Vec3 origin) {
-		return new CelestialBody(this.id, this.center.subtract(origin), this.radius, this.gravity,
+	CelestialBody at(Vec3 position) {
+		return new CelestialBody(this.id, position, this.radius, this.gravity,
 			this.referenceDistance, this.fadeStart, this.fadeEnd);
 	}
 

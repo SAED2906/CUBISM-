@@ -201,11 +201,20 @@ public final class PlanetView {
 			for (int i = 0; i < cells; i++) {
 				for (int j = 0; j < cells; j++) {
 					int a = i * nodes + j;
-					// Under the real ground, so that where the terrain draws it covers the mesh, and the mesh shows only
-					// where no terrain draws. A mean of the nodes stands over valleys and shows past hills of other faces.
-					top[face][i * cells + j] = surveyed[face][a] ? nodeHeight[face][a] - 1 : Math.min(Math.min(nodeHeight[face][a], nodeHeight[face][a + 1]),
-						Math.min(nodeHeight[face][a + nodes], nodeHeight[face][a + nodes + 1])) - SINK;
-					cellColor[face][i * cells + j] = 0xFF000000 | nodeColor[face][a];
+					// A full coarse cell is supported only where all four samples reach that height.
+					// An isolated tall sample represents a thin feature such as a pillar. Voxy can
+					// draw that feature; the backdrop must not widen it into a solid tower.
+					int[] corners = {a, a + 1, a + nodes, a + nodes + 1};
+					int lowest = a;
+					boolean allSurveyed = true;
+					for (int corner : corners) {
+						if (nodeHeight[face][corner] < nodeHeight[face][lowest]) {
+							lowest = corner;
+						}
+						allSurveyed &= surveyed[face][corner];
+					}
+					top[face][i * cells + j] = nodeHeight[face][lowest] - (allSurveyed ? 1 : SINK);
+					cellColor[face][i * cells + j] = 0xFF000000 | nodeColor[face][lowest];
 				}
 			}
 		}

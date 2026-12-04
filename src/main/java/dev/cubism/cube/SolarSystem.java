@@ -29,9 +29,29 @@ public record SolarSystem(CelestialBody home, List<CelestialBody> companions) {
 		CelestialBody body = definition.body(home);
 		List<CelestialBody> others = java.util.stream.Stream.concat(java.util.stream.Stream.of(system.home()), system.companions().stream())
 			.filter(other -> !other.id().equals(body.id()))
-			.map(other -> other.relativeTo(body.center()))
+			.map(other -> other.at(other.center().subtract(body.center())))
 			.toList();
-		return new SolarSystem(body.relativeTo(body.center()), others);
+		return new SolarSystem(body.at(Vec3.ZERO), others);
+	}
+
+	static SolarSystem at(SeamLayout layout, SolarSystem local, double ticks) {
+		SeamLayout root = layout.systemRoot();
+		if (!root.hasSpace() || root.grids().isEmpty()) {
+			return local;
+		}
+		CelestialPose observer = layout.pose(ticks);
+		SolarSystem initial = root.gravity.solarSystem();
+		var others = new java.util.ArrayList<CelestialBody>();
+		if (layout != root) {
+			others.add(initial.home().at(observer.toLocal(Vec3.ZERO)));
+		}
+		for (int i = 0; i < root.grids().size(); i++) {
+			SeamLayout grid = root.grids().get(i);
+			if (!grid.gridId().equals(layout.gridId())) {
+				others.add(initial.companions().get(i).at(observer.toLocal(grid.pose(ticks).center())));
+			}
+		}
+		return new SolarSystem(local.home(), others);
 	}
 
 	Vec3 companionPull(Vec3 position) {
