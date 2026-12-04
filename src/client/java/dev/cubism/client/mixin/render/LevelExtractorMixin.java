@@ -23,6 +23,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -48,13 +49,20 @@ public abstract class LevelExtractorMixin {
 		this.cubism$blockChanging = false;
 	}
 
+	@ModifyArg(method = "setSectionDirty(IIIZ)V", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/SectionUpdateTracker;setDirty(IIIZ)V"), index = 3)
+	private boolean cubism$prioritisePredictedPlacement(boolean playerChanged) {
+		return playerChanged || SeamClient.layout != null && SeamInteraction.predicting();
+	}
+
 	/** Block and light changes in seam sections reach this method too, but vanilla only knows its own view area. */
 	@Inject(method = "setSectionDirty(IIIZ)V", at = @At("HEAD"))
 	private void cubism$markSeamDirty(int sectionX, int sectionY, int sectionZ, boolean playerChanged, CallbackInfo ci) {
 		boolean urgent = playerChanged || this.cubism$blockChanging;
 		LoadTraceClient.count("dirty.sections");
-		SeamRenderer.markDirty(sectionX, sectionY, sectionZ, urgent);
-		SeamRenderer.markAcrossSeamDirty(sectionX, sectionY, sectionZ, urgent);
+		boolean playerEdit = playerChanged || SeamInteraction.predicting();
+		SeamRenderer.markDirty(sectionX, sectionY, sectionZ, urgent, playerEdit);
+		SeamRenderer.markAcrossSeamDirty(sectionX, sectionY, sectionZ, playerEdit);
 	}
 
 	@Inject(method = "extractVisibleBlockEntities", at = @At("TAIL"))

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.biome.Biome;
@@ -39,10 +40,9 @@ public final class PlanetMap {
 	public static final int MAP_BYTES = NODE_COUNT * BYTES_PER_NODE;
 	public static final int PATCH_BYTES = Integer.BYTES + BYTES_PER_NODE;
 	public static final int SURVEYED = 2;
-	private static final int SNOW_ABOVE = 110;
-	private static final int STONE_ABOVE = 80;
-	/** The temperature at and under which a biome snows, as the snowy biomes of shader packs. */
-	private static final float COLD = 0.15F;
+	private static final int SNOW_TINT = 0xC9D4DA;
+	private static final int ROCK_TINT = 0x858680;
+	private static final int OCEAN_TINT = 0x315B89;
 	private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(task -> {
 		Thread thread = new Thread(task, "Cubism planet map");
 		thread.setDaemon(true);
@@ -79,6 +79,7 @@ public final class PlanetMap {
 		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
 		int sea = generator.getSeaLevel();
 		FlatLayers flat = layout.flat();
+		BlockPos.MutableBlockPos surface = new BlockPos.MutableBlockPos();
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
 		try (DataOutputStream out = new DataOutputStream(bytes)) {
 			for (int face = 0; face < SeamLayout.FACES.length; face++) {
@@ -95,8 +96,10 @@ public final class PlanetMap {
 						int top = water ? sea : floor;
 						Biome biome = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2).value();
 						var body = layout.celestialDefinition();
-						int rgb = body != null && body.custom() == null ? 0xA6A39D : color(biome, x, z, top - sea, water, sea - floor);
-						writeNode(out, top - layout.surfaceY, rgb, biome.getBaseTemperature() <= COLD);
+						surface.set(x, top, z);
+						boolean snowy = layout.hasAtmosphere() && biome.getPrecipitationAt(surface, sea) == Biome.Precipitation.SNOW;
+						int rgb = body != null && body.custom() == null ? 0xA6A39D : color(biome, surface, sea, water, sea - floor, snowy);
+						writeNode(out, top - layout.surfaceY, rgb, snowy);
 					}
 				}
 			}
@@ -162,22 +165,36 @@ public final class PlanetMap {
 	}
 
 	/** The color of a node as 0xRRGGBB. */
-	private static int color(Biome biome, int x, int z, int aboveSea, boolean water, int depth) {
+	static int color(Biome biome, BlockPos surface, int sea, boolean water, int depth, boolean snowy) {
 		float temperature = biome.getBaseTemperature();
 		if (water) {
 			float shade = Mth.clamp(1.0F - depth / 60.0F, 0.35F, 1.0F);
-			return scale(temperature <= 0.0F && depth < 4 ? 0xA8C8E8 : biome.getWaterColor() & 0xFFFFFF, shade);
+			return scale(waterTint(biome), shade);
 		}
-		if (aboveSea > SNOW_ABOVE || temperature <= COLD) {
-			return 0xF2F6F8;
+		int land = !biome.hasPrecipitation() && temperature >= 1.0F
+			? 0xD0B782 : biome.getGrassColor(surface.getX(), surface.getZ()) & 0xFFFFFF;
+		int height = surface.getY() - sea;
+		int shaded = mix(land, ROCK_TINT, Mth.clamp((height - 65.0F) / 66.0F, 0.0F, 1.0F));
+		if (snowy) {
+			float coverage = Mth.clamp(0.36F + 1.7F * (0.15F - temperature) + (height - 85) * 0.003F, 0.25F, 0.88F);
+			return mix(shaded, SNOW_TINT, coverage);
 		}
-		if (aboveSea > STONE_ABOVE) {
-			return 0x8A8A8A;
-		}
-		if (!biome.hasPrecipitation() && temperature >= 1.0F) {
-			return 0xD8C690;
-		}
-		return biome.getGrassColor(x, z) & 0xFFFFFF;
+		return shaded;
+	}
+
+	static int waterTint(Biome biome) {
+		return mix(OCEAN_TINT, biome.getWaterColor(), 0.46F);
+	}
+
+	static int snowTint() {
+		return SNOW_TINT;
+	}
+
+	private static int mix(int from, int to, float fraction) {
+		int r = Math.round(Mth.lerp(fraction, from >> 16 & 255, to >> 16 & 255));
+		int g = Math.round(Mth.lerp(fraction, from >> 8 & 255, to >> 8 & 255));
+		int b = Math.round(Mth.lerp(fraction, from & 255, to & 255));
+		return r << 16 | g << 8 | b;
 	}
 
 	private static int scale(int rgb, float factor) {

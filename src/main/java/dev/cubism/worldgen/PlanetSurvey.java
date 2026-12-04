@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -134,8 +135,13 @@ public final class PlanetSurvey extends SavedData {
 			pos.setY(pos.getY() - 1);
 		}
 		int height = y + 1 - grid.surfaceY;
-		boolean cold = chunk.getNoiseBiome(x >> 2, y >> 2, z >> 2).value().getBaseTemperature() <= 0.15F;
-		int rgb = color == MapColor.NONE ? 0x292929 : color.col;
+		Biome biome = chunk.getNoiseBiome(x >> 2, y >> 2, z >> 2).value();
+		boolean cold = grid.hasAtmosphere() && biome.getPrecipitationAt(pos, level.getSeaLevel()) == Biome.Precipitation.SNOW;
+		int rgb = color == MapColor.NONE ? 0x292929
+			: color == MapColor.WATER ? PlanetMap.waterTint(biome)
+			: color == MapColor.SNOW ? PlanetMap.snowTint()
+			: color == MapColor.GRASS ? biome.getGrassColor(x, z) & 0xFFFFFF
+			: color.col;
 		byte flags = (byte) (PlanetMap.SURVEYED | (cold ? 1 : 0));
 		int index = (face * PlanetMap.NODES + u) * PlanetMap.NODES + v;
 		Identifier id = grid.gridId();

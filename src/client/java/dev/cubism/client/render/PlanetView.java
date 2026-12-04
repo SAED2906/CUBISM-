@@ -219,7 +219,7 @@ public final class PlanetView {
 						allSurveyed &= surveyed[face][corner];
 					}
 					top[face][i * cells + j] = nodeHeight[face][lowest] - (allSurveyed ? 1 : SINK);
-					cellColor[face][i * cells + j] = 0xFF000000 | nodeColor[face][lowest];
+					cellColor[face][i * cells + j] = cellTint(nodeColor[face], lowest, corners);
 				}
 			}
 		}
@@ -289,6 +289,19 @@ public final class PlanetView {
 			buffer.close();
 			throw error;
 		}
+	}
+
+	private static int cellTint(int[] colors, int lowest, int[] corners) {
+		int rgb = 0xFF000000;
+		// Give the supporting sample half the weight and use its neighbours to soften hard colour boundaries.
+		for (int shift = 0; shift <= 16; shift += 8) {
+			int total = 4 * (colors[lowest] >> shift & 255);
+			for (int corner : corners) {
+				total += colors[corner] >> shift & 255;
+			}
+			rgb |= (total / 8) << shift;
+		}
+		return rgb;
 	}
 
 	private static void fillTexture(SeamLayout layout, int[][] top, boolean[][] nodeCold) {

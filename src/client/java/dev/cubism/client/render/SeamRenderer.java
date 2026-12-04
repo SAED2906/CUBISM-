@@ -66,6 +66,7 @@ public final class SeamRenderer {
 	private static final LongOpenHashSet pendingChunks = new LongOpenHashSet();
 	private static final Long2ObjectMap<SeamSection> sections = new Long2ObjectOpenHashMap<>();
 	private static final LongLinkedOpenHashSet dirtySections = new LongLinkedOpenHashSet();
+	private static final LongLinkedOpenHashSet immediateSections = new LongLinkedOpenHashSet();
 	/**
 	 * Meshes that change owner when the camera crosses a seam, so the terrain shows while the new owner compiles.
 	 * {@code handover} keeps seam meshes until the vanilla view area has a section at their position.
@@ -412,11 +413,14 @@ public final class SeamRenderer {
 		}
 	}
 
-	public static void markDirty(int sectionX, int sectionY, int sectionZ, boolean urgent) {
+	public static void markDirty(int sectionX, int sectionY, int sectionZ, boolean urgent, boolean playerEdit) {
 		if (SeamClient.SODIUM) {
 			return;
 		}
 		long node = SectionPos.asLong(sectionX, sectionY, sectionZ);
+		if (playerEdit && (sections.containsKey(node) || chunks.contains(ChunkPos.pack(sectionX, sectionZ)))) {
+			immediateSections.add(node);
+		}
 		if (sections.containsKey(node)) {
 			// While chunks load, light updates keep hundreds of sections in the queue. A changed block would wait
 			// behind them, so its section goes first.
@@ -447,6 +451,7 @@ public final class SeamRenderer {
 		}
 		sections.clear();
 		dirtySections.clear();
+		immediateSections.clear();
 		releaseKept(true);
 		bridging.clear();
 		pendingChunks.clear();
@@ -852,8 +857,19 @@ public final class SeamRenderer {
 
 	private static void compileDirtySections(ClientLevel level) {
 		RenderRegionCache cache = new RenderRegionCache();
+		// One immediate compile per frame keeps a local placement responsive without blocking bulk mesh updates.
+		while (!immediateSections.isEmpty()) {
+			long node = immediateSections.removeFirstLong();
+			SeamSection section = sections.get(node);
+			if (section != null) {
+				dirtySections.remove(node);
+				section.compileSync(cache.createRegion(level, node));
+				break;
+			}
+		}
 		for (int i = 0; i < COMPILES_PER_FRAME && !dirtySections.isEmpty(); i++) {
 			long node = dirtySections.removeFirstLong();
+			immediateSections.remove(node);
 			SeamSection section = sections.get(node);
 			if (section != null) {
 				LoadTraceClient.count("compile.seam");
