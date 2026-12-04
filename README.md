@@ -1,8 +1,8 @@
 <img src="src/main/resources/assets/cubism/icon.png" width="128" alt="Cubism logo">
 
-# Cubism
+# Cubism Extended
 
-Cubism is a Minecraft mod that makes the overworld a finite cube planet in space.
+Cubism Extended is based on **Cubism by Coolpick**, the Minecraft mod that makes the overworld a finite cube planet in space. [Original Cubism project and downloads](https://www.curseforge.com/minecraft/mc-mods/cubism).
 
 Each of the six faces is a full Minecraft world. When you walk over an edge, gravity turns and you stand on the next face. Above the build height, you can float into space and see the whole planet. Overworld and Nether supported, End not yet supported.
 
@@ -16,6 +16,20 @@ Each of the six faces is a full Minecraft world. When you walk over an edge, gra
 - Java 25
 
 To play, select the **Cubism** world type when you create a world. The mod must be on the server and on each client.
+
+## Install Cubism Extended
+
+1. Download [Coolpick's Cubism 0.2.0 for Minecraft 26.3](https://www.curseforge.com/minecraft/mc-mods/cubism/files/9975033). Keep the original JAR in your downloads folder.
+2. Extract the Cubism Extended build. It includes the Extended JAR, a patch and the patch installer.
+3. With Minecraft closed, remove any existing Cubism or Cubism Extended JARs from the instance's `mods` folder. From the extracted build directory, run the installer with Python 3.11 or later.
+
+   ```sh
+   python3 cubism_patch.py apply "/path/to/cubism-0.2.0.jar" "/path/to/instance/mods"
+   ```
+
+4. Copy the Extended JAR into the same `mods` folder. Install the same pair on the server and each client for multiplayer.
+
+The installer verifies the original download and creates a compatible Cubism JAR locally. Keep the original download outside the `mods` folder for future updates. Fabric loads the generated Cubism JAR as Extended's required dependency.
 
 ## Mod support
 
@@ -52,8 +66,6 @@ To write the load timeline on a dedicated server, start the server with `-Dcubis
 
 Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, their vector sum in shared coordinates, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle. Use `/cubegravity atmosphere` to compare Cubism’s atmospheric lighting with the vanilla sky.
 
-Install both the compatible **Cubism** base jar and the **Cubism Extended** add-on jar to play the solar system. Extended requires the Cubism build marked `0.2.0-space-api.2`. Both jars are published together by the build. Install both before opening an existing Extended world.
-
 Use `/moonorbit speed` to check the Moon’s orbit speed. Operators can set a multiplier from 0 to 16 with `/moonorbit speed <multiplier>`. Use 0 to pause, 1 for the default 40-minute orbit at 20 TPS, or 2 for twice the speed. Speed changes preserve the current orbital position and are saved with the world.
 
 Earth and the Moon move around a luminous cube Sun. Earth’s year lasts 2,400,000 game ticks. The world clock still controls Earth’s local day. Solar gravity pulls toward the Sun and grows stronger on approach. Solar glare and the warm light around the camera increase near the Sun, and players within 96 blocks of the solar surface catch fire.
@@ -68,7 +80,7 @@ Each body definition declares a stable block-storage range and its position in s
 2. Clone this repository.
 3. Run `./gradlew build`.
 
-The mod jar is in `build/libs`.
+The development JARs are in `build/libs`. The GitHub Actions download ships the add-on and a patch that players apply to Coolpick's release.
 
 To copy each build into the mods folder of a test instance, add this line to `~/.gradle/gradle.properties`:
 

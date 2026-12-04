@@ -4,6 +4,11 @@
 	"version": "${version}",
 	"name": "Cubism Extended",
 	"description": "Adds an orbiting cube Earth and Moon, solar gravity, and a luminous cube Sun to Cubism.",
+	"contributors": ["Coolpick (original Cubism)"],
+	"contact": {
+		"homepage": "https://github.com/SAED2906/CUBISM-",
+		"sources": "https://github.com/SAED2906/CUBISM-"
+	},
 	"license": "MIT",
 	"environment": "*",
 	"entrypoints": {
