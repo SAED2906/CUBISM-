@@ -3,6 +3,7 @@ package dev.cubism.time;
 import dev.cubism.CubismMod;
 import dev.cubism.mixin.time.AttributeTrackSamplerAccessor;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.SolarPrimary;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
@@ -55,11 +56,19 @@ public final class CubeTime {
 		double[] e = surfaceNormal(layout, x, y, z);
 		double ex = e[0], ey = e[1], ez = e[2];
 		int[] m = layout.rotation(face);
-		Vec3 normal = layout.pose(orbitTicks).toSpaceDirection(new Vec3(
-			m[0] * ex + m[1] * ey + m[2] * ez, m[3] * ex + m[4] * ey + m[5] * ez, m[6] * ex + m[7] * ey + m[8] * ez));
-		double phase = Math.atan2(normal.x * V[0] + normal.y * V[1] + normal.z * V[2],
-			normal.x * U[0] + normal.y * U[1] + normal.z * U[2]);
-		return (int) Math.round(-phase / (2.0 * Math.PI) * DAY_TICKS);
+		Vec3 local = new Vec3(m[0] * ex + m[1] * ey + m[2] * ez,
+			m[3] * ex + m[4] * ey + m[5] * ez, m[6] * ex + m[7] * ey + m[8] * ez);
+		if (!layout.isCompanion()) {
+			double phase = Math.atan2(local.x * V[0] + local.y * V[1] + local.z * V[2],
+				local.x * U[0] + local.y * U[1] + local.z * U[2]);
+			return (int) Math.round(-phase / (2.0 * Math.PI) * DAY_TICKS);
+		}
+		var pose = layout.pose(orbitTicks);
+		Vec3 normal = pose.toSpaceDirection(local).normalize();
+		Vec3 sun = SolarPrimary.directionFrom(pose);
+		double rise = Math.acos(Math.clamp(normal.dot(sun) * Math.sqrt(1.5), -1.0, 1.0)) * DAY_TICKS / (2.0 * Math.PI);
+		double sign = sun.cross(new Vec3(AXIS[0], AXIS[1], AXIS[2])).dot(normal) >= 0.0 ? -1.0 : 1.0;
+		return (int) Math.round(NOON + sign * rise - (layout.solarTicks(orbitTicks) % DAY_TICKS));
 	}
 
 	/**
@@ -88,17 +97,14 @@ public final class CubeTime {
 	 * The rotation from the sky frame of vanilla, where the sun is at +Y, into the storage frame of a face. The stars
 	 * keep their place relative to the sun, and the moon is opposite to it.
 	 */
-	public static Matrix3f celestial(SeamLayout layout, int face, double ticks, double orbitTicks) {
-		double[] sun = sunDirection(ticks);
-		double[] side = new double[3];
-		side[0] = sun[1] * AXIS[2] - sun[2] * AXIS[1];
-		side[1] = sun[2] * AXIS[0] - sun[0] * AXIS[2];
-		side[2] = sun[0] * AXIS[1] - sun[1] * AXIS[0];
-		// A cube direction goes into the face frame with the transpose of the face rotation.
+	public static Matrix3f celestial(SeamLayout layout, int face, double orbitTicks) {
 		var pose = layout.pose(orbitTicks);
-		Vec3 localSide = pose.toLocalDirection(new Vec3(side[0], side[1], side[2]));
-		Vec3 localSun = pose.toLocalDirection(new Vec3(sun[0], sun[1], sun[2]));
-		Vec3 localAxis = pose.toLocalDirection(new Vec3(AXIS[0], AXIS[1], AXIS[2]));
+		Vec3 sun = SolarPrimary.directionFrom(pose);
+		Vec3 side = sun.cross(new Vec3(AXIS[0], AXIS[1], AXIS[2])).normalize();
+		Vec3 axis = side.cross(sun);
+		Vec3 localSide = pose.toLocalDirection(side);
+		Vec3 localSun = pose.toLocalDirection(sun);
+		Vec3 localAxis = pose.toLocalDirection(axis);
 		int[] m = layout.rotation(face);
 		Matrix3f result = new Matrix3f();
 		for (int row = 0; row < 3; row++) {
@@ -107,16 +113,6 @@ public final class CubeTime {
 			result.setRowColumn(row, 2, (float) (m[row] * localAxis.x + m[3 + row] * localAxis.y + m[6 + row] * localAxis.z));
 		}
 		return result;
-	}
-
-	/** The direction from the cube toward the sun at a clock time, in cube coordinates. */
-	public static double[] sunDirection(double ticks) {
-		double angle = (ticks - NOON) / DAY_TICKS * 2.0 * Math.PI;
-		double[] sun = new double[3];
-		for (int i = 0; i < 3; i++) {
-			sun[i] = Math.cos(angle) * U[i] + Math.sin(angle) * V[i];
-		}
-		return sun;
 	}
 
 	/** Ticks until the next local morning at a position, when sleepers wake. */

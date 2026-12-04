@@ -43,7 +43,7 @@ public record SolarSystem(CelestialBody home, List<CelestialBody> companions) {
 		SolarSystem initial = root.gravity.solarSystem();
 		var others = new java.util.ArrayList<CelestialBody>();
 		if (layout != root) {
-			others.add(initial.home().at(observer.toLocal(Vec3.ZERO)));
+			others.add(initial.home().at(observer.toLocal(root.pose(ticks).center())));
 		}
 		for (int i = 0; i < root.grids().size(); i++) {
 			SeamLayout grid = root.grids().get(i);

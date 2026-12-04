@@ -42,6 +42,13 @@ vec2 atmosphereInterval(vec3 camera, vec3 direction, float halfExtent) {
 void main() {
 #ifdef SPACE
     fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+#elif defined(SUN_GLOW)
+    vec3 ray = normalize(faceDirection);
+    float spread = 0.02 + 1.2 * ColorModulator.x;
+    float separation = max(0.0, 1.0 - dot(ray, normalize(ModelOffset)));
+    float light = exp(-separation / (spread * spread)) * (0.24 + 0.65 * ColorModulator.y);
+    light = max(light, 0.20 * ColorModulator.y);
+    fragColor = vec4(vec3(1.0, 0.62, 0.19) * light, light);
 #else
     vec3 view = normalize(faceDirection);
     vec3 direction = mat3(TextureMat) * view;

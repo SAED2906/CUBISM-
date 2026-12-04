@@ -13,7 +13,7 @@ public final class CubeGravity {
 	private final SolarSystem solarSystem;
 	private volatile @Nullable TimedSystem recentSystem;
 
-	private record TimedSystem(double ticks, MoonOrbit.Clock clock, SolarSystem system) {}
+	private record TimedSystem(double ticks, double solarTicks, MoonOrbit.Clock clock, SolarSystem system) {}
 
 	CubeGravity(SeamLayout layout) {
 		this(layout, SolarSystem.forLayout(layout));
@@ -30,12 +30,13 @@ public final class CubeGravity {
 
 	public SolarSystem solarSystem(double ticks) {
 		MoonOrbit.Clock clock = this.layout.moonClock();
+		double solarTicks = this.layout.solarTicks(ticks);
 		TimedSystem cached = this.recentSystem;
-		if (cached != null && cached.ticks() == ticks && cached.clock() == clock) {
+		if (cached != null && cached.ticks() == ticks && cached.solarTicks() == solarTicks && cached.clock() == clock) {
 			return cached.system();
 		}
 		SolarSystem system = SolarSystem.at(this.layout, this.solarSystem, ticks);
-		this.recentSystem = new TimedSystem(ticks, clock, system);
+		this.recentSystem = new TimedSystem(ticks, solarTicks, clock, system);
 		return system;
 	}
 

@@ -20,6 +20,7 @@ import dev.cubism.cube.CelestialBody;
 import dev.cubism.cube.CelestialPose;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.SolarPrimary;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -76,6 +77,14 @@ public final class CubeSky {
 			.build()
 	);
 
+	private static final RenderPipeline SUN_GLOW = RenderPipelines.register(
+		RenderPipeline.builder(SNIPPET)
+			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/sun_glow"))
+			.withShaderDefine("SUN_GLOW")
+			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
+			.build()
+	);
+
 	private static @Nullable GpuBuffer box;
 	private static @Nullable DynamicTexture table;
 	private static @Nullable SeamLayout paletteLayout;
@@ -88,7 +97,7 @@ public final class CubeSky {
 	private static final Matrix4f FRAME = new Matrix4f();
 	private static final Vector3f SUN = new Vector3f();
 	private static final Vector3f AIR_SUN = new Vector3f();
-	private static Vec3 spaceSun = Vec3.ZERO;
+	private static Vec3 spaceCamera = Vec3.ZERO;
 	private static CelestialPose cameraPose = CelestialPose.IDENTITY;
 	private static double orbitTicks;
 	private static final Matrix4f AIR_FRAME = new Matrix4f();
@@ -349,8 +358,7 @@ public final class CubeSky {
 			fogClear = 1.0F;
 		}
 		CUBE_FROM_FEET.set(FRAME).m33(1.0F);
-		double[] sun = CubeTime.sunDirection(ticks);
-		spaceSun = new Vec3(sun[0], sun[1], sun[2]);
+		spaceCamera = cameraPose.toSpace(new Vec3(cubeX, cubeY, cubeZ));
 		setSun(SUN, cameraPose);
 
 		// The atmospheric shell stays at its body's origin when the camera changes storage frames.
@@ -384,7 +392,7 @@ public final class CubeSky {
 	}
 
 	private static void setSun(Vector3f result, CelestialPose pose) {
-		Vec3 direction = pose.toLocalDirection(spaceSun);
+		Vec3 direction = pose.toLocalDirection(SolarPrimary.directionFrom(pose));
 		result.set(direction.x, direction.y, direction.z);
 	}
 
@@ -437,6 +445,17 @@ public final class CubeSky {
 	/** Draws black space, for the stars that the caller draws next. */
 	public static void renderSpace(RenderPass renderPass) {
 		draw(renderPass, SPACE, "Cube space", FRAME, new Vector4f(), SUN);
+	}
+
+	/** The cube and its halo use the camera-to-Sun vector so the Sun has parallax in space. */
+	public static void renderSun(RenderPass pass) {
+		Vec3 faceDirection = cameraPose.toLocalDirection(spaceCamera.reverse().normalize());
+		Vector3f ray = new Matrix3f(FRAME).transpose().transform((float) faceDirection.x, (float) faceDirection.y,
+			(float) faceDirection.z, new Vector3f());
+		float exposure = SolarPrimary.exposure(spaceCamera);
+		float size = (float) (SolarPrimary.RADIUS / Math.max(SolarPrimary.RADIUS, spaceCamera.length()));
+		draw(pass, SUN_GLOW, "Solar glare", FRAME, new Vector4f(size, exposure, 0.0F, 0.0F), ray);
+		SolarView.draw(pass, bodyFrame(CelestialPose.IDENTITY, spaceCamera), exposure);
 	}
 
 	/** Draws the air over the space and stars. */

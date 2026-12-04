@@ -74,6 +74,9 @@ public class CubismClient implements ClientModInitializer {
 			}
 			SeamLayout.setClient(overworld, payload.cubeNether() ? SeamLayout.nether(overworld) : null, companions);
 			ClientLevel level = context.client().level;
+			if (level != null) {
+				overworld.bindSolarLevel(level);
+			}
 			SeamClient.layout = level == null ? null
 				: SeamLayout.at(level, (SeamClient.viewCenterX << 4) + 8, (SeamClient.viewCenterZ << 4) + 8);
 		});
@@ -96,6 +99,9 @@ public class CubismClient implements ClientModInitializer {
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {
 			SeamRenderer.clear();
 			SeamClient.layout = SeamLayout.of(level);
+			if (SeamClient.layout != null) {
+				SeamClient.layout.bindSolarLevel(level);
+			}
 		});
 
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.MovingBlockPayload.TYPE, (payload, context) -> {

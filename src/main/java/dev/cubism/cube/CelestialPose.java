@@ -37,6 +37,23 @@ public final class CelestialPose {
 		return new CelestialPose(center, axis.cross(center).scale(rate), axis, angle, rate);
 	}
 
+	static CelestialPose orbitingEarth(double radius, double orbitalTicks, double solarTicks, double solarRate) {
+		Vec3 axis = new Vec3(1, 1, 1).normalize();
+		Vec3 noon = new Vec3(-1, 2, -1).normalize();
+		double rate = 2.0 * Math.PI / SolarPrimary.EARTH_YEAR;
+		double angle = (orbitalTicks % SolarPrimary.EARTH_YEAR) * rate;
+		Vec3 center = rotate(noon.scale(-radius), axis, Math.sin(angle), Math.cos(angle));
+		double day = ((solarTicks - 6000.0) % 24_000.0) * (2.0 * Math.PI / 24_000.0);
+		return new CelestialPose(center, axis.cross(center).scale(rate), axis, angle - day,
+			rate - solarRate * (2.0 * Math.PI / 24_000.0));
+	}
+
+	/** Adds the parent orbit's translation and linear velocity, leaving these axes independent of the parent's spin. */
+	CelestialPose around(CelestialPose parent) {
+		return new CelestialPose(this.center.add(parent.center), this.velocity.add(parent.velocity), this.axis,
+			Math.atan2(this.sin, this.cos), this.rate);
+	}
+
 	public Vec3 center() {
 		return this.center;
 	}

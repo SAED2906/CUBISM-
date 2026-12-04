@@ -2,6 +2,10 @@ package dev.cubism.client.mixin.sky;
 
 import dev.cubism.client.render.FaceLightmaps;
 import net.minecraft.client.Minecraft;
+import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.SolarPrimary;
+import net.minecraft.util.Mth;
+import org.joml.Vector3f;
 import net.minecraft.client.renderer.LightmapRenderStateExtractor;
 import net.minecraft.client.renderer.state.LightmapRenderState;
 import org.spongepowered.asm.mixin.Final;
@@ -24,6 +28,18 @@ public abstract class LightmapExtractorMixin {
 	private void cubism$faces(LightmapRenderState state, float partialTicks, CallbackInfo ci) {
 		if (!state.needsUpdate || FaceLightmaps.extracting() || this.minecraft.level == null) {
 			return;
+		}
+		var camera = this.minecraft.gameRenderer.mainCamera().position();
+		SeamLayout layout = SeamLayout.at(this.minecraft.level, Mth.floor(camera.x), Mth.floor(camera.z));
+		if (layout != null && layout.hasSpace()) {
+			int region = layout.regionAt(Mth.floor(camera.x), Mth.floor(camera.z));
+			if (region == SeamLayout.SPACE) {
+				double ticks = this.minecraft.level.getGameTime() + partialTicks;
+				float exposure = SolarPrimary.exposure(layout.pose(ticks).toSpace(layout.cubeOffset(region, camera.x, camera.y, camera.z)));
+				if (exposure > 0.0F) {
+					state.ambientColor = new Vector3f(state.ambientColor).add(exposure, 0.68F * exposure, 0.33F * exposure);
+				}
+			}
 		}
 		FaceLightmaps.extract(this.minecraft.level, state, (face, probe) -> {
 			this.needsUpdate = true;

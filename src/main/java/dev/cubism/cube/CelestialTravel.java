@@ -45,7 +45,7 @@ public final class CelestialTravel {
 			}
 			for (SeamLayout grid : home.grids()) {
 				double range = grid.radius + ARRIVAL_ALTITUDE;
-				if (boxLevel(grid.pose(ticks).toLocal(local)) <= range) {
+				if (boxLevel(grid.pose(ticks).toLocal(home.pose(ticks).toSpace(local))) <= range) {
 					transfers.add(new Transfer(entity, level, source, grid, local));
 					break;
 				}

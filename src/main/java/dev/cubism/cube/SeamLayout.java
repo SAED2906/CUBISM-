@@ -84,9 +84,10 @@ public final class SeamLayout {
 	private final int firstFaceX;
 	private final @Nullable SeamLayout homeGrid;
 	private volatile @Nullable TimedPose recentPose;
+	private volatile @Nullable Level solarLevel;
 	private volatile MoonOrbit.Clock moonClock = MoonOrbit.Clock.DEFAULT;
 
-	private record TimedPose(double ticks, MoonOrbit.Clock clock, CelestialPose pose) {}
+	private record TimedPose(double ticks, double solarTicks, double solarRate, MoonOrbit.Clock clock, CelestialPose pose) {}
 	private final BlockPos spaceOrigin;
 	private final int spaceHalf;
 	private final List<SeamLayout> grids;
@@ -172,17 +173,45 @@ public final class SeamLayout {
 	}
 
 	public CelestialPose pose(double ticks) {
-		if (this.celestialWorld == null || this.homeGrid == null) {
+		if (!this.hasSpace()) {
 			return CelestialPose.IDENTITY;
 		}
 		MoonOrbit.Clock clock = this.moonClock();
+		double solarTicks = this.solarTicks(ticks);
+		double solarRate = this.solarRate();
 		TimedPose cached = this.recentPose;
-		if (cached != null && cached.ticks() == ticks && cached.clock() == clock) {
+		if (cached != null && cached.ticks() == ticks && cached.solarTicks() == solarTicks
+			&& cached.solarRate() == solarRate && cached.clock() == clock) {
 			return cached.pose();
 		}
-		CelestialPose pose = this.celestialWorld.pose(this.homeGrid, ticks, clock);
-		this.recentPose = new TimedPose(ticks, clock, pose);
+		CelestialPose pose = this.celestialWorld == null || this.homeGrid == null
+			? CelestialPose.orbitingEarth(SolarPrimary.orbitRadius(this), ticks, solarTicks, solarRate)
+			: this.celestialWorld.pose(this.homeGrid, ticks, clock).around(this.homeGrid.pose(ticks));
+		this.recentPose = new TimedPose(ticks, solarTicks, solarRate, clock, pose);
 		return pose;
+	}
+
+	private net.minecraft.world.clock.@Nullable ClockInstance solarClock() {
+		Level level = this.systemRoot().solarLevel;
+		return level == null ? null : level.dimensionType().defaultClock().map(level.clockManager()::getInstance).orElse(null);
+	}
+
+	public double solarTicks(double ticks) {
+		Level level = this.systemRoot().solarLevel;
+		var clock = this.solarClock();
+		return clock == null || level == null ? ticks : clock.totalTicks() + (ticks - level.getGameTime()) * this.solarRate();
+	}
+
+	private double solarRate() {
+		var clock = this.solarClock();
+		return clock == null ? 1.0 : clock.isPaused() ? 0.0 : clock.rate();
+	}
+
+	/** The cube's default world clock controls Earth rotation and its local day. */
+	public void bindSolarLevel(Level level) {
+		if (level.dimension() == Level.OVERWORLD) {
+			this.systemRoot().solarLevel = level;
+		}
 	}
 
 	public MoonOrbit.Clock moonClock() {
@@ -301,6 +330,7 @@ public final class SeamLayout {
 		SeamLayout layout = of(level);
 		if (layout != null) {
 			SERVER_LEVELS.put(level.dimension(), layout);
+			layout.bindSolarLevel(level);
 			GridWorldgen.register(level, layout);
 		}
 	}

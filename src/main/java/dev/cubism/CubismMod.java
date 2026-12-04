@@ -88,6 +88,7 @@ public class CubismMod implements ModInitializer {
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			SeamCrossing.tick(level);
 			CelestialTravel.tick(level);
+			dev.cubism.cube.SolarPrimary.tick(level);
 			if (level.getGameTime() % SeamTrackingView.REFRESH_TICKS == 0) {
 				SeamTrackingView.refreshTickets(level);
 			}

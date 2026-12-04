@@ -52,7 +52,7 @@ public abstract class SkyRendererMixin {
 			ClockInstance instance = level.clockManager().getInstance(clock);
 			double ticks = instance.totalTicks() + (instance.isPaused() ? 0.0F : partialTicks * instance.rate());
 			double orbitTicks = level.getGameTime() + partialTicks;
-			cubism$celestial = CubeTime.celestial(layout, layout.regionOfX(Mth.floor(camera.position().x)), ticks, orbitTicks);
+			cubism$celestial = CubeTime.celestial(layout, layout.regionOfX(Mth.floor(camera.position().x)), orbitTicks);
 			CubeSky.setCelestial(cubism$celestial);
 			net.minecraft.world.entity.Entity body = camera.entity();
 			CubeSky.extract(level, camera.position(), body == null ? camera.position() : dev.cubism.client.CubeFlight.timeFocus(body, partialTicks), ticks, orbitTicks);
@@ -77,6 +77,7 @@ public abstract class SkyRendererMixin {
 		PoseStack poseStack = new PoseStack();
 		poseStack.rotate(new Quaternionf().setFromNormalized(celestial));
 		this.renderStars(renderPass, CubeSky.starMax(), poseStack);
+		CubeSky.renderSun(renderPass);
 		CubeSky.renderAir(renderPass);
 	}
 
@@ -92,6 +93,9 @@ public abstract class SkyRendererMixin {
 	) {
 		original.call(renderer, renderPass, poseStack, sunAngle, moonAngle, starAngle, moonPhase, rainBrightness, starBrightness);
 		if (cubism$celestial != null && CubeSky.active()) {
+			if (!CubeSky.customSky() || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
+				CubeSky.renderSun(renderPass);
+			}
 			if (SeamClient.IRIS && CubeShaderPatch.packInUse() && !CubeSky.hasAtmosphere()) {
 				CubeSky.renderAir(renderPass);
 			}
@@ -104,6 +108,13 @@ public abstract class SkyRendererMixin {
 		if (cubism$celestial == null || !CubeSky.active() || !CubeSky.customSky()
 			|| SeamClient.IRIS && CubeShaderPatch.packInUse()) {
 			original.call(renderer, renderPass, starBrightness, poseStack);
+		}
+	}
+
+	@WrapOperation(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSun(Lcom/mojang/renderpearl/api/commands/RenderPass;FLcom/mojang/blaze3d/vertex/PoseStack;)V"))
+	private void cubism$replaceSun(SkyRenderer renderer, RenderPass renderPass, float brightness, PoseStack poseStack, Operation<Void> original) {
+		if (cubism$celestial == null || !CubeSky.active()) {
+			original.call(renderer, renderPass, brightness, poseStack);
 		}
 	}
 
