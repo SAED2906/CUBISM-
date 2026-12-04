@@ -7,6 +7,8 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
 import dev.cubism.seam.SeamCrossing;
+import dev.cubism.end.EndPillarGrids;
+import dev.cubism.end.EndPlanet;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.util.Mth;
@@ -35,7 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Mixin(Entity.class)
-public abstract class EntityMixin implements GravityEntityAccess {
+public abstract class EntityMixin implements GravityEntityAccess, dev.cubism.end.PillarMotionAccess {
 	/** The same gap as for living entities: no edge pull with ground this close along it. */
 	@Unique private static final double EDGE_GRAVITY_GROUND_GAP = 3.0;
 	/** Room under a step down for the fall of the tick, so that a drop of exactly the step height still counts. */
@@ -59,9 +61,16 @@ public abstract class EntityMixin implements GravityEntityAccess {
 
 	/** Whether the entity stood on the ground when its current move started. */
 	@Unique private boolean cubism$wasOnGround;
+	@Unique private int cubism$pillarMoveTick = Integer.MIN_VALUE;
+	@Unique private boolean cubism$resolvingPillarMotion;
 	/** Face region where the last fall started, as {@code LivingEntityMixin} keeps it for living entities. */
 	@Unique private int cubism$airStartFace = -1;
 	@Unique private int cubism$spaceFace = -1;
+
+	@Override
+	public boolean cubism$resolvingPillarMotion() {
+		return this.cubism$resolvingPillarMotion;
+	}
 
 	@Override
 	public int cubism$spaceFace() {
@@ -142,6 +151,29 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	@Inject(method = "move", at = @At("HEAD"))
 	private void cubism$rememberGround(MoverType moverType, Vec3 delta, CallbackInfo ci) {
 		this.cubism$wasOnGround = this.onGround();
+		Entity self = (Entity) (Object) this;
+		if (moverType != MoverType.SELF || this.noPhysics || this.isPassenger()
+			|| this.cubism$pillarMoveTick == self.tickCount) {
+			return;
+		}
+		this.cubism$pillarMoveTick = self.tickCount;
+		SeamLayout layout = SeamLayout.of(self);
+		int face = layout == null || !layout.gridId().equals(EndPlanet.ID) ? -1
+			: SeamInteraction.regionFace(layout, this.position.x, this.position.z);
+		if (face < 0) {
+			return;
+		}
+		Vec3 carry = EndPillarGrids.carry(layout, face, this.getBoundingBox(), this.level.getGameTime());
+		if (carry.lengthSqr() > 1e-12) {
+			// Resolve the platform's displacement against other blocks. Its own side may already overlap the entity.
+			this.cubism$resolvingPillarMotion = true;
+			try {
+				Vec3 allowed = this.collide(carry);
+				this.setPos(this.position.x + allowed.x, this.position.y + allowed.y, this.position.z + allowed.z);
+			} finally {
+				this.cubism$resolvingPillarMotion = false;
+			}
+		}
 	}
 
 	/**
@@ -219,8 +251,9 @@ public abstract class EntityMixin implements GravityEntityAccess {
 		SeamLayout layout = source == null ? null : SeamLayout.of(source);
 		Vec3 center = box.getCenter();
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, center.x, center.z);
-		if (face >= 0 && layout.gridId().equals(dev.cubism.end.EndPlanet.ID)) {
-			colliders = dev.cubism.end.EndPillarGrids.addCollisions(layout, face, box, level.getGameTime(), colliders);
+		if (face >= 0 && layout.gridId().equals(EndPlanet.ID)
+			&& !((dev.cubism.end.PillarMotionAccess) source).cubism$resolvingPillarMotion()) {
+			colliders = EndPillarGrids.addCollisions(layout, face, box, level.getGameTime(), colliders);
 		}
 		if (face < 0 || face == SeamLayout.SPACE && layout.isCompanion()) {
 			return colliders;

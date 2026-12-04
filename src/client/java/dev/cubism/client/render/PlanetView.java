@@ -432,7 +432,7 @@ public final class PlanetView {
 			int[] m = this.layout.rotation(face);
 			return new float[] {
 				(float) (m[0] * x + m[1] * y + m[2] * z),
-				(float) (m[3] * x + m[4] * y + m[5] * z),
+				(float) ((m[3] * x + m[4] * y + m[5] * z) * this.layout.polarScale()),
 				(float) (m[6] * x + m[7] * y + m[8] * z)
 			};
 		}

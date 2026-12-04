@@ -421,7 +421,6 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			GridWorldgen binding = GridWorldgen.of(grid);
 			long seed = carverRegion != null ? carverRegion.getSeed() : binding == null ? 0 : binding.seed();
 			cubism$fillPlanet(chunk, grid, terrain, seed);
-			clearOutsideWedge(chunk, grid);
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 			return;
 		}
@@ -476,6 +475,9 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		var noise = terrain.noise().orElse(null);
 		double relief = noise == null ? 0 : noise.amplitude();
 		int[] body = new int[3];
+		double polarScale = layout.polarScale();
+		int rounding = layout.edgeRounding();
+		int centreY = layout.offsetY(0);
 		double[] surface = new double[3];
 		for (int x = 0; x < 16; x++) {
 			for (int z = 0; z < 16; z++) {
@@ -485,12 +487,20 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 				}
 				int face = layout.faceIndexAt(sx);
 				int elevation = terrain.elevation(face, sx - layout.offsetX(face), sz);
-				for (int y = chunk.getMinY(); y <= Math.min(chunk.getMaxY() - 1, layout.surfaceY + elevation + (int) Math.ceil(relief)); y++) {
-					double depth = layout.depthAt(sx, y, sz) + elevation;
+				layout.toCube(face, sx, centreY, sz, body);
+				if (layout.terrainDistance(body[0], body[1] - centreY, body[2]) >= elevation + relief) {
+					continue;
+				}
+				int top = Math.min(chunk.getMaxY() - 1, layout.surfaceY + elevation + (int) Math.ceil(relief));
+				for (int y = Math.max(chunk.getMinY(), centreY); y <= top; y++) {
+					layout.toCube(face, sx, y, sz, body);
+					if (layout.ownerFace(body[0], body[1], body[2]) != face) {
+						continue;
+					}
+					double bodyY = (body[1] - centreY) / polarScale;
+					double depth = -CubePlanetMath.roundedCubeDistance(body[0], bodyY, body[2], layout.radius, rounding) + elevation;
 					if (noise != null && depth > -relief && depth <= relief + 5) {
-						layout.toCube(face, sx, y, sz, body);
-						CubePlanetMath.roundedCubeSurfacePoint(body[0], body[1] - layout.offsetY(face), body[2],
-							layout.radius, layout.edgeRounding(), surface);
+						CubePlanetMath.roundedCubeSurfacePoint(body[0], bodyY, body[2], layout.radius, rounding, surface);
 						depth += noise.height(seed, surface[0], surface[1], surface[2]);
 					}
 					if (depth > 0.0) {

@@ -548,7 +548,11 @@ public final class CubeSky {
 	}
 
 	private static void renderBody(RenderPass renderPass, SeamLayout layout, CelestialPose pose, Vec3 local) {
-		double altitude = CubePlanetMath.roundedCubeDistance(local.x, local.y, local.z, layout.radius, layout.edgeRounding());
+		double altitude = layout.terrainDistance(local.x, local.y, local.z);
+		float visibility = layout.gridId().equals(dev.cubism.end.EndPlanet.ID) ? EndCloak.visibility(local.length()) : 1;
+		if (visibility <= 0) {
+			return;
+		}
 		// Distance is measured from this body in every camera frame. Terrain passes cover the backdrop wherever they
 		// have geometry, and the backdrop fades out close to the surface, where a coarse column can obscure a skyline.
 		double near = layout == cameraGrid && SeamClient.VOXY ? 128.0 : 16.0;
@@ -557,7 +561,7 @@ public final class CubeSky {
 		if (mesh == null) {
 			return;
 		}
-		Matrix4f frame = bodyFrame(pose, local);
+		Matrix4f frame = bodyFrame(pose, local).m03((float) layout.polarScale()).m13(visibility);
 		Vector3f sun = new Vector3f();
 		setSun(sun, pose, layout);
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(

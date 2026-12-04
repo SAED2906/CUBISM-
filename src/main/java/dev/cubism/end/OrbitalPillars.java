@@ -79,7 +79,8 @@ public final class OrbitalPillars {
 	}
 
 	public static List<EndCrystal> crystals(ServerLevel level, BlockPos origin) {
-		return level.getEntitiesOfClass(EndCrystal.class, new AABB(origin).inflate(96, 128, 96),
+		int reach = EndPillarGrids.ORBIT_RADIUS + 8;
+		return level.getEntitiesOfClass(EndCrystal.class, new AABB(origin).inflate(reach, 128, reach),
 			crystal -> crystal.isAlive() && isOrbital(crystal) && slot(crystal) >= 0);
 	}
 

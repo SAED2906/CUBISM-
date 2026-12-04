@@ -11,6 +11,7 @@ import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeClouds;
 import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.client.render.EndPillarRenderer;
+import dev.cubism.client.render.EndCloak;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.CloudStatus;
@@ -88,6 +89,9 @@ public abstract class LevelRendererMixin {
 		ChunkSectionsToRender draws, ChunkSectionLayerGroup group, RenderPass pass, GpuSampler sampler, GpuTextureView atlas, boolean wireframe,
 		Operation<Void> original
 	) {
+		if (EndCloak.useSkyMesh(this.levelRenderState.cameraRenderState.pos)) {
+			return;
+		}
 		original.call(draws, group, pass, sampler, atlas, wireframe);
 		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
 			original.call(seam, group, pass, sampler, atlas, wireframe);
@@ -102,6 +106,9 @@ public abstract class LevelRendererMixin {
 		ChunkSectionsToRender draws, GpuSampler sampler, OitStage stage, OitRenderPassProvider.Parameters params, GpuTextureView atlas,
 		GpuTextureView lightmap, Operation<Void> original
 	) {
+		if (EndCloak.useSkyMesh(this.levelRenderState.cameraRenderState.pos)) {
+			return;
+		}
 		original.call(draws, sampler, stage, params, atlas, lightmap);
 		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
 			original.call(seam, sampler, stage, params, atlas, lightmap);
@@ -177,14 +184,22 @@ public abstract class LevelRendererMixin {
 			return;
 		}
 		poseStack.pushPose();
-		SeamRenderer.applyMotion(poseStack, motion, camera.pos, true);
+		Vec3 relative = SeamInteraction.move(motion, new Vec3(state.x, state.y, state.z)).subtract(camera.pos);
+		Quaternionf rotation = SeamRenderer.motionRotation(motion);
+		// Resolve the remote chart and subtract the camera in double precision before entering the pose stack.
+		poseStack.translate(relative.x, relative.y, relative.z);
+		poseStack.rotate(rotation);
+		Quaternionf inverse = rotation.conjugate(new Quaternionf());
+		poseStack.last().normal().rotate(inverse);
 		SeamRenderer.keepOwnLight(poseStack, state.x, state.y + state.boundingBoxHeight / 2.0, state.z);
-		// Name tags and sprites turn to face the camera inside the moved pose, so they get the camera turned back.
 		Quaternionf orientation = new Quaternionf(camera.orientation);
-		camera.orientation.set(SeamRenderer.motionRotation(motion).conjugate().mul(orientation));
-		original.call(dispatcher, state, camera, state.x, state.y, state.z, poseStack, output);
-		camera.orientation.set(orientation);
-		poseStack.popPose();
+		camera.orientation.set(inverse.mul(orientation));
+		try {
+			original.call(dispatcher, state, camera, 0.0, 0.0, 0.0, poseStack, output);
+		} finally {
+			camera.orientation.set(orientation);
+			poseStack.popPose();
+		}
 	}
 
 	/** In the cube, one cloud layer per face, which fold over the edges, in place of the one flat layer of vanilla. */

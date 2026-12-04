@@ -336,6 +336,10 @@ public final class VoxyFaces {
 
 	private static void addGridViews(VoxyRenderSystem system, Deferred anchor, ViewParameters params, SeamLayout grid,
 		Vec3 camera, Matrix4f cubeView, int submitted) {
+		if (grid.gridId().equals(dev.cubism.end.EndPlanet.ID)
+			&& camera.lengthSqr() >= dev.cubism.client.render.EndCloak.TERRAIN_LIMIT * dev.cubism.client.render.EndCloak.TERRAIN_LIMIT) {
+			return;
+		}
 		for (int face = 0; face < FACES; face++) {
 			if ((submitted & (1 << face)) != 0 || !grid.faceCanBeSeen(face, camera)) {
 				continue;
@@ -368,6 +372,9 @@ public final class VoxyFaces {
 	 * face. All draws of Voxy wait until the opaque terrain of every face is drawn. Returns true when the draw waits.
 	 */
 	public static boolean defer(VoxyRenderSystem system, Viewport<?> viewport, int depth, int color) {
+		if (!drawingDeferred && dev.cubism.client.render.EndCloak.useSkyMesh(Minecraft.getInstance().gameRenderer.mainCamera().position())) {
+			return true;
+		}
 		if (!active() || drawingDeferred) {
 			return false;
 		}

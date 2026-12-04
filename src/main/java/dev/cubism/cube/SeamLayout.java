@@ -970,11 +970,19 @@ public final class SeamLayout {
 		return this.flat;
 	}
 
+	public double polarScale() {
+		return this.celestialWorld == null || this.celestialWorld.custom() == null ? 1.0 : this.celestialWorld.custom().polarScale();
+	}
+
+	public double terrainDistance(double x, double y, double z) {
+		return CubePlanetMath.roundedCubeDistance(x, y / this.polarScale(), z, this.radius, this.edgeRounding());
+	}
+
 	/** Blocks under the surface at a storage position: 1 for the top block, 0 or less above the ground. */
 	public double depthAt(int sx, int sy, int sz) {
 		int[] cube = new int[3];
 		this.toCube(this.faceIndexAt(sx), sx, sy, sz, cube);
-		return -CubePlanetMath.roundedCubeDistance(cube[0], cube[1] - this.centerY, cube[2], this.radius, this.edgeRounding());
+		return -this.terrainDistance(cube[0], cube[1] - this.centerY, cube[2]);
 	}
 
 	public int land() {
@@ -995,7 +1003,7 @@ public final class SeamLayout {
 	public boolean belowCubeSurface(int sx, int sy, int sz) {
 		int[] cube = new int[3];
 		this.toCube(this.faceIndexAt(sx), sx, sy, sz, cube);
-		return CubePlanetMath.roundedCubeDistance(cube[0], cube[1] - this.centerY, cube[2], this.radius, this.edgeRounding()) < 0.0;
+		return this.terrainDistance(cube[0], cube[1] - this.centerY, cube[2]) < 0.0;
 	}
 
 	/**
@@ -1041,7 +1049,16 @@ public final class SeamLayout {
 			int centreX = Math.floorDiv(this.offsetX(0), 16);
 			for (int x = -6; x <= 6; x++) {
 				for (int z = -6; z <= 6; z++) {
-					out.add(ChunkPos.pack(centreX + x, z));
+					int nearX = Math.max(0, Math.abs(x * 16 + 8) - 8);
+					int nearZ = Math.max(0, Math.abs(z * 16 + 8) - 8);
+					int farX = Math.abs(x * 16 + 8) + 8;
+					int farZ = Math.abs(z * 16 + 8) + 8;
+					int ring = dev.cubism.end.EndPillarGrids.ORBIT_RADIUS;
+					boolean passesRing = nearX * nearX + nearZ * nearZ <= (ring + 3) * (ring + 3)
+						&& farX * farX + farZ * farZ >= (ring - 3) * (ring - 3);
+					if (passesRing || nearX <= 84 && nearZ <= 56) {
+						out.add(ChunkPos.pack(centreX + x, z));
+					}
 				}
 			}
 		}

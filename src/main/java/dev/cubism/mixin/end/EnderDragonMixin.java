@@ -73,9 +73,9 @@ public abstract class EnderDragonMixin {
 				Vec3 body = grid.cubeOffset(0, dragon.getX(), dragon.getY(), dragon.getZ());
 				// A tilted loop stays clear of the rounded planet at both poles and crosses the equator twice.
 				double projected = (body.y * 69 + body.z * 45) / (69 * 69 + 45 * 45);
-				double angle = Math.atan2(projected, body.x / 88.0) + 0.24;
+				double angle = Math.atan2(projected, body.x / 74.0) + 0.24;
 				double vertical = Math.sin(angle);
-				this.cubism$orbitTarget = EndPillarGrids.storage(grid, 0, new Vec3(88 * Math.cos(angle), 69 * vertical, 45 * vertical));
+				this.cubism$orbitTarget = EndPillarGrids.storage(grid, 0, new Vec3(74 * Math.cos(angle), 69 * vertical, 45 * vertical));
 				return this.cubism$orbitTarget;
 			}
 		}

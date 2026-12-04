@@ -2,6 +2,7 @@
   "storage_slot": 7,
   "radius": 43,
   "rounding": 35,
+  "polar_scale": 0.62,
   "orbit": {
     "parent": "minecraft:sun",
     "radius": 26000,

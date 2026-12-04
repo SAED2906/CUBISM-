@@ -16,6 +16,8 @@ import dev.cubism.end.EndPillarGrids.Material;
 import dev.cubism.end.EndPlanet;
 import dev.cubism.seam.SeamInteraction;
 import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
@@ -75,7 +77,8 @@ public final class EndPillarRenderer {
 			return;
 		}
 		Vec3 offset = EndPillarGrids.storage(layout, face, Vec3.ZERO).subtract(camera);
-		if (offset.lengthSqr() > 768.0 * 768.0) {
+		float visibility = EndCloak.visibility(offset.length());
+		if (visibility <= 0) {
 			return;
 		}
 		int[] r = layout.rotation(face);
@@ -88,7 +91,7 @@ public final class EndPillarRenderer {
 				r[6], r[7], r[8], 0,
 				0, 0, 0, 1))
 			.rotateY((float) EndPillarGrids.angle(time));
-		var transforms = RenderSystem.getDynamicUniforms().writeTransform(frame, new Vector4f(1), new Vector3f(), new Matrix4f());
+		var transforms = RenderSystem.getDynamicUniforms().writeTransform(frame, new Vector4f(1, 1, 1, visibility), new Vector3f(), new Matrix4f());
 		pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
 		RenderSystem.bindDefaultUniforms(pass);
 		pass.setUniform("DynamicTransforms", transforms);
@@ -120,10 +123,27 @@ public final class EndPillarRenderer {
 			var vertices = new BufferBuilder(allocation, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR);
 			for (var grid : EndPillarGrids.GRIDS) {
 				for (var pillar : grid.pillars()) {
-					for (var piece : pillar.pieces()) {
-						if (piece.material() == material) {
-							box(vertices, piece.bounds().move(pillar.centre()));
+					Set<BlockPos> columns = new HashSet<>();
+					if (material == Material.OBSIDIAN) {
+						for (var piece : pillar.pieces()) {
+							if (piece.material() == Material.OBSIDIAN) {
+								columns.add(BlockPos.containing(piece.bounds().getCenter()));
+							}
 						}
+					}
+					for (var piece : pillar.pieces()) {
+						if (piece.material() != material) {
+							continue;
+						}
+						int hidden = 0;
+						if (material == Material.OBSIDIAN) {
+							BlockPos column = BlockPos.containing(piece.bounds().getCenter());
+							if (columns.contains(column.west())) hidden |= 1;
+							if (columns.contains(column.east())) hidden |= 1 << 1;
+							if (columns.contains(column.north())) hidden |= 1 << 4;
+							if (columns.contains(column.south())) hidden |= 1 << 5;
+						}
+						box(vertices, piece.bounds().move(pillar.centre()), hidden);
 					}
 				}
 			}
@@ -137,8 +157,11 @@ public final class EndPillarRenderer {
 		}
 	}
 
-	private static void box(BufferBuilder vertices, AABB box) {
+	private static void box(BufferBuilder vertices, AABB box, int hidden) {
 		for (int face = 0; face < FACES.length; face++) {
+			if ((hidden & 1 << face) != 0) {
+				continue;
+			}
 			for (int corner : TRIANGLES) {
 				int i = FACES[face][corner];
 				float x = (float) ((i & 1) == 0 ? box.minX : box.maxX);

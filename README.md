@@ -69,11 +69,13 @@ Mars is the bundled custom planet. It follows its own orbit around the Sun and h
 terracotta, impact craters with raised rims, and a thin orange atmosphere. Fly close to Mars to enter its local space,
 then descend to the surface.
 
-The End is a distant, nearly spherical End Stone planet with ridges, depressions and no atmosphere. Fly there or use a stronghold's End Portal.
+The End is a distant, flattened End Stone planet with ridges, depressions and no atmosphere. Fly there or use a stronghold's End Portal.
 The fountain marks the north pole. Ten solid obsidian spikes orbit the equator on two moving grids with no gravity
-fields of their own. Alternating spikes carry a north-facing or south-facing End Crystal on a bedrock cap. Two
+fields of their own. The orbit is 88 blocks from the centre, and riders travel with the pillars. Alternating spikes carry a north-facing or south-facing End Crystal on a bedrock cap. Two
 crystals have iron-bar cages. The dragon flies across both hemispheres and returns to the fountain to perch.
 Defeat the Ender Dragon to open the return portal and a gateway to the outer End.
+The End is cloaked at a distance. Its dithered silhouette returns as a pilot approaches, with other planets visible
+from inside the field.
 
 With cheats or operator permissions, use `/planet tp mars`, `/planet tp moon`, `/planet tp end` or `/planet tp earth`
 to land near the centre of a planet's top face. Use the datapack ID for a custom planet, for example
@@ -96,7 +98,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.2.9.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.2.10.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 
@@ -146,6 +148,7 @@ terrain and one biome:
   `earth_orbit_scale` relative to Earth's orbital radius. Omit
   `rotation_ticks` for tidal locking. Keep orbits far enough apart that
   the bodies and their arrival regions have room to move.
+- Set `polar_scale` below 1.0 to bring a planet’s poles closer together. Authored terrain follows the flattened profile.
 - Set `biome_source` to a Minecraft or mod-provided biome source. A
   `minecraft:fixed` source accepts modded biome IDs. Multi-biome sources
   accept their normal codec fields. The `noise_settings` registry ID
