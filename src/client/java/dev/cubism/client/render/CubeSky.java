@@ -82,7 +82,7 @@ public final class CubeSky {
 		RenderPipeline.builder(SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/sun_glow"))
 			.withShaderDefine("SUN_GLOW")
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
+			.withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
 			.build()
 	);
 
@@ -470,9 +470,10 @@ public final class CubeSky {
 	}
 
 	/** The cube and its halo use the camera-to-Sun vector so the Sun has parallax in space. */
-	public static void renderSun(RenderPass pass) {
+	public static void renderSun(RenderPass pass, float rainBrightness) {
 		SolarPrimary sun = CelestialWorlds.SUN;
-		if (sun == null) {
+		float visibility = Mth.lerp(fogClear, rainBrightness, 1.0F);
+		if (sun == null || visibility <= 0.0F) {
 			return;
 		}
 		Vec3 faceDirection = cameraPose.toLocalDirection(spaceCamera.reverse().normalize());
@@ -480,8 +481,8 @@ public final class CubeSky {
 			(float) faceDirection.z, new Vector3f());
 		float exposure = sun.exposure(spaceCamera);
 		float size = (float) (sun.radius() / Math.max(sun.radius(), spaceCamera.length()));
-		draw(pass, SUN_GLOW, "Solar glare", FRAME, new Vector4f(size, exposure, 0.0F, 0.0F), ray);
-		SolarView.draw(pass, bodyFrame(CelestialPose.IDENTITY, spaceCamera), exposure);
+		draw(pass, SUN_GLOW, "Solar glare", FRAME, new Vector4f(size, exposure, visibility, 0.0F), ray);
+		SolarView.draw(pass, bodyFrame(CelestialPose.IDENTITY, spaceCamera), exposure, visibility);
 	}
 
 	/** Draws the air over the space and stars. */

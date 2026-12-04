@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -30,7 +31,7 @@ final class SolarView {
 			.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
 			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withColorTargetState(ColorTargetState.DEFAULT)
+			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
 			.build()
 	);
 	private static @Nullable GpuBuffer mesh;
@@ -45,14 +46,14 @@ final class SolarView {
 		}
 	}
 
-	static void draw(RenderPass pass, Matrix4f frame, float exposure) {
+	static void draw(RenderPass pass, Matrix4f frame, float exposure, float visibility) {
 		GpuBuffer vertices = mesh;
 		AbstractTexture sunTexture = texture;
 		if (vertices == null || sunTexture == null) {
 			return;
 		}
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
-			RenderSystem.getModelViewMatrixCopy(), new Vector4f(exposure, 0, 0, 0), new Vector3f(), frame);
+			RenderSystem.getModelViewMatrixCopy(), new Vector4f(exposure, visibility, 0, 0), new Vector3f(), frame);
 		pass.pushDebugGroup(() -> "Solar cube");
 		pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
 		RenderSystem.bindDefaultUniforms(pass);

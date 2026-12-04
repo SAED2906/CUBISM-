@@ -44,11 +44,13 @@ void main() {
     fragColor = vec4(0.0, 0.0, 0.0, 1.0);
 #elif defined(SUN_GLOW)
     vec3 ray = normalize(faceDirection);
-    float spread = 0.02 + 1.2 * ColorModulator.x;
+    float spread = 0.012 + 1.35 * ColorModulator.x;
     float separation = max(0.0, 1.0 - dot(ray, normalize(ModelOffset)));
-    float light = exp(-separation / (spread * spread)) * (0.24 + 0.65 * ColorModulator.y);
-    light = max(light, 0.20 * ColorModulator.y);
-    fragColor = vec4(vec3(1.0, 0.62, 0.19) * light, light);
+    float angle = separation / (spread * spread);
+    float exposure = ColorModulator.y;
+    float light = (0.58 + 0.65 * exposure) * exp(-angle) + 0.12 * exp(-0.22 * angle);
+    light = max(light, 0.20 * exposure) * ColorModulator.z;
+    fragColor = vec4(vec3(1.0, 0.77, 0.38) * light, 0.0);
 #else
     vec3 view = normalize(faceDirection);
     vec3 direction = mat3(TextureMat) * view;

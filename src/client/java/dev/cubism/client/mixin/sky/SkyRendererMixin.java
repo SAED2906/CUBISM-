@@ -85,7 +85,6 @@ public abstract class SkyRendererMixin {
 		PoseStack poseStack = new PoseStack();
 		poseStack.rotate(new Quaternionf().setFromNormalized(celestial));
 		this.renderStars(renderPass, CubeSky.starMax(), poseStack);
-		CubeSky.renderSun(renderPass);
 		CubeSky.renderAir(renderPass);
 	}
 
@@ -101,12 +100,11 @@ public abstract class SkyRendererMixin {
 	) {
 		original.call(renderer, renderPass, poseStack, sunAngle, moonAngle, starAngle, moonPhase, rainBrightness, starBrightness);
 		if (cubism$celestial != null && CubeSky.active()) {
-			if (!CubeSky.customSky() || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
-				CubeSky.renderSun(renderPass);
-			}
 			if (SeamClient.IRIS && CubeShaderPatch.packInUse() && !CubeSky.hasAtmosphere()) {
 				CubeSky.renderAir(renderPass);
 			}
+			// Draw direct sunlight over the scattered sky, before the planet can eclipse it.
+			CubeSky.renderSun(renderPass, rainBrightness);
 			CubeSky.renderPlanet(renderPass);
 		}
 	}
