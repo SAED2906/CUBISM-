@@ -51,6 +51,7 @@ public final class VoxyFaces {
 	private static final Map<SeamLayout, Object[]> VIEWPORT_KEYS = new IdentityHashMap<>();
 	private static final Map<SeamLayout, StreamedBoundStore[]> STORES = new IdentityHashMap<>();
 	private static @Nullable VoxyRenderSystem storesOf;
+	private static @Nullable StreamedBoundStore remoteBounds;
 	private static @Nullable SeamLayout drawingGrid;
 	private static @Nullable SeamLayout residentRoot;
 	private static final Map<Viewport<?>, ViewParameters> VIEWS = new IdentityHashMap<>();
@@ -89,7 +90,16 @@ public final class VoxyFaces {
 			}
 			storesOf = system;
 		}
-		StreamedBoundStore[] stores = STORES.computeIfAbsent(currentGrid(), layout -> new StreamedBoundStore[REGIONS]);
+		SeamLayout grid = currentGrid();
+		if (grid != SeamClient.layout) {
+			// No Sodium geometry drew for the remote grid. Reusing its old occlusion bounds
+			// would cut holes wherever Sodium last had a chunk when the player left.
+			if (remoteBounds == null) {
+				remoteBounds = new StreamedBoundStore();
+			}
+			return remoteBounds;
+		}
+		StreamedBoundStore[] stores = STORES.computeIfAbsent(grid, layout -> new StreamedBoundStore[REGIONS]);
 		if (stores[face] == null) {
 			stores[face] = new StreamedBoundStore();
 		}
@@ -105,6 +115,10 @@ public final class VoxyFaces {
 			}
 		}
 		STORES.clear();
+		if (remoteBounds != null) {
+			remoteBounds.free();
+			remoteBounds = null;
+		}
 		VIEWPORT_KEYS.clear();
 		VIEWS.clear();
 		residentRoot = null;
