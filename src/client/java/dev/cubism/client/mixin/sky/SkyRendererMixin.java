@@ -92,12 +92,10 @@ public abstract class SkyRendererMixin {
 	}
 
 	/**
-	 * The planet draws after the sun and the moon, so that it hides them when they are behind it. It also draws with a
-	 * shader pack: Iris keeps the program of the mod for a pipeline that it has no program for, and the mesh writes no
-	 * depth, so the pack keeps it as the color of the sky.
+	 * Draw shared-space bodies over the vanilla backdrop. Iris keeps the mod's programs for these sky pipelines.
 	 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V"))
-	private void cubism$planetOverSun(
+	private void cubism$renderCelestialBodies(
 		SkyRenderer renderer, RenderPass renderPass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle, MoonPhase moonPhase,
 		float rainBrightness, float starBrightness, Operation<Void> original
 	) {
@@ -106,9 +104,7 @@ public abstract class SkyRendererMixin {
 			if (SeamClient.IRIS && CubeShaderPatch.packInUse() && !CubeSky.hasAtmosphere()) {
 				CubeSky.renderAir(renderPass);
 			}
-			// Draw direct sunlight over the scattered sky, before the planet can eclipse it.
-			CubeSky.renderSun(renderPass, rainBrightness);
-			CubeSky.renderPlanet(renderPass);
+			CubeSky.renderCelestialBodies(renderPass, rainBrightness);
 		}
 	}
 

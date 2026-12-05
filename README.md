@@ -102,7 +102,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.3.0.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.3.1.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

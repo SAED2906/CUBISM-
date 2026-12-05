@@ -473,20 +473,12 @@ public final class CubeSky {
 		draw(renderPass, SPACE, "Cube space", FRAME, new Vector4f(), SUN);
 	}
 
-	/** The cube and its halo use the camera-to-Sun vector so the Sun has parallax in space. */
-	public static void renderSun(RenderPass pass, float rainBrightness) {
-		SolarPrimary sun = CelestialWorlds.SUN;
-		float visibility = Mth.lerp(fogClear, rainBrightness, 1.0F);
-		if (sun == null || visibility <= 0.0F) {
-			return;
-		}
+	private static void renderSolarGlow(RenderPass pass, SolarPrimary sun, float exposure, float visibility) {
 		Vec3 faceDirection = cameraPose.toLocalDirection(spaceCamera.reverse().normalize());
 		Vector3f ray = new Matrix3f(FRAME).transpose().transform((float) faceDirection.x, (float) faceDirection.y,
 			(float) faceDirection.z, new Vector3f());
-		float exposure = sun.exposure(spaceCamera);
 		float size = (float) (sun.radius() / Math.max(sun.radius(), spaceCamera.length()));
 		draw(pass, SUN_GLOW, "Solar glare", FRAME, new Vector4f(size, exposure, visibility, 0.0F), ray);
-		SolarView.draw(pass, bodyFrame(CelestialPose.IDENTITY, spaceCamera), exposure, visibility);
 	}
 
 	/** Draws the air over the space and stars. */
@@ -517,33 +509,50 @@ public final class CubeSky {
 		draw(pass, AIR, "Cube air", params, new Vector4f(grid.radius, grid.edgeRounding(), orbit, planetSkyEnd), sun);
 	}
 
-	/** Draws the planet and companion bodies into the sky pass, which has no depth. */
-	public static void renderPlanet(RenderPass renderPass) {
+	/** Draws solid celestial bodies far to near because the sky pass has no depth buffer. */
+	public static void renderCelestialBodies(RenderPass pass, float rainBrightness) {
+		SolarPrimary sun = CelestialWorlds.SUN;
+		float visibility = Mth.lerp(fogClear, rainBrightness, 1.0F);
+		boolean sunPending = sun != null && visibility > 0.0F;
+		float exposure = sunPending ? sun.exposure(spaceCamera) : 0.0F;
+		if (sunPending) {
+			renderSolarGlow(pass, sun, exposure, visibility);
+		}
+
 		var level = Minecraft.getInstance().level;
 		SeamLayout activeGrid = cameraGrid;
 		SeamLayout root = level == null ? null : SeamLayout.of(level);
-		if (!planetMeshesVisible || activeGrid == null || root == null) {
-			return;
-		}
-		Vector3f translation = FRAME.getTranslation(new Vector3f());
-		Vec3 camera = new Vec3(translation.x, translation.y, translation.z);
-		var system = activeGrid.gravity.solarSystem(orbitTicks);
-		var bodies = java.util.stream.Stream.concat(java.util.stream.Stream.of(system.home()), system.companions().stream())
-			.sorted(java.util.Comparator.comparingDouble((CelestialBody body) -> body.center().subtract(camera).lengthSqr()).reversed())
-			.toList();
-		for (CelestialBody body : bodies) {
-			SeamLayout grid;
-			if (body == system.home()) {
-				grid = activeGrid;
-			} else if (body.id().equals("home")) {
-				grid = root.isCompanion() ? SeamLayout.clientOverworld() : root;
-			} else {
-				grid = root.grids().stream().filter(other -> other.celestialDefinition() != null && other.celestialDefinition().name().equals(body.id())).findFirst().orElse(null);
-			}
-			if (grid != null) {
+		if (planetMeshesVisible && activeGrid != null && root != null) {
+			Vec3 localCamera = cameraPose.toLocal(spaceCamera);
+			var system = activeGrid.gravity.solarSystem(orbitTicks);
+			var bodies = java.util.stream.Stream.concat(java.util.stream.Stream.of(system.home()), system.companions().stream())
+				.filter(body -> !body.id().equals("sun"))
+				.sorted(java.util.Comparator.comparingDouble((CelestialBody body) ->
+					cameraPose.toSpace(body.center()).distanceToSqr(spaceCamera)).reversed()).toList();
+			double sunDistance = spaceCamera.lengthSqr();
+			for (CelestialBody body : bodies) {
+				SeamLayout grid;
+				if (body == system.home()) {
+					grid = activeGrid;
+				} else if (body.id().equals("home")) {
+					grid = root.isCompanion() ? SeamLayout.clientOverworld() : root;
+				} else {
+					grid = root.grids().stream().filter(other -> other.celestialDefinition() != null
+						&& other.celestialDefinition().name().equals(body.id())).findFirst().orElse(null);
+				}
+				if (grid == null) {
+					continue;
+				}
 				CelestialPose pose = grid.pose(orbitTicks);
-				renderBody(renderPass, grid, pose, pose.toLocal(cameraPose.toSpace(camera)));
+				if (sunPending && pose.center().distanceToSqr(spaceCamera) <= sunDistance) {
+					SolarView.draw(pass, bodyFrame(CelestialPose.IDENTITY, spaceCamera), exposure, visibility);
+					sunPending = false;
+				}
+				renderBody(pass, grid, pose, pose.toLocal(spaceCamera));
 			}
+		}
+		if (sunPending) {
+			SolarView.draw(pass, bodyFrame(CelestialPose.IDENTITY, spaceCamera), exposure, visibility);
 		}
 	}
 
