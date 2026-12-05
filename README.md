@@ -76,11 +76,18 @@ on the higher ground under a rust-orange atmosphere. Use `/planet tp lethe` or `
 Brine is a frozen ocean planet. Its blue-ice pressure ridges surround winding cracks that expose a connected
 ocean beneath the ice. Dive through the fractures to find kelp beds, basalt vents and pockets of air below the ice. Use `/planet tp brine` to land.
 
-Hollow is an airless rock with a cavern open to space at both ends. The shell contains buried clusters of Gravity Stone,
-which produce Hollow's gravity. From the outside the field pulls inward. Inside the cavern nearby veins pull toward the
-rock above you. Mine Gravity Stone with a pickaxe and place it to change Hollow's field. On other planets it only changes
-your down direction while the soles of your feet touch it, so you can climb a wall built from the stone.
-Use `/planet tp hollow` to land.
+Hollow is an airless shell split by fissures, pits and openings into a shared central cavern. Buried Gravity Stone
+veins pull inwards from outside and towards the nearby rock from inside. Drift is a small, cratered moon with its own
+Gravity Stone deposits. Its tilted, eccentric orbit takes it from the inner system to beyond the outer planets.
+
+Natural Gravity Stone drops inert Fractured Gravity Stone when mined with a pickaxe. Craft a Gravity Core in a
+3×3 grid with diamonds in the four corners, a redstone block in the bottom middle, and fractured stone in the other
+four slots. Surround the core with eight iron ingots to make a Stabilised Gravity Inducer. An inducer contributes to
+Hollow and Drift's gravity and lets you walk on walls when your feet touch it on other Cubism worlds.
+
+Terminus keeps its hot side facing the Sun. The far side has glaciers and tundra, then the terrain thaws into
+plains and forests, dries into savanna, and breaks into exposed sulfur caves and lava-cut Nether Wastes.
+Use `/planet tp hollow`, `/planet tp drift` or `/planet tp terminus` to visit.
 
 The End is a distant, flattened End Stone planet with ridges, depressions and no atmosphere. Fly there or use a stronghold's End Portal.
 The fountain marks the north pole. Ten solid obsidian spikes orbit the equator on two moving grids with no gravity
@@ -111,7 +118,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.4.0-alpha.2.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.4.0-alpha.3.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

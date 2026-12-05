@@ -20,18 +20,23 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.Vec3;
 
 public final class HollowGravity extends SavedData {
-	private static final SavedDataType<HollowGravity> TYPE = new SavedDataType<>(
-		Identifier.fromNamespaceAndPath("cubism", "hollow_gravity"), HollowGravity::new,
-		Codec.BYTE_BUFFER.xmap(HollowGravity::decode, data -> ByteBuffer.wrap(data.snapshot())),
-		DataFixTypes.SAVED_DATA_COMMAND_STORAGE
-	);
+	private static SavedDataType<HollowGravity> dataType(String name) {
+		return new SavedDataType<>(Identifier.fromNamespaceAndPath("cubism", name), HollowGravity::new,
+			Codec.BYTE_BUFFER.xmap(HollowGravity::decode, data -> ByteBuffer.wrap(data.snapshot())),
+			DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
+	}
+
+	private static final SavedDataType<HollowGravity> HOLLOW = dataType("hollow_gravity");
+	private static final SavedDataType<HollowGravity> DRIFT = dataType("drift_gravity");
 	private static final double RANGE = 1600;
-	private static final Map<Integer, Map<Long, Mass>> NATURAL = new ConcurrentHashMap<>();
-	private static HollowGravity client = new HollowGravity();
+	private record Body(boolean drift, int radius) {}
+	private static final Map<Body, Map<Long, Mass>> NATURAL = new ConcurrentHashMap<>();
+	private static final Map<Identifier, HollowGravity> CLIENT = new HashMap<>();
 	private static final java.io.ByteArrayOutputStream CLIENT_BUFFER = new java.io.ByteArrayOutputStream();
+
 	private final Map<Long, Mass> changes = new HashMap<>();
 	private Field field;
-	private int fieldRadius;
+	private Body body;
 	private boolean dirty;
 
 	private record Mass(int count, int x, int y, int z) {
@@ -49,19 +54,22 @@ public final class HollowGravity extends SavedData {
 
 	private HollowGravity() {}
 
-	public static HollowGravity get(ServerLevel level) {
-		return level.getDataStorage().computeIfAbsent(TYPE);
+	public static HollowGravity get(ServerLevel level, Identifier id) {
+		return level.getDataStorage().computeIfAbsent(HollowTerrain.DRIFT.equals(id) ? DRIFT : HOLLOW);
 	}
 
-	public static void loadClient(byte[] bytes, boolean first, boolean last) {
-		if (first) {
-			CLIENT_BUFFER.reset();
-		}
+	public static void loadClient(Identifier id, byte[] bytes, boolean first, boolean last) {
+		if (first) CLIENT_BUFFER.reset();
 		CLIENT_BUFFER.writeBytes(bytes);
 		if (last) {
-			client = decode(ByteBuffer.wrap(CLIENT_BUFFER.toByteArray()));
+			CLIENT.put(id, decode(ByteBuffer.wrap(CLIENT_BUFFER.toByteArray())));
 			CLIENT_BUFFER.reset();
 		}
+	}
+
+	public static void clearClient() {
+		CLIENT.clear();
+		CLIENT_BUFFER.reset();
 	}
 
 	private static HollowGravity decode(ByteBuffer raw) {
@@ -87,18 +95,18 @@ public final class HollowGravity extends SavedData {
 	}
 
 	public static void blockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
-		boolean wasStone = GravityStone.isStone(before), isStone = GravityStone.isStone(after);
+		boolean wasStone = GravityStone.isSource(before), isStone = GravityStone.isSource(after);
 		if (wasStone == isStone) {
 			return;
 		}
 		SeamLayout grid = SeamLayout.at(level, pos);
-		if (!HollowTerrain.isHollow(grid)) {
+		if (!HollowTerrain.hasMass(grid)) {
 			return;
 		}
 		int region = grid.regionAt(pos.getX(), pos.getZ());
 		if (region >= 0) {
 			Vec3 point = grid.cubeOffset(region, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-			get(level).change(Mth.floor(point.x), Mth.floor(point.y), Mth.floor(point.z), isStone ? 1 : -1);
+			get(level, grid.gridId()).change(Mth.floor(point.x), Mth.floor(point.y), Mth.floor(point.z), isStone ? 1 : -1);
 		}
 	}
 
@@ -118,14 +126,15 @@ public final class HollowGravity extends SavedData {
 		return BlockPos.asLong(Math.floorDiv(x, size), Math.floorDiv(y, size), Math.floorDiv(z, size));
 	}
 
-	private static Map<Long, Mass> natural(int radius) {
+	private static Map<Long, Mass> natural(Body body) {
+		int radius = body.radius;
 		var masses = new HashMap<Long, Mass>();
-		int outer = radius + 1, inner = Math.max(0, radius - 22);
+		int outer = radius + 12, inner = Math.max(0, radius - (body.drift ? 36 : 23));
 		for (int x = -outer; x <= outer; x++) {
 			for (int y = -outer; y <= outer; y++) {
 				for (int z = -outer; z <= outer; z++) {
 					int r2 = x * x + y * y + z * z;
-					if (r2 < inner * inner || r2 > outer * outer || !HollowTerrain.naturalStone(radius, x, y, z)) {
+					if (r2 < inner * inner || r2 > outer * outer || !HollowTerrain.naturalStone(body.drift, radius, x, y, z)) {
 						continue;
 					}
 					masses.merge(cell(x, y, z), new Mass(1, x, y, z), Mass::plus);
@@ -135,11 +144,11 @@ public final class HollowGravity extends SavedData {
 		return Map.copyOf(masses);
 	}
 
-	private Field field(int radius) {
-		if (field != null && fieldRadius == radius) {
+	private Field field(Body body) {
+		if (field != null && body.equals(this.body)) {
 			return field;
 		}
-		Map<Long, Mass> natural = NATURAL.computeIfAbsent(radius, HollowGravity::natural);
+		Map<Long, Mass> natural = NATURAL.computeIfAbsent(body, HollowGravity::natural);
 		var masses = new HashMap<>(natural);
 		changes.forEach((key, value) -> masses.merge(key, value, Mass::plus));
 		var total = new Mass(0, 0, 0, 0);
@@ -150,16 +159,17 @@ public final class HollowGravity extends SavedData {
 				sources.add(new Source(mass.center(), mass.count));
 			}
 		}
-		fieldRadius = radius;
+		this.body = body;
 		return field = new Field(sources.toArray(Source[]::new), total, natural.values().stream().mapToInt(Mass::count).sum());
 	}
 
-	private Vec3 pull(int radius, Vec3 position) {
+	private Vec3 pull(Body body, Vec3 position) {
+		int radius = body.radius;
 		double distance = position.length();
 		if (distance >= RANGE) {
 			return Vec3.ZERO;
 		}
-		Field gravity = field(radius);
+		Field gravity = field(body);
 		if (gravity.total.count == 0 || gravity.naturalCount == 0) {
 			return Vec3.ZERO;
 		}
@@ -172,7 +182,7 @@ public final class HollowGravity extends SavedData {
 		if (distance >= radius + 20) {
 			return radial;
 		}
-		double inside = 1.0 - ease((distance - radius + 22) / 16);
+		double inside = body.drift ? 0 : 1.0 - ease((distance - radius + 22) / 16);
 		double px = 0, py = 0, pz = 0;
 		for (Source source : gravity.sources) {
 			double x = source.center.x - position.x;
@@ -201,25 +211,20 @@ public final class HollowGravity extends SavedData {
 		if (region < 0) {
 			return Vec3.ZERO;
 		}
-		SeamLayout hollow = HollowTerrain.isHollow(layout) ? layout : layout.systemRoot().grids().stream()
-			.filter(HollowTerrain::isHollow).findFirst().orElse(null);
-		if (hollow == null) {
-			return Vec3.ZERO;
-		}
 		Vec3 cube = layout.cubeOffset(region, position.x, position.y, position.z);
-		CelestialPose here = null, there = null;
-		if (layout != hollow) {
-			here = layout.pose(ticks);
-			there = hollow.pose(ticks);
-			cube = there.toLocal(here.toSpace(cube));
-		}
-		if (cube.lengthSqr() >= RANGE * RANGE) {
-			return Vec3.ZERO;
-		}
-		HollowGravity data = level instanceof ServerLevel server ? get(server) : client;
-		Vec3 pull = data.pull(hollow.radius, cube);
-		if (here != null) {
-			pull = here.toLocalDirection(there.toSpaceDirection(pull));
+		CelestialPose observer = layout.pose(ticks);
+		Vec3 global = observer.toSpace(cube);
+		Vec3 pull = Vec3.ZERO;
+		for (SeamLayout source : layout.systemRoot().grids()) {
+			if (!HollowTerrain.hasMass(source)) continue;
+			CelestialPose pose = source == layout ? observer : source.pose(ticks);
+			Vec3 query = source == layout ? cube : pose.toLocal(global);
+			if (query.lengthSqr() >= RANGE * RANGE) continue;
+			Identifier id = source.gridId();
+			HollowGravity data = level instanceof ServerLevel server ? get(server, id)
+				: CLIENT.computeIfAbsent(id, key -> new HollowGravity());
+			Vec3 local = data.pull(new Body(HollowTerrain.DRIFT.equals(id), source.radius), query);
+			pull = pull.add(source == layout ? local : observer.toLocalDirection(pose.toSpaceDirection(local)));
 		}
 		int[] m = layout.rotation(region);
 		return new Vec3(m[0] * pull.x + m[3] * pull.y + m[6] * pull.z,

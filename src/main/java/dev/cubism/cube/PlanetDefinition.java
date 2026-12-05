@@ -32,7 +32,7 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 	}
 
 	public record Orbit(Identifier parent, double radius, double earthOrbitScale, int period, double phase,
-		double inclination, int rotationPeriod) {
+		double inclination, int rotationPeriod, double eccentricity) {
 		public static final Identifier SUN = Identifier.withDefaultNamespace("sun");
 		public static final Identifier EARTH = Identifier.withDefaultNamespace("overworld");
 		public static final Codec<Orbit> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -42,7 +42,8 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 			Codec.intRange(1_200, Integer.MAX_VALUE).fieldOf("period_ticks").forGetter(Orbit::period),
 			Codec.doubleRange(-360, 360).optionalFieldOf("phase_degrees", 0.0).forGetter(Orbit::phase),
 			Codec.doubleRange(-90, 90).optionalFieldOf("inclination_degrees", 0.0).forGetter(Orbit::inclination),
-			Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("rotation_ticks", 0).forGetter(Orbit::rotationPeriod)
+			Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("rotation_ticks", 0).forGetter(Orbit::rotationPeriod),
+			Codec.doubleRange(0, 0.75).optionalFieldOf("eccentricity", 0.0).forGetter(Orbit::eccentricity)
 		).apply(i, Orbit::new));
 	}
 

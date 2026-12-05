@@ -6,7 +6,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "cubism:gravity_stone"
+          "name": "cubism:fractured_gravity_stone"
         }
       ],
       "conditions": [

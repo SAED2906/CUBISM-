@@ -62,7 +62,7 @@ public final class CelestialWorlds {
 			if (this.custom != null) {
 				var orbit = this.custom.orbit();
 				double radius = orbit.radius() + orbit.earthOrbitScale() * home.pose(ticks).center().length();
-				CelestialPose local = CelestialPose.circularOrbit(orbit, radius, ticks);
+				CelestialPose local = CelestialPose.orbit(orbit, radius, ticks);
 				return orbit.parent().equals(PlanetDefinition.Orbit.SUN) ? local : local.around(home.orbitParent(orbit.parent()).pose(ticks));
 			}
 			double phase = this.name.equals("moon") ? clock.phaseAt(ticks) : ticks;

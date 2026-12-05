@@ -538,7 +538,7 @@ public final class CubeFlight {
 		} else {
 			var level = Minecraft.getInstance().level;
 			int region = SeamInteraction.regionFace(layout, center.x, center.z);
-			boolean hollow = HollowTerrain.isHollow(layout);
+			boolean hollow = HollowTerrain.hasMass(layout);
 			Vec3 pull = hollow ? HollowGravity.inStorage(level, layout, region, center, level.getGameTime())
 				: layout.gravity.pullAt(center.x, center.y, center.z, radius, level.getGameTime());
 			if (hollow) {

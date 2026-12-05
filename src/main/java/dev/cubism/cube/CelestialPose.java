@@ -37,16 +37,27 @@ public final class CelestialPose {
 		return new CelestialPose(center, axis.cross(center).scale(rate), axis, angle, rate);
 	}
 
-	static CelestialPose circularOrbit(PlanetDefinition.Orbit orbit, double radius, double ticks) {
+	static CelestialPose orbit(PlanetDefinition.Orbit orbit, double radius, double ticks) {
 		double inclination = Math.toRadians(orbit.inclination());
 		Vec3 axis = new Vec3(0.0, Math.cos(inclination), Math.sin(inclination));
 		double rate = 2.0 * Math.PI / orbit.period();
 		double angle = Math.toRadians(orbit.phase()) + (ticks % orbit.period()) * rate;
-		Vec3 center = rotate(new Vec3(radius, 0.0, 0.0), axis, Math.sin(angle), Math.cos(angle));
+		double e = orbit.eccentricity();
+		double anomaly = angle;
+		for (int i = 0; i < 8 && e != 0; i++) {
+			anomaly -= (anomaly - e * Math.sin(anomaly) - angle) / (1 - e * Math.cos(anomaly));
+		}
+		double sinAnomaly = Math.sin(anomaly), cosAnomaly = Math.cos(anomaly);
+		double minor = Math.sqrt(1 - e * e);
+		Vec3 along = new Vec3(1, 0, 0);
+		Vec3 across = axis.cross(along);
+		Vec3 center = along.scale(radius * (cosAnomaly - e)).add(across.scale(radius * minor * sinAnomaly));
+		double anomalyRate = rate / (1 - e * cosAnomaly);
+		Vec3 velocity = along.scale(-radius * sinAnomaly * anomalyRate).add(across.scale(radius * minor * cosAnomaly * anomalyRate));
 		int rotation = orbit.rotationPeriod();
 		double spin = rotation == 0 ? rate : 2.0 * Math.PI / rotation;
 		double facing = rotation == 0 ? angle : (ticks % rotation) * spin;
-		return new CelestialPose(center, axis.cross(center).scale(rate), axis, facing, spin);
+		return new CelestialPose(center, velocity, axis, facing, spin);
 	}
 
 	public static CelestialPose orbitingEarth(double radius, double orbitalTicks, double solarTicks, double solarRate, int year) {

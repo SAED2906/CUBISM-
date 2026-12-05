@@ -103,12 +103,12 @@ public class CubismClient implements ClientModInitializer {
 		}
 
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.HollowMassPayload.TYPE, (payload, context) ->
-			HollowGravity.loadClient(payload.data(), payload.first(), payload.last()));
+			HollowGravity.loadClient(payload.grid(), payload.data(), payload.first(), payload.last()));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPatchPayload.TYPE,
 			(payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.patch(payload.grid(), payload.samples())));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.dimension(), payload.data())));
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-			HollowGravity.loadClient(new byte[0], true, true);
+			HollowGravity.clearClient();
 			dev.cubism.client.render.PlanetView.clear();
 			dev.cubism.client.render.FaceLightmaps.clear();
 		});

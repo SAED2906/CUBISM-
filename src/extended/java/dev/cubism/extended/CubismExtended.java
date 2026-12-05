@@ -36,7 +36,7 @@ public final class CubismExtended implements CelestialExtension, ModInitializer 
 		CreativeModeTabEvents.modifyOutputEvent(ResourceKey.create(Registries.CREATIVE_MODE_TAB,
 			Identifier.withDefaultNamespace("natural_blocks"))).register(output -> {
 			output.accept(dust);
-			output.accept(gravityStone);
+			gravityStone.forEach(output::accept);
 		});
 		MoonOrbit.register();
 		PlanetTeleport.register();

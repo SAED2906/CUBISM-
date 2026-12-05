@@ -607,7 +607,7 @@ public final class SeamCrossing {
 		Vec3 center = entity.getBoundingBox().getCenter();
 		long ticks = entity.level().getGameTime();
 		Vec3 standard = layout.gravity.sharedPullAt(region, center.x, center.y, center.z, ticks);
-		if (standard == null && !HollowTerrain.isHollow(layout)) {
+		if (standard == null && !HollowTerrain.hasMass(layout)) {
 			return null;
 		}
 		Vec3 stone = HollowGravity.inStorage(entity.level(), layout, region, center, ticks);

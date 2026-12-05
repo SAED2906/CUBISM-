@@ -3,6 +3,8 @@ package dev.cubism.worldgen;
 import com.mojang.serialization.Codec;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.IceShelfTerrain;
+import dev.cubism.cube.HollowTerrain;
+import dev.cubism.cube.TerminusTerrain;
 import dev.cubism.network.CubeNetworking;
 import java.nio.ByteBuffer;
 import java.util.BitSet;
@@ -63,7 +65,7 @@ public final class PlanetSurvey extends SavedData {
 		byte[] snapshot = baseline.clone();
 		boolean moon = MoonDust.MOON.equals(id);
 		for (int offset = 0; offset < override.length; offset += PlanetMap.BYTES_PER_NODE) {
-			if ((override[offset + 5] & PlanetMap.SURVEYED) != 0) {
+			if ((override[offset + 5] & PlanetMap.SURVEYED) != 0 && (baseline[offset + 5] & PlanetMap.OPEN) == 0) {
 				System.arraycopy(override, offset, snapshot, offset, PlanetMap.BYTES_PER_NODE);
 				if (moon && legacyLunarColor(override, offset)) {
 					System.arraycopy(baseline, offset + 2, snapshot, offset + 2, 3);
@@ -152,7 +154,8 @@ public final class PlanetSurvey extends SavedData {
 		boolean iceShelf = terrain != null && terrain.iceShelf().isPresent();
 		// The orbital mesh projects the rounded edges into the corners of each face. A storage column
 		// there can miss the entire body, even if its projected mesh node is over solid ice or water.
-		if (iceShelf && color == MapColor.NONE && grid.inRoundedEdgeBand(x, z)) {
+		if (color == MapColor.NONE && (HollowTerrain.hasMass(grid)
+			|| (iceShelf || TerminusTerrain.isTerminus(grid)) && grid.inRoundedEdgeBand(x, z))) {
 			return;
 		}
 		boolean cold = !iceShelf && grid.hasAtmosphere() && biome.getPrecipitationAt(pos, level.getSeaLevel()) == Biome.Precipitation.SNOW;

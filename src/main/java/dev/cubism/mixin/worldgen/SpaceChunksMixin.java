@@ -1,6 +1,7 @@
 package dev.cubism.mixin.worldgen;
 
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.TerminusTerrain;
 import dev.cubism.worldgen.GridWorldgen;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
@@ -66,7 +67,7 @@ public abstract class SpaceChunksMixin {
 		var definition = grid.celestialDefinition();
 		var binding = GridWorldgen.of(grid);
 		if (binding != null && !grid.inSpace(pos.getMiddleBlockX(), pos.getMiddleBlockZ())
-			&& definition != null && definition.custom() != null && grid.planetTerrain() == null) {
+			&& definition != null && definition.custom() != null && (grid.planetTerrain() == null || TerminusTerrain.isTerminus(grid))) {
 			binding.generator().applyBiomeDecoration(level, chunk, structureManager);
 		}
 		ci.cancel();

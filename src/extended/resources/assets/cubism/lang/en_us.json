@@ -1,4 +1,7 @@
 {
   "block.cubism.moon_dust": "Moon Dust",
-  "block.cubism.gravity_stone": "Gravity Stone"
+  "block.cubism.gravity_stone": "Gravity Stone",
+  "block.cubism.fractured_gravity_stone": "Fractured Gravity Stone",
+  "block.cubism.gravity_core": "Gravity Core",
+  "block.cubism.stabilised_gravity_inducer": "Stabilised Gravity Inducer"
 }

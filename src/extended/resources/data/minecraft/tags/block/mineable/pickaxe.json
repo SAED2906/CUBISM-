@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
-    "cubism:gravity_stone"
+    "cubism:gravity_stone",
+    "cubism:fractured_gravity_stone",
+    "cubism:gravity_core",
+    "cubism:stabilised_gravity_inducer"
   ]
 }

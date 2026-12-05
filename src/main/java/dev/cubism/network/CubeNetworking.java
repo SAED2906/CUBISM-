@@ -112,11 +112,11 @@ public final class CubeNetworking {
 		}
 	}
 
-	public record HollowMassPayload(byte[] data, boolean first, boolean last) implements CustomPacketPayload {
+	public record HollowMassPayload(Identifier grid, byte[] data, boolean first, boolean last) implements CustomPacketPayload {
 		private static final int PART_SIZE = 60_000;
-		public static final Type<HollowMassPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "hollow_mass"));
+		public static final Type<HollowMassPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "gravity_mass"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, HollowMassPayload> CODEC = StreamCodec.composite(
-			ByteBufCodecs.byteArray(PART_SIZE), HollowMassPayload::data, ByteBufCodecs.BOOL, HollowMassPayload::first,
+			Identifier.STREAM_CODEC, HollowMassPayload::grid, ByteBufCodecs.byteArray(PART_SIZE), HollowMassPayload::data, ByteBufCodecs.BOOL, HollowMassPayload::first,
 			ByteBufCodecs.BOOL, HollowMassPayload::last, HollowMassPayload::new
 		);
 
@@ -126,14 +126,14 @@ public final class CubeNetworking {
 		}
 	}
 
-	private static void sendHollowMass(ServerPlayer player, byte[] data) {
+	private static void sendHollowMass(ServerPlayer player, Identifier id, byte[] data) {
 		if (!ServerPlayNetworking.canSend(player, HollowMassPayload.TYPE)) {
 			return;
 		}
 		int start = 0;
 		do {
 			int end = Math.min(data.length, start + HollowMassPayload.PART_SIZE);
-			ServerPlayNetworking.send(player, new HollowMassPayload(java.util.Arrays.copyOfRange(data, start, end),
+			ServerPlayNetworking.send(player, new HollowMassPayload(id, java.util.Arrays.copyOfRange(data, start, end),
 				start == 0, end == data.length));
 			start = end;
 		} while (start < data.length);
@@ -141,14 +141,15 @@ public final class CubeNetworking {
 
 	private static void flushHollowMass(ServerLevel level) {
 		SeamLayout root = level.dimension() == Level.OVERWORLD ? SeamLayout.of(level) : null;
-		if (root == null || root.grids().stream().noneMatch(HollowTerrain::isHollow)) {
-			return;
-		}
-		HollowGravity gravity = HollowGravity.get(level);
-		if (gravity.takeDirty()) {
-			byte[] data = gravity.snapshot();
-			for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
-				sendHollowMass(player, data);
+		if (root == null) return;
+		for (SeamLayout grid : root.grids()) {
+			if (!HollowTerrain.hasMass(grid)) continue;
+			HollowGravity gravity = HollowGravity.get(level, grid.gridId());
+			if (gravity.takeDirty()) {
+				byte[] data = gravity.snapshot();
+				for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+					sendHollowMass(player, grid.gridId(), data);
+				}
 			}
 		}
 	}
@@ -238,7 +239,7 @@ public final class CubeNetworking {
 			SeamLayout root = SeamLayout.of(server.overworld());
 			if (root != null) {
 				boolean extended = CelestialWorlds.EXTENSION != null;
-				boolean hollow = root.grids().stream().anyMatch(HollowTerrain::isHollow);
+				boolean hollow = root.grids().stream().anyMatch(HollowTerrain::hasMass);
 				if (extended && (!ServerPlayNetworking.canSend(handler.getPlayer(), SeamPayload.TYPE)
 					|| !ServerPlayNetworking.canSend(handler.getPlayer(), MoonClockPayload.TYPE)
 					|| !ServerPlayNetworking.canSend(handler.getPlayer(), BodyTransferPayload.TYPE)
@@ -257,10 +258,10 @@ public final class CubeNetworking {
 					ServerPlayNetworking.send(handler.getPlayer(), new MoonClockPayload(root.moonClock()));
 				}
 				sendPlanetMap(server.overworld(), root, handler);
-				if (hollow) {
-					sendHollowMass(handler.getPlayer(), HollowGravity.get(server.overworld()).snapshot());
-				}
 				for (SeamLayout grid : root.grids()) {
+					if (HollowTerrain.hasMass(grid)) {
+						sendHollowMass(handler.getPlayer(), grid.gridId(), HollowGravity.get(server.overworld(), grid.gridId()).snapshot());
+					}
 					sendPlanetMap(server.overworld(), grid, handler);
 				}
 			}

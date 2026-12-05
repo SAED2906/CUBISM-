@@ -191,6 +191,7 @@ public final class PlanetView {
 		int[][] nodeColor = new int[faces][nodes * nodes];
 		boolean[][] nodeCold = new boolean[faces][nodes * nodes];
 		boolean[][] surveyed = new boolean[faces][nodes * nodes];
+		boolean[][] openNode = new boolean[faces][nodes * nodes];
 		for (int face = 0; face < faces; face++) {
 			for (int n = 0; n < nodes * nodes; n++) {
 				nodeHeight[face][n] = in.getShort();
@@ -198,10 +199,12 @@ public final class PlanetView {
 				int flags = in.get();
 				nodeCold[face][n] = (flags & 1) != 0;
 				surveyed[face][n] = (flags & PlanetMap.SURVEYED) != 0;
+				openNode[face][n] = (flags & PlanetMap.OPEN) != 0;
 			}
 		}
 		int[][] top = new int[faces][cells * cells];
 		int[][] cellColor = new int[faces][cells * cells];
+		boolean[][] openCell = new boolean[faces][cells * cells];
 		for (int face = 0; face < faces; face++) {
 			for (int i = 0; i < cells; i++) {
 				for (int j = 0; j < cells; j++) {
@@ -212,13 +215,16 @@ public final class PlanetView {
 					int[] corners = {a, a + 1, a + nodes, a + nodes + 1};
 					int lowest = a;
 					boolean allSurveyed = true;
+					boolean allOpen = true;
 					for (int corner : corners) {
 						if (nodeHeight[face][corner] < nodeHeight[face][lowest]) {
 							lowest = corner;
 						}
 						allSurveyed &= surveyed[face][corner];
+						allOpen &= openNode[face][corner];
 					}
 					top[face][i * cells + j] = nodeHeight[face][lowest] - (allSurveyed ? 1 : SINK);
+					openCell[face][i * cells + j] = allOpen;
 					cellColor[face][i * cells + j] = cellTint(nodeColor[face], lowest, corners);
 				}
 			}
@@ -255,6 +261,7 @@ public final class PlanetView {
 				faceStart[face] = total;
 				for (int i = 0; i < cells; i++) {
 					for (int j = 0; j < cells; j++) {
+						if (openCell[face][i * cells + j]) continue;
 						int height = top[face][i * cells + j];
 						int color = cellColor[face][i * cells + j];
 						float[] t00 = corners.at(face, i, j, height);

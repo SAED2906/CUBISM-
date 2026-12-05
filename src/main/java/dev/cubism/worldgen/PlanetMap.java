@@ -5,6 +5,7 @@ import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.PlanetTerrain;
 import dev.cubism.cube.HollowTerrain;
+import dev.cubism.cube.TerminusTerrain;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -45,6 +46,7 @@ public final class PlanetMap {
 	public static final int MAP_BYTES = NODE_COUNT * BYTES_PER_NODE;
 	public static final int PATCH_BYTES = Integer.BYTES + BYTES_PER_NODE;
 	public static final int SURVEYED = 2;
+	public static final int OPEN = 4;
 	private static final int SNOW_TINT = 0xC9D4DA;
 	private static final int ROCK_TINT = 0x858680;
 	private static final int OCEAN_TINT = 0x315B89;
@@ -125,6 +127,8 @@ public final class PlanetMap {
 		var shelf = terrain.iceShelf().orElse(null);
 		double[] surface = new double[3];
 		boolean hollow = HollowTerrain.isHollow(layout);
+		boolean drift = HollowTerrain.DRIFT.equals(layout.gridId());
+		boolean terminus = TerminusTerrain.isTerminus(layout);
 		int color = terrain.surface().defaultMapColor().col;
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
 		try (DataOutputStream out = new DataOutputStream(bytes)) {
@@ -135,16 +139,23 @@ public final class PlanetMap {
 					for (int j = 0; j <= CELLS; j++) {
 						int z = sampleCoordinate(layout.radius, j);
 						int height = terrain.elevation(face, x, z);
-						if (noise != null || shelf != null || hollow) {
+						if (noise != null || shelf != null || hollow || drift || terminus) {
 							int r = layout.radius;
 							CubePlanetMath.roundedCubeSurfacePoint(
 								rotation[0] * x + rotation[1] * r + rotation[2] * z,
 								rotation[3] * x + rotation[4] * r + rotation[5] * z,
 								rotation[6] * x + rotation[7] * r + rotation[8] * z, r, layout.edgeRounding(), surface);
-							if (hollow) {
-								boolean bore = HollowTerrain.inBore(surface[0], surface[1], surface[2]);
-								int outer = (int) Math.round(HollowTerrain.outerHeight(surface[0], surface[1], surface[2]));
-								writeNode(out, bore ? -25 : outer, bore ? 0x1A1C22 : color, false);
+							if (hollow || drift) {
+								double cut = hollow ? HollowTerrain.cut(surface[0], surface[1], surface[2], 0) : 10;
+								int outer = (int) Math.round(HollowTerrain.elevation(drift, surface[0], surface[1], surface[2]));
+								boolean hole = hollow && HollowTerrain.cut(surface[0], surface[1], surface[2], 23) < 0;
+								int tint = cut < 0 ? hole ? 0x292432 : 0x483F52 : drift && surface[1] > 0 ? 0xA4BDCD : color;
+								writeNode(out, cut < 0 ? hole ? -26 : outer - 8 : outer, tint, hole ? OPEN : 0);
+								continue;
+							}
+							if (terminus) {
+								var climate = TerminusTerrain.sample(r, surface[0], surface[1], surface[2], seed);
+								writeNode(out, climate.mapHeight(), climate.color(), false);
 								continue;
 							}
 							if (shelf != null) {
@@ -188,11 +199,15 @@ public final class PlanetMap {
 	}
 
 	private static void writeNode(DataOutputStream out, int height, int color, boolean cold) throws IOException {
+		writeNode(out, height, color, cold ? 1 : 0);
+	}
+
+	private static void writeNode(DataOutputStream out, int height, int color, int flags) throws IOException {
 		out.writeShort(height);
 		out.writeByte(color >> 16);
 		out.writeByte(color >> 8);
 		out.writeByte(color);
-		out.writeByte(cold ? 1 : 0);
+		out.writeByte(flags);
 	}
 
 	static int sampleCoordinate(int radius, int node) {

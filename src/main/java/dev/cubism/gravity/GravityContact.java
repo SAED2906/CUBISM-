@@ -16,7 +16,7 @@ public record GravityContact(int face, BlockPos block) {
 
 	/** Checks the soles and the bottom of the shoes, never the player's torso, and never loads a chunk. */
 	public static @Nullable GravityContact touching(SeamLayout layout, Player player) {
-		if (layout == null || !layout.hasSpace() || player.isSpectator() || player.isPassenger()
+		if (layout == null || player.isSpectator() || player.isPassenger()
 			|| player.isFallFlying()) {
 			return null;
 		}
@@ -38,7 +38,7 @@ public record GravityContact(int face, BlockPos block) {
 				BlockPos owner = SeamInteraction.owner(layout, candidate);
 				var chunk = player.level().getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(owner.getX()),
 					SectionPos.blockToSectionCoord(owner.getZ()));
-				if (chunk == null || !GravityStone.isStone(chunk.getBlockState(owner))) {
+				if (chunk == null || !GravityStone.isInducer(chunk.getBlockState(owner))) {
 					continue;
 				}
 				int[] m = layout.rotation(region);
