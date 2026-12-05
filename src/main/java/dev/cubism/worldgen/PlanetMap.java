@@ -4,6 +4,7 @@ import dev.cubism.core.CoreCavern;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.PlanetTerrain;
+import dev.cubism.cube.HollowTerrain;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -123,6 +124,7 @@ public final class PlanetMap {
 		var noise = terrain.noise().orElse(null);
 		var shelf = terrain.iceShelf().orElse(null);
 		double[] surface = new double[3];
+		boolean hollow = HollowTerrain.isHollow(layout);
 		int color = terrain.surface().defaultMapColor().col;
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
 		try (DataOutputStream out = new DataOutputStream(bytes)) {
@@ -133,12 +135,18 @@ public final class PlanetMap {
 					for (int j = 0; j <= CELLS; j++) {
 						int z = sampleCoordinate(layout.radius, j);
 						int height = terrain.elevation(face, x, z);
-						if (noise != null || shelf != null) {
+						if (noise != null || shelf != null || hollow) {
 							int r = layout.radius;
 							CubePlanetMath.roundedCubeSurfacePoint(
 								rotation[0] * x + rotation[1] * r + rotation[2] * z,
 								rotation[3] * x + rotation[4] * r + rotation[5] * z,
 								rotation[6] * x + rotation[7] * r + rotation[8] * z, r, layout.edgeRounding(), surface);
+							if (hollow) {
+								boolean bore = HollowTerrain.inBore(surface[0], surface[1], surface[2]);
+								int outer = (int) Math.round(HollowTerrain.outerHeight(surface[0], surface[1], surface[2]));
+								writeNode(out, bore ? -25 : outer, bore ? 0x1A1C22 : color, false);
+								continue;
+							}
 							if (shelf != null) {
 								var ice = shelf.sample(seed, surface[0], surface[1], surface[2]);
 								writeNode(out, ice.mapHeight(), ice.mapColor(), false);

@@ -40,7 +40,7 @@ public abstract class RailStateMixin {
 	/** The layout of the server level of this rail, or null: rails across an edge are joined only on the server. */
 	@Unique
 	private @Nullable SeamLayout cubism$layout() {
-		return this.level instanceof ServerLevel serverLevel ? SeamLayout.of(serverLevel) : null;
+		return this.level instanceof ServerLevel serverLevel ? SeamLayout.at(serverLevel, this.pos) : null;
 	}
 
 	/**

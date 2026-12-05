@@ -3,6 +3,8 @@ package dev.cubism.network;
 import dev.cubism.CubismMod;
 import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.MoonOrbit;
+import dev.cubism.cube.HollowTerrain;
+import dev.cubism.gravity.HollowGravity;
 import net.minecraft.server.MinecraftServer;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.PlanetMap;
@@ -110,6 +112,47 @@ public final class CubeNetworking {
 		}
 	}
 
+	public record HollowMassPayload(byte[] data, boolean first, boolean last) implements CustomPacketPayload {
+		private static final int PART_SIZE = 60_000;
+		public static final Type<HollowMassPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "hollow_mass"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, HollowMassPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.byteArray(PART_SIZE), HollowMassPayload::data, ByteBufCodecs.BOOL, HollowMassPayload::first,
+			ByteBufCodecs.BOOL, HollowMassPayload::last, HollowMassPayload::new
+		);
+
+		@Override
+		public Type<HollowMassPayload> type() {
+			return TYPE;
+		}
+	}
+
+	private static void sendHollowMass(ServerPlayer player, byte[] data) {
+		if (!ServerPlayNetworking.canSend(player, HollowMassPayload.TYPE)) {
+			return;
+		}
+		int start = 0;
+		do {
+			int end = Math.min(data.length, start + HollowMassPayload.PART_SIZE);
+			ServerPlayNetworking.send(player, new HollowMassPayload(java.util.Arrays.copyOfRange(data, start, end),
+				start == 0, end == data.length));
+			start = end;
+		} while (start < data.length);
+	}
+
+	private static void flushHollowMass(ServerLevel level) {
+		SeamLayout root = level.dimension() == Level.OVERWORLD ? SeamLayout.of(level) : null;
+		if (root == null || root.grids().stream().noneMatch(HollowTerrain::isHollow)) {
+			return;
+		}
+		HollowGravity gravity = HollowGravity.get(level);
+		if (gravity.takeDirty()) {
+			byte[] data = gravity.snapshot();
+			for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+				sendHollowMass(player, data);
+			}
+		}
+	}
+
 	/** Replaces the sampled surface columns that changed since the previous update. */
 	public record PlanetPatchPayload(Identifier grid, byte[] samples) implements CustomPacketPayload {
 		public static final Type<PlanetPatchPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "planet_patch"));
@@ -171,6 +214,8 @@ public final class CubeNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(MovingBlockPayload.TYPE, MovingBlockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPayload.TYPE, PlanetPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPatchPayload.TYPE, PlanetPatchPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(HollowMassPayload.TYPE, HollowMassPayload.CODEC);
+		ServerTickEvents.END_LEVEL_TICK.register(CubeNetworking::flushHollowMass);
 		ServerTickEvents.END_LEVEL_TICK.register(PlanetSurvey::flush);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> PlanetMap.clear());
 
@@ -193,9 +238,11 @@ public final class CubeNetworking {
 			SeamLayout root = SeamLayout.of(server.overworld());
 			if (root != null) {
 				boolean extended = CelestialWorlds.EXTENSION != null;
+				boolean hollow = root.grids().stream().anyMatch(HollowTerrain::isHollow);
 				if (extended && (!ServerPlayNetworking.canSend(handler.getPlayer(), SeamPayload.TYPE)
 					|| !ServerPlayNetworking.canSend(handler.getPlayer(), MoonClockPayload.TYPE)
-					|| !ServerPlayNetworking.canSend(handler.getPlayer(), BodyTransferPayload.TYPE))) {
+					|| !ServerPlayNetworking.canSend(handler.getPlayer(), BodyTransferPayload.TYPE)
+					|| hollow && !ServerPlayNetworking.canSend(handler.getPlayer(), HollowMassPayload.TYPE))) {
 					handler.disconnect(net.minecraft.network.chat.Component.literal("Install the same version of Cubism Extended and its required Cubism base as the server."));
 					return;
 				}
@@ -210,6 +257,9 @@ public final class CubeNetworking {
 					ServerPlayNetworking.send(handler.getPlayer(), new MoonClockPayload(root.moonClock()));
 				}
 				sendPlanetMap(server.overworld(), root, handler);
+				if (hollow) {
+					sendHollowMass(handler.getPlayer(), HollowGravity.get(server.overworld()).snapshot());
+				}
 				for (SeamLayout grid : root.grids()) {
 					sendPlanetMap(server.overworld(), grid, handler);
 				}

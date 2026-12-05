@@ -9,6 +9,7 @@ import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.SolarPrimary;
 import dev.cubism.end.EndPlanet;
 import dev.cubism.worldgen.MoonDust;
+import dev.cubism.gravity.GravityStone;
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
@@ -30,9 +31,13 @@ public final class CubismExtended implements CelestialExtension, ModInitializer 
 	@Override
 	public void onInitialize() {
 		var dust = MoonDust.register();
+		var gravityStone = GravityStone.register();
 		Registry.register(BuiltInRegistries.BIOME_SOURCE, Identifier.fromNamespaceAndPath("cubism", "lunar_surface"), LunarBiomeSource.CODEC);
 		CreativeModeTabEvents.modifyOutputEvent(ResourceKey.create(Registries.CREATIVE_MODE_TAB,
-			Identifier.withDefaultNamespace("natural_blocks"))).register(output -> output.accept(dust));
+			Identifier.withDefaultNamespace("natural_blocks"))).register(output -> {
+			output.accept(dust);
+			output.accept(gravityStone);
+		});
 		MoonOrbit.register();
 		PlanetTeleport.register();
 		EndPlanet.register();

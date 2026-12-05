@@ -1,6 +1,7 @@
 package dev.cubism.mixin.block;
 
 import dev.cubism.worldgen.PlanetSurvey;
+import dev.cubism.gravity.HollowGravity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
@@ -17,6 +18,7 @@ public abstract class LevelChunkMixin {
 		LevelChunk chunk = (LevelChunk) (Object) this;
 		if (cir.getReturnValue() != null && chunk.getLevel() instanceof ServerLevel level && level.getServer().isSameThread()) {
 			PlanetSurvey.blockChanged(level, chunk, pos);
+			HollowGravity.blockChanged(level, pos, cir.getReturnValue(), chunk.getBlockState(pos));
 		}
 	}
 }

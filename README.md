@@ -76,6 +76,12 @@ on the higher ground under a rust-orange atmosphere. Use `/planet tp lethe` or `
 Brine is a frozen ocean planet. Its blue-ice pressure ridges surround winding cracks that expose a connected
 ocean beneath the ice. Dive through the fractures to find kelp beds, basalt vents and pockets of air below the ice. Use `/planet tp brine` to land.
 
+Hollow is an airless rock with a cavern open to space at both ends. The shell contains buried clusters of Gravity Stone,
+which produce Hollow's gravity. From the outside the field pulls inward. Inside the cavern nearby veins pull toward the
+rock above you. Mine Gravity Stone with a pickaxe and place it to change Hollow's field. On other planets it only changes
+your down direction while the soles of your feet touch it, so you can climb a wall built from the stone.
+Use `/planet tp hollow` to land.
+
 The End is a distant, flattened End Stone planet with ridges, depressions and no atmosphere. Fly there or use a stronghold's End Portal.
 The fountain marks the north pole. Ten solid obsidian spikes orbit the equator on two moving grids with no gravity
 fields of their own. The orbit is 88 blocks from the centre, and riders travel with the pillars. Alternating spikes carry a north-facing or south-facing End Crystal on a bedrock cap. Two
@@ -105,7 +111,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.4.0.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.4.0-alpha.2.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

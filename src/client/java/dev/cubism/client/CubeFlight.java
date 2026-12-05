@@ -7,6 +7,8 @@ import dev.cubism.cube.CelestialPose;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
+import dev.cubism.gravity.HollowGravity;
+import dev.cubism.cube.HollowTerrain;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -534,8 +536,16 @@ public final class CubeFlight {
 		if (local && spaceView && layout == lastGrid && layout.regionAt(Mth.floor(center.x), Mth.floor(center.z)) == SeamLayout.SPACE) {
 			full.set(spaceFrameO).slerp(spaceFrame, partialTicks);
 		} else {
-			Vec3 pull = layout.gravity.pullAt(center.x, center.y, center.z, radius, Minecraft.getInstance().level.getGameTime());
-			if (pull != null) {
+			var level = Minecraft.getInstance().level;
+			int region = SeamInteraction.regionFace(layout, center.x, center.z);
+			boolean hollow = HollowTerrain.isHollow(layout);
+			Vec3 pull = hollow ? HollowGravity.inStorage(level, layout, region, center, level.getGameTime())
+				: layout.gravity.pullAt(center.x, center.y, center.z, radius, level.getGameTime());
+			if (hollow) {
+				t *= SpaceGravityFrame.authority(pull);
+				pull = pull.normalize();
+			}
+			if (pull != null && pull.lengthSqr() > 1.0E-6) {
 				full.rotationTo(0.0F, 1.0F, 0.0F, (float) -pull.x, (float) -pull.y, (float) -pull.z);
 			}
 		}
@@ -556,7 +566,7 @@ public final class CubeFlight {
 				}
 			}
 			spaceFrameO.set(spaceFrame);
-			Vec3 pull = layout.gravity.sharedPullAt(region, center.x, center.y, center.z, player.level().getGameTime());
+			Vec3 pull = SeamCrossing.spacePull(layout, player);
 			spaceGravityAuthority = pull == null ? 0.0F : SpaceGravityFrame.authority(pull);
 			if (pull != null) {
 				SpaceGravityFrame.align(spaceFrame, pull, spaceGravityAuthority);
@@ -898,7 +908,7 @@ public final class CubeFlight {
 		Entity body = player.isPassenger() ? player.getRootVehicle() : player;
 		Vec3 center = body.getBoundingBox().getCenter();
 		int region = SeamInteraction.regionFace(layout, center.x, center.z);
-		int forced = GravityLock.forcedFace(player);
+		int forced = SeamCrossing.gravityFace(layout, player);
 		int toFace = layout.spaceHandoff(region, center.x, center.y, center.z, GravityLock.lockFace(layout, player), 0.0);
 		if (toFace < 0) {
 			if (region == SeamLayout.SPACE) {

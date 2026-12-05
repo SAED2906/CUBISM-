@@ -16,6 +16,7 @@ import dev.cubism.worldgen.FlatLayers;
 import dev.cubism.worldgen.structure.SeamFold;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.PlanetTerrain;
+import dev.cubism.cube.HollowTerrain;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.LevelHeightAccessor;
@@ -421,7 +422,9 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			GridWorldgen binding = GridWorldgen.of(grid);
 			long seed = carverRegion != null ? carverRegion.getSeed() : binding == null ? 0 : binding.seed();
 			var shelf = terrain.iceShelf().orElse(null);
-			if (shelf == null) {
+			if (HollowTerrain.isHollow(grid)) {
+				HollowTerrain.fill(chunk, grid);
+			} else if (shelf == null) {
 				cubism$fillPlanet(chunk, grid, terrain, seed);
 			} else {
 				shelf.fill(chunk, grid, seed, terrain.foundation().defaultBlockState());

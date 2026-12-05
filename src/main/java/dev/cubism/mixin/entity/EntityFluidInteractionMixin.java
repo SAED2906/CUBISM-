@@ -22,7 +22,7 @@ public abstract class EntityFluidInteractionMixin {
 		if (original.call(level, x0, y0, z0, x1, y1, z1)) {
 			return true;
 		}
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.at(level, (x0 + x1) / 2, (z0 + z1) / 2);
 		if (layout == null) {
 			return false;
 		}

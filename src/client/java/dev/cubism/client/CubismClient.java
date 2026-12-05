@@ -11,6 +11,7 @@ import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.network.CubeNetworking;
+import dev.cubism.gravity.HollowGravity;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -101,10 +102,13 @@ public class CubismClient implements ClientModInitializer {
 			});
 		}
 
+		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.HollowMassPayload.TYPE, (payload, context) ->
+			HollowGravity.loadClient(payload.data(), payload.first(), payload.last()));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPatchPayload.TYPE,
 			(payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.patch(payload.grid(), payload.samples())));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.dimension(), payload.data())));
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			HollowGravity.loadClient(new byte[0], true, true);
 			dev.cubism.client.render.PlanetView.clear();
 			dev.cubism.client.render.FaceLightmaps.clear();
 		});
