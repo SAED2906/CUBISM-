@@ -69,8 +69,20 @@ public final class PlanetMap {
 			PlanetTerrain terrain = key.planetTerrain();
 			// An authored height profile needs no chunk or noise reads. Publish it without waiting behind the
 			// noise maps, so a newly joined player can see the destination while Earth's map is still sampling.
-			return terrain == null ? CompletableFuture.supplyAsync(() -> build(level, key), WORKER)
-				: CompletableFuture.completedFuture(buildProfile(key, terrain, level.getSeed()));
+			if (terrain != null) {
+				return CompletableFuture.completedFuture(buildProfile(key, terrain, level.getSeed()));
+			}
+			PlanetMapCache cache = PlanetMapCache.forWorld(level, key);
+			return CompletableFuture.supplyAsync(() -> {
+				byte[] cached = cache == null ? null : cache.read();
+				if (cached != null) {
+					org.slf4j.LoggerFactory.getLogger("cubism").debug("Loaded cached orbital map for {}", key.gridId());
+					return cached;
+				}
+				byte[] map = build(level, key);
+				if (cache != null) cache.save(map);
+				return map;
+			}, WORKER);
 		});
 	}
 

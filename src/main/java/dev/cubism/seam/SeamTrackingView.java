@@ -34,18 +34,21 @@ public record SeamTrackingView(
 	 * level. Entities tick only at the entity-ticking level, which needs radius 2.
 	 */
 	public void addTickets(ServerLevel level, ServerPlayer player) {
+		if (this.nearSeamChunks.isEmpty() && this.seamChunks.isEmpty() && this.simulatedSeamChunks.isEmpty()) {
+			return;
+		}
 		for (long chunk : this.nearSeamChunks) {
 			level.getChunkSource().addTicketWithRadius(CubismMod.SEAM_TICKET, ChunkPos.unpack(chunk), 1);
 		}
 		LongSet reached = this.seamChunks;
 		int loaded = this.loadedRings(level);
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.of(player);
 		if (loaded < this.base.viewDistance() && layout != null) {
 			reached = new LongOpenHashSet();
 			layout.collectNeighborChunks(player.getBlockX(), player.getBlockY(), player.getBlockZ(), loaded + 1, reached);
 		}
 		for (long chunk : this.seamChunks) {
-			if (reached.contains(chunk)) {
+			if (!this.nearSeamChunks.contains(chunk) && reached.contains(chunk)) {
 				level.getChunkSource().addTicketWithRadius(CubismMod.SEAM_TICKET, ChunkPos.unpack(chunk), 1);
 			}
 		}

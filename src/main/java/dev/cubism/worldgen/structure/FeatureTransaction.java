@@ -27,7 +27,13 @@ public final class FeatureTransaction {
 	 * so a feature that reaches far down, such as an iceberg under the sea, is cut from further away than its width.
 	 */
 	private static final int REACH = 64;
-	private static final ThreadLocal<@Nullable FeatureTransaction> OPEN = new ThreadLocal<>();
+	private static final ThreadLocal<JournalSlot> JOURNAL = ThreadLocal.withInitial(JournalSlot::new);
+	private static final Direction[] SIDES = Direction.values();
+
+	private static final class JournalSlot {
+		private @Nullable FeatureTransaction open;
+		private @Nullable FeatureTransaction spare;
+	}
 
 	private final Long2ObjectLinkedOpenHashMap<BlockState> previous = new Long2ObjectLinkedOpenHashMap<>();
 	private final LongArrayList refused = new LongArrayList();
@@ -36,32 +42,43 @@ public final class FeatureTransaction {
 	}
 
 	public static boolean place(SeamLayout layout, BlockPos origin, BooleanSupplier feature, WorldGenLevel level) {
-		if (OPEN.get() != null || !nearSide(layout, origin)) {
+		JournalSlot slot = JOURNAL.get();
+		if (slot.open != null || !nearSide(layout, origin)) {
 			return feature.getAsBoolean();
 		}
-		FeatureTransaction transaction = new FeatureTransaction();
-		OPEN.set(transaction);
-		boolean placed;
+		FeatureTransaction transaction = slot.spare == null ? new FeatureTransaction() : slot.spare;
+		slot.spare = null;
 		try {
-			placed = feature.getAsBoolean();
+			boolean placed;
+			slot.open = transaction;
+			try {
+				placed = feature.getAsBoolean();
+			} finally {
+				slot.open = null;
+			}
+			if (!transaction.isCut()) {
+				return placed;
+			}
+			var entries = transaction.previous.long2ObjectEntrySet().fastIterator();
+			BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+			while (entries.hasNext()) {
+				var entry = entries.next();
+				level.setBlock(pos.set(entry.getLongKey()), entry.getValue(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+			}
+			return false;
 		} finally {
-			OPEN.remove();
+			boolean large = transaction.previous.size() > 4096 || transaction.refused.size() > 4096;
+			transaction.previous.clear();
+			transaction.refused.clear();
+			if (!large) {
+				slot.spare = transaction;
+			}
 		}
-		if (!transaction.isCut()) {
-			return placed;
-		}
-		var entries = transaction.previous.long2ObjectEntrySet().fastIterator();
-		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-		while (entries.hasNext()) {
-			var entry = entries.next();
-			level.setBlock(pos.set(entry.getLongKey()), entry.getValue(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-		}
-		return false;
 	}
 
 	/** Called by the region before a write. Returns the open transaction, so that the region can report the write. */
 	public static @Nullable FeatureTransaction open() {
-		return OPEN.get();
+		return JOURNAL.get().open;
 	}
 
 	public void accepted(BlockPos pos, BlockState before) {
@@ -75,7 +92,7 @@ public final class FeatureTransaction {
 	private boolean isCut() {
 		for (int i = 0; i < this.refused.size(); i++) {
 			long pos = this.refused.getLong(i);
-			for (Direction direction : Direction.values()) {
+			for (Direction direction : SIDES) {
 				if (this.previous.containsKey(BlockPos.offset(pos, direction))) {
 					return true;
 				}

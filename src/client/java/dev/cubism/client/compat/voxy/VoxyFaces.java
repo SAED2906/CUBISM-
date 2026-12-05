@@ -10,6 +10,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Vector4f;
 import net.caffeinemc.mods.sodium.client.util.FogParameters;
 import me.cortex.voxy.client.core.rendering.hierachical.AsyncNodeManager;
 import me.cortex.voxy.common.world.WorldEngine;
@@ -322,22 +323,26 @@ public final class VoxyFaces {
 		for (Deferred draw : DEFERRED) {
 			submitted |= 1 << draw.face;
 		}
-		addGridViews(system, anchor, params, current, anchor.camera, cubeView, submitted);
+		addGridViews(system, anchor, params, level, current, anchor.camera, cubeView, submitted);
 		if (root != current) {
-			addGridViews(system, anchor, params, root, spaceCamera, new Matrix4f(cubeView).mul(currentPose.localFrom(root.pose(ticks))), 0);
+			var pose = root.pose(ticks);
+			addGridViews(system, anchor, params, level, root, pose.toLocal(spaceCamera), new Matrix4f(cubeView).mul(currentPose.localFrom(pose)), 0);
 		}
 		for (SeamLayout grid : root.grids()) {
 			if (grid != current) {
 				var pose = grid.pose(ticks);
-				addGridViews(system, anchor, params, grid, pose.toLocal(spaceCamera), new Matrix4f(cubeView).mul(currentPose.localFrom(pose)), 0);
+				addGridViews(system, anchor, params, level, grid, pose.toLocal(spaceCamera), new Matrix4f(cubeView).mul(currentPose.localFrom(pose)), 0);
 			}
 		}
 	}
 
-	private static void addGridViews(VoxyRenderSystem system, Deferred anchor, ViewParameters params, SeamLayout grid,
+	private static void addGridViews(VoxyRenderSystem system, Deferred anchor, ViewParameters params, ClientLevel level, SeamLayout grid,
 		Vec3 camera, Matrix4f cubeView, int submitted) {
 		if (grid.gridId().equals(dev.cubism.end.EndPlanet.ID)
 			&& camera.lengthSqr() >= dev.cubism.client.render.EndCloak.TERRAIN_LIMIT * dev.cubism.client.render.EndCloak.TERRAIN_LIMIT) {
+			return;
+		}
+		if (grid != anchor.grid && outsideView(params.projection, cubeView, camera, level, grid)) {
 			return;
 		}
 		for (int face = 0; face < FACES; face++) {
@@ -359,6 +364,24 @@ public final class VoxyFaces {
 				DEFERRED.add(new Deferred(grid, face, viewport, anchor.depth, anchor.color, camera, true));
 			}
 		}
+	}
+
+	/** Cull an off-screen body before creating face viewports. Use only side planes so far terrain keeps Voxy's range. */
+	private static boolean outsideView(Matrix4fc projection, Matrix4f view, Vec3 camera, ClientLevel level, SeamLayout grid) {
+		double half = grid.spacing / 2.0;
+		double vertical = Math.max(Math.abs((double) level.getMinY() - grid.centerY),
+			Math.abs((double) level.getMaxY() - grid.centerY));
+		double radius = Math.sqrt(2 * half * half + vertical * vertical) + 64;
+		var clip = new Matrix4f(projection).mul(view);
+		var plane = new Vector4f();
+		for (int side = Matrix4fc.PLANE_NX; side <= Matrix4fc.PLANE_PY; side++) {
+			clip.frustumPlane(side, plane);
+			double depth = plane.w - plane.x * camera.x - plane.y * camera.y - plane.z * camera.z;
+			if (depth < -radius) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static Matrix4f rotation(SeamLayout grid, int face) {

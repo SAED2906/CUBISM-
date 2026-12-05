@@ -557,13 +557,19 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		boolean changed = false;
 		for (int x = 0; x < 16; x++) {
 			for (int z = 0; z < 16; z++) {
-				// The wedge widens upward, so each column is outside up to some height and inside above it.
-				for (int y = chunk.getMinY(); y < chunk.getMaxY() && !layout.insideWedge(minX + x, y, minZ + z); y++) {
+				int end = Math.min(chunk.getMaxY(), layout.wedgeFloor(minX + x, minZ + z));
+				for (int y = chunk.getMinY(); y < end;) {
 					LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
-					if (!section.getBlockState(x, y & 15, z).isAir()) {
-						section.setBlockState(x, y & 15, z, air, false);
-						changed = true;
+					int next = Math.min(end, (y & ~15) + 16);
+					if (!section.hasOnlyAir()) {
+						for (; y < next; y++) {
+							if (!section.getBlockState(x, y & 15, z).isAir()) {
+								section.setBlockState(x, y & 15, z, air, false);
+								changed = true;
+							}
+						}
 					}
+					y = next;
 				}
 			}
 		}

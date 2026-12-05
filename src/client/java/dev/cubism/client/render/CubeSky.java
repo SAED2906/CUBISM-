@@ -458,14 +458,26 @@ public final class CubeSky {
 		}
 		if (planetMeshesVisible && cameraGrid != null) {
 			SeamLayout root = cameraGrid.systemRoot();
-			PlanetView.prepareMesh(root);
+			prepareBodyMesh(root);
 			for (SeamLayout grid : root.grids()) {
-				PlanetView.prepareMesh(grid);
+				prepareBodyMesh(grid);
 			}
 			if (cameraGrid != root && !root.grids().contains(cameraGrid)) {
-				PlanetView.prepareMesh(cameraGrid);
+				prepareBodyMesh(cameraGrid);
 			}
 		}
+	}
+
+	private static void prepareBodyMesh(SeamLayout layout) {
+		if (layout == cameraGrid) {
+			Vec3 local = cameraPose.toLocal(spaceCamera);
+			double altitude = layout.terrainDistance(local.x, local.y, local.z);
+			// The main terrain completely covers this body's backdrop on the ground. Warm it before the fade starts.
+			if (altitude < (SeamClient.VOXY ? 96 : 8)) {
+				return;
+			}
+		}
+		PlanetView.prepareMesh(layout);
 	}
 
 	/** Draws black space, for the stars that the caller draws next. */

@@ -221,6 +221,39 @@ public final class CubeDensityFunctions {
 		X, Y, Z
 	}
 
+	/** Along a cube normal, many consecutive samples have exactly the same projected coordinates. */
+	private static void sampleSurfaceVolume(SamplerContext context, DensityBuffer buffer, DensityVolume volume,
+		DensitySampler sampler, int centerY, double radius, int rounding) {
+		int sx = volume.sizeX(), sy = volume.sizeY(), sz = volume.sizeZ();
+		int axis = sy >= sx && sy >= sz ? 1 : sx >= sz ? 0 : 2;
+		int length = axis == 0 ? sx : axis == 1 ? sy : sz;
+		if (length < 4) {
+			DensitySampler.sampleVolumeNaive(context, buffer, volume, sampler);
+			return;
+		}
+		double[] point = new double[3];
+		for (int z = 0; z < (axis == 2 ? 1 : sz); z++) {
+			for (int x = 0; x < (axis == 0 ? 1 : sx); x++) {
+				for (int y = 0; y < (axis == 1 ? 1 : sy); y++) {
+					double previousX = Double.NaN, previousY = 0, previousZ = 0;
+					float value = 0;
+					for (int i = 0; i < length; i++) {
+						int ix = axis == 0 ? i : x, iy = axis == 1 ? i : y, iz = axis == 2 ? i : z;
+						int px = volume.blockX(ix), py = volume.blockY(iy), pz = volume.blockZ(iz);
+						CubePlanetMath.roundedCubeSurfacePoint(px, py - centerY, pz, radius, rounding, point);
+						if (point[0] != previousX || point[1] != previousY || point[2] != previousZ) {
+							value = sampler.sampleValue(context, px, py, pz);
+							previousX = point[0];
+							previousY = point[1];
+							previousZ = point[2];
+						}
+						buffer.set(volume.indexUnchecked(ix, iy, iz), value);
+					}
+				}
+			}
+		}
+	}
+
 	public record CubeSurfaceNoiseFunction(
 		Holder<NormalNoise> noise,
 		double scale,
@@ -244,12 +277,17 @@ public final class CubeDensityFunctions {
 			double r = this.radiusBlocks;
 			int rounding = this.rounding;
 			int land = this.land;
+			boolean projectedShifts = matchesSurface(shiftX) && matchesSurface(shiftY) && matchesSurface(shiftZ);
 			boolean continentalness = this.noise.is(Noises.CONTINENTALNESS) || this.noise.is(Noises.CONTINENTALNESS_LARGE);
 
 			return new DensitySampler() {
 				@Override
 				public void sampleVolume(SamplerContext ctx, DensityBuffer buffer, DensityVolume volume) {
-					DensitySampler.sampleVolumeNaive(ctx, buffer, volume, this);
+					if (projectedShifts) {
+						sampleSurfaceVolume(ctx, buffer, volume, this, cy, r, rounding);
+					} else {
+						DensitySampler.sampleVolumeNaive(ctx, buffer, volume, this);
+					}
 				}
 
 				@Override
@@ -263,6 +301,11 @@ public final class CubeDensityFunctions {
 					return continentalness ? CubeDensityFunctions.land(value, land) + edgeLandBias(surface, r, rounding) : value;
 				}
 			};
+		}
+
+		private boolean matchesSurface(DensityFunction fn) {
+			return fn instanceof ConstantFunction || fn instanceof CubeShiftNoiseFunction shift
+				&& shift.centerY() == this.centerY && shift.radiusBlocks() == this.radiusBlocks && shift.rounding() == this.rounding;
 		}
 
 		@Override
@@ -353,7 +396,7 @@ public final class CubeDensityFunctions {
 			return new DensitySampler() {
 				@Override
 				public void sampleVolume(SamplerContext ctx, DensityBuffer buffer, DensityVolume volume) {
-					DensitySampler.sampleVolumeNaive(ctx, buffer, volume, this);
+					sampleSurfaceVolume(ctx, buffer, volume, this, cy, r, rounding);
 				}
 
 				@Override

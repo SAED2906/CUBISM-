@@ -2,7 +2,6 @@ package dev.cubism.cube;
 
 import dev.cubism.gravity.GravityStone;
 import java.util.EnumSet;
-import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -119,7 +118,6 @@ public final class HollowTerrain {
 		boolean drift = DRIFT.equals(layout.gridId());
 		int low = Math.max(center, chunk.getMinY());
 		int high = Math.min(layout.surfaceY + RELIEF, chunk.getMaxY() - 1);
-		var position = new BlockPos.MutableBlockPos();
 		int[] cube = new int[3];
 		for (int x = minX; x < minX + 16; x++) {
 			for (int z = minZ; z < minZ + 16; z++) {
@@ -127,10 +125,9 @@ public final class HollowTerrain {
 				if (u * u + z * z > (radius + RELIEF) * (radius + RELIEF)) {
 					continue;
 				}
-				for (int y = low; y <= high; y++) {
+				for (int y = Math.max(low, layout.wedgeFloor(face, u, z)); y <= high; y++) {
 					layout.toCube(face, x, y, z, cube);
 					int cx = cube[0], cy = cube[1] - center, cz = cube[2];
-					if (layout.ownerFace(cube[0], cube[1], cube[2]) != face) continue;
 					double distance = Math.sqrt(cx * cx + cy * cy + cz * cz);
 					if (distance > radius + RELIEF || !drift && distance < radius - 34) continue;
 					double depth = radius + elevation(drift, cx, cy, cz) - distance;
@@ -150,7 +147,7 @@ public final class HollowTerrain {
 					} else {
 						state = Blocks.DEEPSLATE.defaultBlockState();
 					}
-					chunk.setBlockState(position.set(x, y, z), state, 0);
+					chunk.getSection(chunk.getSectionIndex(y)).setBlockState(x & 15, y & 15, z & 15, state, false);
 				}
 			}
 		}

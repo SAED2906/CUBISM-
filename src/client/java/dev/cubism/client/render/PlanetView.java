@@ -107,16 +107,28 @@ public final class PlanetView {
 		if (map == null || bytes.length % PlanetMap.PATCH_BYTES != 0 || bytes.length > PlanetMap.NODE_COUNT * PlanetMap.PATCH_BYTES) {
 			return;
 		}
-		byte[] updated = map.clone();
+		byte[] updated = map;
 		ByteBuffer input = ByteBuffer.wrap(bytes);
 		while (input.hasRemaining()) {
 			int node = input.getInt();
 			if (node < 0 || node >= PlanetMap.NODE_COUNT) {
 				return;
 			}
-			input.get(updated, node * PlanetMap.BYTES_PER_NODE, PlanetMap.BYTES_PER_NODE);
+			int offset = node * PlanetMap.BYTES_PER_NODE;
+			int start = input.position();
+			int end = start + PlanetMap.BYTES_PER_NODE;
+			if (!java.util.Arrays.equals(updated, offset, offset + PlanetMap.BYTES_PER_NODE, bytes, start, end)) {
+				if (updated == map) {
+					updated = map.clone();
+				}
+				input.get(updated, offset, PlanetMap.BYTES_PER_NODE);
+			} else {
+				input.position(end);
+			}
 		}
-		MAPS.put(grid, updated);
+		if (updated != map) {
+			MAPS.put(grid, updated);
+		}
 	}
 
 	public static void close() {

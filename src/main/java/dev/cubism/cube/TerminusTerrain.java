@@ -1,7 +1,6 @@
 package dev.cubism.cube;
 
 import java.util.EnumSet;
-import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.biome.Biome;
@@ -39,11 +38,28 @@ public final class TerminusTerrain {
 		Zone(ResourceKey<Biome> biome, int color) { this.biome = biome; this.color = color; }
 	}
 
+	public static Zone zoneAt(int radius, double x, double y, double z, long seed) {
+		return zone(heat(radius, x, noise(seed, x, y, z, 73), noise(seed + 1, x, y, z, 22)),
+			noise(seed + 2, x, y, z, 43));
+	}
+
+	private static double heat(int radius, double x, double warp, double detail) {
+		// The negative X face faces the Sun. Two noise scales break up the climate boundaries.
+		return Math.clamp(0.5 - 0.50 * x / radius + 0.13 * warp + 0.037 * detail, 0, 1);
+	}
+
+	private static Zone zone(double heat, double moisture) {
+		if (heat < 0.18) return Zone.ICE;
+		if (heat < 0.34) return Zone.TUNDRA;
+		if (heat < 0.57) return moisture > -0.04 ? Zone.FOREST : Zone.PLAINS;
+		if (heat < 0.69) return Zone.SAVANNA;
+		return heat < 0.85 ? Zone.SULFUR : Zone.WASTES;
+	}
+
 	public static Surface sample(int radius, double x, double y, double z, long seed) {
 		double warp = noise(seed, x, y, z, 73);
 		double detail = noise(seed + 1, x, y, z, 22);
-		// The negative X face faces the Sun. Large and small warps let adjacent bands interleave along their edges.
-		double heat = Math.clamp(0.5 - 0.50 * x / radius + 0.13 * warp + 0.037 * detail, 0, 1);
+		double heat = heat(radius, x, warp, detail);
 		double moisture = noise(seed + 2, x, y, z, 43);
 		double broad = noise(seed + 3, x, y, z, 55);
 		double hills = noise(seed + 4, x, y, z, 21);
@@ -58,9 +74,7 @@ public final class TerminusTerrain {
 		int height = (int)Math.round(7 + 10 * broad + (4 + 5 * arid) * hills + 2.5 * fine
 			+ glacier * (6 + 20 * (1 - Math.abs(hills))) - (10 + 11 * glacier) * river
 			- 33 * gorge + furnace * (4 + 17 * broad + 9 * hills));
-		Zone zone = heat < 0.18 ? Zone.ICE : heat < 0.34 ? Zone.TUNDRA
-			: heat < 0.57 ? moisture > -0.04 ? Zone.FOREST : Zone.PLAINS
-			: heat < 0.69 ? Zone.SAVANNA : heat < 0.85 ? Zone.SULFUR : Zone.WASTES;
+		Zone zone = zone(heat, moisture);
 		double bed = heat + detail * 0.039 + fine * 0.025;
 		int liquid = heat < 0.59 && height < WATER_LEVEL ? WATER_LEVEL
 			: heat > 0.86 && height < LAVA_LEVEL ? LAVA_LEVEL : Integer.MIN_VALUE;
@@ -146,7 +160,6 @@ public final class TerminusTerrain {
 		int minX = chunk.getPos().getMinBlockX(), minZ = chunk.getPos().getMinBlockZ();
 		int face = layout.faceIndexAt(minX + 8), center = layout.centerY, radius = layout.radius;
 		int round = layout.edgeRounding();
-		var pos = new BlockPos.MutableBlockPos();
 		int[] cube = new int[3];
 		double[] projected = new double[3];
 		for (int x = minX; x < minX + 16; x++) {
@@ -159,9 +172,9 @@ public final class TerminusTerrain {
 					layout.toCube(face, x, layout.surfaceY, z, cube);
 					surface = sample(radius, cube[0], cube[1] - center, cube[2], seed);
 				}
-				for (int y = Math.max(center, chunk.getMinY()); y <= Math.min(layout.surfaceY + MAX_HEIGHT, chunk.getMaxY() - 1); y++) {
+				int floor = layout.wedgeFloor(face, x - layout.offsetX(face), z);
+				for (int y = Math.max(floor, chunk.getMinY()); y <= Math.min(layout.surfaceY + MAX_HEIGHT, chunk.getMaxY() - 1); y++) {
 					layout.toCube(face, x, y, z, cube);
-					if (layout.ownerFace(cube[0], cube[1], cube[2]) != face) continue;
 					int cx = cube[0], cy = cube[1] - center, cz = cube[2];
 					double height = CubePlanetMath.roundedCubeDistance(cx, cy, cz, radius, round);
 					if (height > MAX_HEIGHT) continue;
@@ -177,7 +190,7 @@ public final class TerminusTerrain {
 							? noise(seed + 925, cx, cy, cz, 13) : 0;
 						state = surface.block(height, caveNoise);
 					}
-					if (!state.isAir()) chunk.setBlockState(pos.set(x, y, z), state, 0);
+					if (!state.isAir()) chunk.getSection(chunk.getSectionIndex(y)).setBlockState(x & 15, y & 15, z & 15, state, false);
 				}
 			}
 		}

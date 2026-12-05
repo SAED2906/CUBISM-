@@ -96,6 +96,7 @@ public final class SeamLayout {
 	private final BlockPos spaceOrigin;
 	private final int spaceHalf;
 	private final List<SeamLayout> grids;
+	private final int firstEmbeddedX;
 	public final SeamFold fold;
 	public final CubeGravity gravity;
 	public final int innerBedrockRadius;
@@ -179,6 +180,7 @@ public final class SeamLayout {
 			: new CubeGravity(this, SolarSystem.fromCompanion(celestialWorld, Objects.requireNonNull(home)));
 		this.grids = nether || celestialWorld != null ? List.of() : definitions.stream()
 			.map(definition -> embedded(definition, this)).toList();
+		this.firstEmbeddedX = this.grids.stream().mapToInt(grid -> grid.firstFaceX - grid.spacing / 2).min().orElse(Integer.MAX_VALUE);
 	}
 
 	/** A companion stores its own six wedges and uses the same space axes as the overworld. */
@@ -230,6 +232,7 @@ public final class SeamLayout {
 	}
 
 	public SeamLayout gridAt(int x, int z) {
+		if (x < this.firstEmbeddedX) return this;
 		for (int i = 0; i < this.grids.size(); i++) {
 			SeamLayout grid = this.grids.get(i);
 			if (grid.inRegion(x, z) || grid.inSpace(x, z)) {
@@ -537,8 +540,9 @@ public final class SeamLayout {
 	}
 
 	public boolean inRegion(int storageX, int storageZ) {
-		int index = Math.floorDiv(storageX - this.firstFaceX + this.spacing / 2, this.spacing);
-		return index >= 0 && index < FACES.length && Math.abs(storageZ) < this.spacing / 2;
+		int half = this.spacing / 2;
+		int start = this.firstFaceX - half;
+		return storageX >= start && storageX < start + FACES.length * this.spacing && storageZ > -half && storageZ < half;
 	}
 
 	/** Writes the cube position of a storage position of the given face into {@code out}. */
@@ -655,15 +659,13 @@ public final class SeamLayout {
 		double ax = Math.abs(x);
 		double ay = Math.abs(y);
 		double az = Math.abs(z);
-		Direction face;
 		if (ay >= ax && ay >= az) {
-			face = y >= 0 ? Direction.UP : Direction.DOWN;
-		} else if (ax >= az) {
-			face = x > 0 ? Direction.EAST : Direction.WEST;
-		} else {
-			face = z > 0 ? Direction.SOUTH : Direction.NORTH;
+			return y >= 0 ? 0 : 2;
 		}
-		return indexOf(face);
+		if (ax >= az) {
+			return x > 0 ? 1 : 3;
+		}
+		return z > 0 ? 4 : 5;
 	}
 
 	/**
@@ -927,13 +929,28 @@ public final class SeamLayout {
 
 	/** True when the storage position is part of the wedge of the face whose region contains it. */
 	public boolean insideWedge(int sx, int sy, int sz) {
+		int floor = this.wedgeFloor(sx, sz);
+		return floor != Integer.MAX_VALUE && sy >= floor;
+	}
+
+	/** Lowest storage Y owned by this face, with ties resolved in cube-axis order Y, X, Z. */
+	public int wedgeFloor(int sx, int sz) {
 		if (!this.inRegion(sx, sz)) {
-			return false;
+			return Integer.MAX_VALUE;
 		}
 		int face = this.faceIndexAt(sx);
-		int[] cube = new int[3];
-		this.toCube(face, sx, sy, sz, cube);
-		return this.ownerFace(cube[0], cube[1], cube[2]) == face;
+		return this.wedgeFloor(face, sx - this.offsetX(face), sz);
+	}
+
+	/** The same boundary for a known face and its two local horizontal coordinates. */
+	public int wedgeFloor(int face, int x, int z) {
+		int u = Math.abs(x);
+		int v = Math.abs(z);
+		return this.centerY + switch (FACES[face].getAxis()) {
+			case Y -> Math.max(FACES[face] == Direction.DOWN ? 1 : 0, Math.max(u, v));
+			case X -> Math.max(u + 1, v);
+			case Z -> Math.max(u, v) + 1;
+		};
 	}
 
 	/**
@@ -1042,7 +1059,17 @@ public final class SeamLayout {
 		int face = region < 0 ? this.faceIndexAt(sx) : region;
 		int[] cube = new int[3];
 		this.toCube(face, sx, sy, sz, cube);
-		this.collectAround(face, cube, viewDistance, out);
+		boolean includeCurrent = face == SPACE;
+		if (face != SPACE) {
+			// The union of the current view and any neighboring view includes all faces.
+			for (int other = 0; other < FACES.length; other++) {
+				if (this.sharesSeam(face, other) && this.edgeDistance(other, cube) < CROSSING_LEAD) {
+					includeCurrent = true;
+					break;
+				}
+			}
+		}
+		this.collectAround(includeCurrent ? SPACE : face, cube, viewDistance, out);
 		if (this.gridId().equals(dev.cubism.end.EndPlanet.ID)
 			&& this.cubeOffset(face, sx, sy, sz).lengthSqr() < 192.0 * 192.0) {
 			// Fight entities stay in the northern chart even when flying below the equator.
@@ -1067,13 +1094,6 @@ public final class SeamLayout {
 		}
 		if (this.hasSpace()) {
 			this.collectSpace(face, cube, Math.min(viewDistance, SPACE_VIEW_CHUNKS), out);
-		}
-		// A face is the opposite of the viewer face only until the viewer crosses an edge. The faces behind the neighbor
-		// that the viewer is about to cross to join early, so that a crossing does not send a whole face at once.
-		for (int g = 0; g < FACES.length; g++) {
-			if (g != face && FACES[g] != FACES[face].getOpposite() && this.edgeDistance(g, cube) < CROSSING_LEAD) {
-				this.collectAround(g, cube, viewDistance, out);
-			}
 		}
 	}
 

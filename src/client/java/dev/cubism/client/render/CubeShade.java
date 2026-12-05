@@ -21,16 +21,53 @@ import org.joml.Vector3f;
  * level, so a block gets its own table.
  */
 public final class CubeShade {
+	// Face lighting is static in storage coordinates. A small worker-local cache survives nearby mesh rebuilds.
+	private static final int CACHE_SIZE = 2048;
+	private static final ThreadLocal<ShadeCache> CACHE = ThreadLocal.withInitial(ShadeCache::new);
+
+	private static final class ShadeCache {
+		private SeamLayout layout;
+		private CardinalLighting lighting;
+		private final long[] positions = new long[CACHE_SIZE];
+		private final CardinalLighting[] shades = new CardinalLighting[CACHE_SIZE];
+	}
+
 	private CubeShade() {}
 
 	/** The shade table for the faces of the block at a position. */
 	public static CardinalLighting at(CardinalLighting lighting, BlockPos pos) {
 		SeamLayout layout = SeamClient.layout;
-		// The blocks turn with the rounding of the terrain, which is tighter than the turn of the pull.
-		Vec3 gravity = layout == null ? null : layout.gravity.airGravity(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, layout.edgeRounding());
-		if (gravity == null) {
+		if (layout == null || !layout.inRegion(pos.getX(), pos.getZ())) {
 			return lighting;
 		}
+		int face = layout.faceIndexAt(pos.getX());
+		int radius = layout.edgeRounding();
+		int x = pos.getX() - layout.offsetX(face);
+		int dy = pos.getY() - layout.centerY;
+		if (dy > 0 && dy - Math.max(Math.abs(x), Math.abs(pos.getZ())) >= radius) {
+			return lighting;
+		}
+
+		ShadeCache cache = CACHE.get();
+		if (cache.layout != layout || !lighting.equals(cache.lighting)) {
+			cache.layout = layout;
+			cache.lighting = lighting;
+			java.util.Arrays.fill(cache.shades, null);
+		}
+		long key = pos.asLong();
+		int slot = (int) it.unimi.dsi.fastutil.HashCommon.mix(key) & (CACHE_SIZE - 1);
+		CardinalLighting cached = cache.shades[slot];
+		if (cached != null && cache.positions[slot] == key) {
+			return cached;
+		}
+		Vec3 gravity = layout.gravity.airGravity(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, radius);
+		CardinalLighting shaded = gravity == null ? lighting : shadeTable(lighting, gravity);
+		cache.positions[slot] = key;
+		cache.shades[slot] = shaded;
+		return shaded;
+	}
+
+	private static CardinalLighting shadeTable(CardinalLighting lighting, Vec3 gravity) {
 		Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z);
 		// Turns a normal into a frame whose up is the surface, the shortest way from the face frame.
 		Quaternionf toSurface = new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F, up.x, up.y, up.z).conjugate();

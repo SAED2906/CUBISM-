@@ -4,7 +4,6 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.cubism.cube.PlanetTerrain.Relief;
 import java.util.EnumSet;
-import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -36,7 +35,6 @@ public record IceShelfTerrain(int plateSize, int iceThickness, int oceanDepth) {
 		int top = Math.min(chunk.getMaxY() - 1, layout.surfaceY + MAX_HEIGHT);
 		int[] cube = new int[3];
 		double[] surface = new double[3];
-		var position = new BlockPos.MutableBlockPos();
 		double polarScale = layout.polarScale();
 		for (int x = minX; x < minX + 16; x++) {
 			for (int z = minZ; z < minZ + 16; z++) {
@@ -54,18 +52,16 @@ public record IceShelfTerrain(int plateSize, int iceThickness, int oceanDepth) {
 						radius, rounding, surface);
 					column = sample(seed, surface[0], surface[1], surface[2]);
 				}
-				for (int y = Math.max(chunk.getMinY(), centreY); y <= top; y++) {
+				int floor = layout.wedgeFloor(face, u, z);
+				for (int y = Math.max(chunk.getMinY(), floor); y <= top; y++) {
 					layout.toCube(face, x, y, z, cube);
-					if (layout.ownerFace(cube[0], cube[1], cube[2]) != face) {
-						continue;
-					}
 					double bodyY = (cube[1] - centreY) / polarScale;
 					double height = CubePlanetMath.roundedCubeDistance(cube[0], bodyY, cube[2], radius, rounding);
 					if (height > MAX_HEIGHT) {
 						continue;
 					}
 					if (height < -this.oceanDepth - 9) {
-						chunk.setBlockState(position.set(x, y, z), foundation, 0);
+						chunk.getSection(chunk.getSectionIndex(y)).setBlockState(x & 15, y & 15, z & 15, foundation, false);
 						continue;
 					}
 					if (!flat) {
@@ -74,7 +70,7 @@ public record IceShelfTerrain(int plateSize, int iceThickness, int oceanDepth) {
 					}
 					BlockState state = column.block(height, foundation, flat);
 					if (state != null) {
-						chunk.setBlockState(position.set(x, y, z), state, 0);
+						chunk.getSection(chunk.getSectionIndex(y)).setBlockState(x & 15, y & 15, z & 15, state, false);
 					}
 				}
 			}

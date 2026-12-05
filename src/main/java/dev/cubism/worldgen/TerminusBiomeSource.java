@@ -49,7 +49,7 @@ final class TerminusBiomeSource extends BiomeSource {
 			layout.toCube(face, x, layout.surfaceY, z, cube);
 			CubePlanetMath.roundedCubeSurfacePoint(cube[0], cube[1] - layout.centerY, cube[2],
 				radius, layout.edgeRounding(), projected);
-			return biomes.get(TerminusTerrain.sample(radius, projected[0], projected[1], projected[2], seed).zone());
+			return biomes.get(TerminusTerrain.zoneAt(radius, projected[0], projected[1], projected[2], seed));
 		};
 	}
 }
