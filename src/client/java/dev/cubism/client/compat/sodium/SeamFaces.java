@@ -13,6 +13,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.function.Consumer;
+import net.caffeinemc.mods.sodium.client.gpu.arena.staging.StagingBuffer;
 import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.UniformBufferManager;
@@ -72,6 +73,7 @@ public final class SeamFaces {
 	private static SortBehavior sortBehavior = SortBehavior.OFF;
 	private static int primary = -1;
 	private static @Nullable ChunkBuilder meshBuilder;
+	private static @Nullable StagingBuffer stagingBuffer;
 	private static boolean creatingManager;
 	/** The face whose manager runs or draws right now, or -1 while Sodium's own manager does. */
 	private static int working = -1;
@@ -150,6 +152,22 @@ public final class SeamFaces {
 			meshBuilder = factory.get();
 		}
 		return meshBuilder;
+	}
+
+	/** Terrain uploads are serialized on the render thread, so the faces can use the same staging ring. */
+	public static StagingBuffer stagingBuffer(java.util.function.Supplier<StagingBuffer> factory) {
+		if (stagingBuffer == null) {
+			stagingBuffer = factory.get();
+		}
+		return stagingBuffer;
+	}
+
+	/** Runs after the last face manager has released its terrain. */
+	public static void deleteStagingBuffer() {
+		if (stagingBuffer != null) {
+			stagingBuffer.delete();
+			stagingBuffer = null;
+		}
 	}
 
 	/** Destroys every manager but the one that Sodium destroys itself, and forgets all of them. */

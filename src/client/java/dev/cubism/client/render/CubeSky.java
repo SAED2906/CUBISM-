@@ -1,5 +1,6 @@
 package dev.cubism.client.render;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -319,6 +320,7 @@ public final class CubeSky {
 		if (!active) {
 			return;
 		}
+		PlanetView.beginFrame();
 		hasAtmosphere = layout.hasAtmosphere();
 		orbitTicks = flightTicks;
 		cameraPose = layout.pose(orbitTicks);
@@ -429,6 +431,8 @@ public final class CubeSky {
 
 	private static void updatePalette(CubeTime.State time, ClientLevel level, Vec3 sample, Vec3 planet) {
 		DynamicTexture texture = skyTexture();
+		NativeImage pixels = texture.getPixels();
+		boolean changed = false;
 		float maxStars = 0.0F;
 		float maxSky = 1.0E-4F;
 		boolean blendPlanet = airOrbit > 0.0F && airOrbit < 1.0F;
@@ -441,9 +445,9 @@ public final class CubeSky {
 			Vector3fc sky = colors.sky();
 			Vector3fc fog = colors.fog();
 			Vector4fc glow = colors.glow();
-			texture.getPixels().setPixel(i, 0, ARGB.colorFromFloat(colors.stars(), sky.x(), sky.y(), sky.z()));
-			texture.getPixels().setPixel(i, 1, ARGB.colorFromFloat(1.0F, fog.x(), fog.y(), fog.z()));
-			texture.getPixels().setPixel(i, 2, ARGB.colorFromFloat(glow.w(), glow.x(), glow.y(), glow.z()));
+			changed |= setPalettePixel(pixels, i, 0, ARGB.colorFromFloat(colors.stars(), sky.x(), sky.y(), sky.z()));
+			changed |= setPalettePixel(pixels, i, 1, ARGB.colorFromFloat(1.0F, fog.x(), fog.y(), fog.z()));
+			changed |= setPalettePixel(pixels, i, 2, ARGB.colorFromFloat(glow.w(), glow.x(), glow.y(), glow.z()));
 			maxStars = Math.max(maxStars, colors.stars());
 			float brightest = Math.max(sky.x(), Math.max(sky.y(), sky.z()));
 			if (brightest > maxSky) {
@@ -451,8 +455,18 @@ public final class CubeSky {
 				DAY_SKY.set(sky);
 			}
 		}
-		texture.upload();
+		if (changed) {
+			texture.upload();
+		}
 		starMax = Math.max(maxStars, 0.01F);
+	}
+
+	private static boolean setPalettePixel(NativeImage pixels, int column, int row, int color) {
+		if (pixels.getPixel(column, row) == color) {
+			return false;
+		}
+		pixels.setPixel(column, row, color);
+		return true;
 	}
 
 	/** Runs before SkyRenderer opens its pass. Loading a texture or uploading a finished mesh submits commands. */

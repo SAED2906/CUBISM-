@@ -50,6 +50,8 @@ public final class PlanetView {
 	/** Blocks that each column top sits under the lowest of its nodes. */
 	private static final int SINK = 6;
 	private static final int ROWS_PER_RANGE = 8;
+	/** Maximum orbital vertex data written during one frame. */
+	private static final int UPLOAD_BYTES_PER_FRAME = 512 * 1024;
 
 	/**
 	 * The columns for a shader pack, bound by the pack properties (see IrisShaderPackMixin). The mesh writes no depth, so the
@@ -72,6 +74,8 @@ public final class PlanetView {
 		return thread;
 	});
 	private static @Nullable Mesh textureSource;
+	private static @Nullable MeshUpload upload;
+	private static int uploadBytesLeft;
 
 	record Mesh(SeamLayout layout, byte[] source, GpuBuffer buffer, MeshRange[][] faces,
 		int[][] top, boolean[][] cold) {}
@@ -99,17 +103,71 @@ public final class PlanetView {
 
 	private record PreparedMesh(SeamLayout layout, byte[] source, ByteBufferBuilder allocation, MeshData vertices,
 		MeshRange[][] faces, int[][] top, boolean[][] cold) implements AutoCloseable {
-		Mesh upload() {
-			GpuBuffer buffer = RenderSystem.getDevice().createBuffer(() -> "Cube planet " + this.layout.gridId(), 32, this.vertices.vertexBuffer());
-			return new Mesh(this.layout, this.source, buffer, this.faces, this.top, this.cold);
-		}
-
 		@Override
 		public void close() {
 			try {
 				this.vertices.close();
 			} finally {
 				this.allocation.close();
+			}
+		}
+	}
+
+	/** Keeps the previous complete mesh visible until every byte of its replacement reaches the GPU. */
+	private static final class MeshUpload {
+		private final PreparedMesh mesh;
+		private final GpuBuffer buffer;
+		private final ByteBuffer payload;
+		private int copied;
+
+		MeshUpload(PreparedMesh mesh) {
+			this.mesh = mesh;
+			this.payload = mesh.vertices().vertexBuffer().slice();
+			this.buffer = RenderSystem.getDevice().createBuffer(() -> "Cube planet " + mesh.layout().gridId(),
+				GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, (long) this.payload.remaining());
+		}
+
+		void cancel() {
+			try {
+				this.buffer.close();
+			} finally {
+				this.mesh.close();
+			}
+		}
+	}
+
+	static void beginFrame() {
+		uploadBytesLeft = UPLOAD_BYTES_PER_FRAME;
+		advanceUpload();
+	}
+
+	private static void advanceUpload() {
+		MeshUpload pending = upload;
+		if (pending == null || uploadBytesLeft == 0) {
+			return;
+		}
+		try {
+			int count = Math.min(uploadBytesLeft, pending.payload.capacity() - pending.copied);
+			ByteBuffer data = pending.payload.slice(pending.copied, count);
+			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(pending.buffer.slice(pending.copied, count), data);
+			pending.copied += count;
+			uploadBytesLeft -= count;
+		} catch (RuntimeException | Error error) {
+			upload = null;
+			pending.cancel();
+			throw error;
+		}
+		if (pending.copied == pending.payload.capacity()) {
+			PreparedMesh ready = pending.mesh;
+			Mesh replacement = new Mesh(ready.layout(), ready.source(), pending.buffer, ready.faces(), ready.top(), ready.cold());
+			Mesh old = MESHES.put(ready.layout().gridId(), replacement);
+			upload = null;
+			try {
+				if (old != null && !old.buffer().isClosed()) {
+					old.buffer().close();
+				}
+			} finally {
+				ready.close();
 			}
 		}
 	}
@@ -154,6 +212,13 @@ public final class PlanetView {
 	}
 
 	public static void close() {
+		if (upload != null) {
+			try {
+				upload.cancel();
+			} finally {
+				upload = null;
+			}
+		}
 		for (Mesh mesh : MESHES.values()) {
 			if (!mesh.buffer().isClosed()) {
 				mesh.buffer().close();
@@ -170,7 +235,7 @@ public final class PlanetView {
 		MAPS.clear();
 	}
 
-		static @Nullable Mesh mesh(SeamLayout layout) {
+	static @Nullable Mesh mesh(SeamLayout layout) {
 		Mesh mesh = MESHES.get(layout.gridId());
 		return mesh != null && mesh.layout() == layout && !mesh.buffer().isClosed() ? mesh : null;
 	}
@@ -182,17 +247,24 @@ public final class PlanetView {
 			return null;
 		}
 		Mesh mesh = MESHES.get(id);
+		boolean uploading = upload != null && upload.mesh.layout().gridId().equals(id);
 		var build = BUILDS.get(id);
-		if (build != null && build.isDone()) {
+		if (upload == null && uploadBytesLeft > 0 && build != null && build.isDone()) {
 			BUILDS.remove(id);
-			try (PreparedMesh ready = build.join()) {
-				if (ready.layout() == layout) {
-					Mesh replacement = ready.upload();
-					Mesh old = MESHES.put(id, replacement);
-					if (old != null && !old.buffer().isClosed()) {
-						old.buffer().close();
+			try {
+				PreparedMesh ready = build.join();
+				if (ready.layout() != layout) {
+					ready.close();
+				} else {
+					try {
+						upload = new MeshUpload(ready);
+					} catch (RuntimeException | Error error) {
+						ready.close();
+						throw error;
 					}
-					mesh = replacement;
+					advanceUpload();
+					mesh = MESHES.get(id);
+					uploading = upload != null;
 				}
 			} catch (CompletionException error) {
 				LoggerFactory.getLogger("cubism").error("Could not build planet mesh for {}", id, error);
@@ -200,7 +272,7 @@ public final class PlanetView {
 			}
 			build = null;
 		}
-		if (build == null && (mesh == null || mesh.buffer().isClosed() || mesh.layout() != layout || mesh.source() != data)) {
+		if (!uploading && build == null && (mesh == null || mesh.buffer().isClosed() || mesh.layout() != layout || mesh.source() != data)) {
 			BUILDS.put(id, CompletableFuture.supplyAsync(() -> build(layout, data), WORKER));
 		}
 		return mesh != null && mesh.layout() == layout && !mesh.buffer().isClosed() ? mesh : null;
@@ -291,6 +363,8 @@ public final class PlanetView {
 		try {
 			BufferBuilder builder = new BufferBuilder(buffer, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 			int total = 0;
+			float[] t00 = new float[3], t01 = new float[3], t10 = new float[3], t11 = new float[3];
+			float[] wallA = new float[3], wallB = new float[3];
 			for (int face = 0; face < faces; face++) {
 				ranges[face][0] = total;
 				for (int i = 0; i < cells; i++) {
@@ -298,28 +372,36 @@ public final class PlanetView {
 						if (openCell[face][i * cells + j]) continue;
 						int height = top[face][i * cells + j];
 						int color = cellColor[face][i * cells + j];
-						float[] t00 = corners.at(face, i, j, height);
-						float[] t01 = corners.at(face, i, j + 1, height);
-						float[] t10 = corners.at(face, i + 1, j, height);
-						float[] t11 = corners.at(face, i + 1, j + 1, height);
+						corners.at(face, i, j, height, t00);
+						corners.at(face, i, j + 1, height, t01);
+						corners.at(face, i + 1, j, height, t10);
+						corners.at(face, i + 1, j + 1, height, t11);
 						// Counterclockwise seen from outside: u runs along X of the face, v along Z, and the outside is +Y.
 						total += emit(builder, color, t00, t01, t10);
 						total += emit(builder, color, t10, t01, t11);
 						int low0 = i + 1 < cells ? top[face][(i + 1) * cells + j] : across(edges, edge(corners, face, i + 1, j, i + 1, j + 1), face, height);
 						if (low0 < height) {
-							total += wall(builder, color, t10, t11, corners.at(face, i + 1, j, low0), corners.at(face, i + 1, j + 1, low0), true);
+							corners.at(face, i + 1, j, low0, wallA);
+							corners.at(face, i + 1, j + 1, low0, wallB);
+							total += wall(builder, color, t10, t11, wallA, wallB, true);
 						}
 						int low1 = i > 0 ? top[face][(i - 1) * cells + j] : across(edges, edge(corners, face, i, j, i, j + 1), face, height);
 						if (low1 < height) {
-							total += wall(builder, color, t00, t01, corners.at(face, i, j, low1), corners.at(face, i, j + 1, low1), false);
+							corners.at(face, i, j, low1, wallA);
+							corners.at(face, i, j + 1, low1, wallB);
+							total += wall(builder, color, t00, t01, wallA, wallB, false);
 						}
 						int low2 = j + 1 < cells ? top[face][i * cells + j + 1] : across(edges, edge(corners, face, i, j + 1, i + 1, j + 1), face, height);
 						if (low2 < height) {
-							total += wall(builder, color, t01, t11, corners.at(face, i, j + 1, low2), corners.at(face, i + 1, j + 1, low2), false);
+							corners.at(face, i, j + 1, low2, wallA);
+							corners.at(face, i + 1, j + 1, low2, wallB);
+							total += wall(builder, color, t01, t11, wallA, wallB, false);
 						}
 						int low3 = j > 0 ? top[face][i * cells + j - 1] : across(edges, edge(corners, face, i, j, i + 1, j), face, height);
 						if (low3 < height) {
-							total += wall(builder, color, t00, t10, corners.at(face, i, j, low3), corners.at(face, i + 1, j, low3), true);
+							corners.at(face, i, j, low3, wallA);
+							corners.at(face, i + 1, j, low3, wallB);
+							total += wall(builder, color, t00, t10, wallA, wallB, true);
 						}
 					}
 					if ((i + 1) % ROWS_PER_RANGE == 0) ranges[face][(i + 1) / ROWS_PER_RANGE] = total;
@@ -468,6 +550,12 @@ public final class PlanetView {
 		}
 
 		float[] at(int face, int i, int j, int height) {
+			float[] result = new float[3];
+			at(face, i, j, height, result);
+			return result;
+		}
+
+		void at(int face, int i, int j, int height, float[] result) {
 			double u = -this.radius + 2.0 * this.radius * i / this.cells;
 			double v = -this.radius + 2.0 * this.radius * j / this.cells;
 			double qx = Mth.clamp(u, -this.core, this.core);
@@ -485,11 +573,9 @@ public final class PlanetView {
 			double y = this.core * scale + ny / length * out;
 			double z = qz * scale + nz / length * out;
 			int[] m = this.layout.rotation(face);
-			return new float[] {
-				(float) (m[0] * x + m[1] * y + m[2] * z),
-				(float) ((m[3] * x + m[4] * y + m[5] * z) * this.layout.polarScale()),
-				(float) (m[6] * x + m[7] * y + m[8] * z)
-			};
+			result[0] = (float) (m[0] * x + m[1] * y + m[2] * z);
+			result[1] = (float) ((m[3] * x + m[4] * y + m[5] * z) * this.layout.polarScale());
+			result[2] = (float) (m[6] * x + m[7] * y + m[8] * z);
 		}
 	}
 }

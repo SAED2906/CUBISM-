@@ -8,6 +8,7 @@
 		"ChunkTrackerMixin",
 		"DefaultChunkRendererMixin",
 		"LevelSliceMixin",
+		"RenderRegionManagerMixin",
 		"RenderSectionManagerMixin",
 		"ShaderChunkRendererMixin",
 		"ShaderManagerMixin",

@@ -77,6 +77,11 @@ public abstract class SodiumWorldRendererMixin {
 		SeamFaces.destroyAllBut(this.renderSectionManager);
 	}
 
+	@Inject(method = "deleteRendererState", at = @At("RETURN"))
+	private void cubism$deleteStaging(CallbackInfo ci) {
+		SeamFaces.deleteStagingBuffer();
+	}
+
 	@Inject(method = "processChunkEvents", at = @At("HEAD"), cancellable = true)
 	private void cubism$routeChunkEvents(CallbackInfo ci) {
 		if (!SeamFaces.active()) {
