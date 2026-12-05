@@ -31,6 +31,7 @@ import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.phys.Vec3;
+import org.joml.FrustumIntersection;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -105,6 +106,10 @@ public final class CubeSky {
 	private static final Matrix4f LEVEL_PROJECTION = new Matrix4f();
 	private static final Matrix4f SKY_CLIP = new Matrix4f();
 	private static final Vector4f AIR_CORNER = new Vector4f();
+	private static final Matrix4f PLANET_CLIP = new Matrix4f();
+	private static final FrustumIntersection PLANET_FRUSTUM = new FrustumIntersection();
+	private static final int SKY_SIDE_PLANES = FrustumIntersection.PLANE_MASK_NX | FrustumIntersection.PLANE_MASK_PX
+		| FrustumIntersection.PLANE_MASK_NY | FrustumIntersection.PLANE_MASK_PY;
 	private static @Nullable SeamLayout airGrid;
 	private static float airOrbit;
 	/** The air turns from the one of the face under the camera to the one of the whole planet over this height range. */
@@ -600,6 +605,7 @@ public final class CubeSky {
 			renderSolarGlow(pass, sun, exposure, visibility);
 		}
 
+		SKY_CLIP.set(LEVEL_PROJECTION).mul(RenderSystem.getModelViewStack());
 		var level = Minecraft.getInstance().level;
 		SeamLayout activeGrid = cameraGrid;
 		SeamLayout root = level == null ? null : SeamLayout.of(level);
@@ -651,7 +657,28 @@ public final class CubeSky {
 		if (mesh == null) {
 			return;
 		}
-		Matrix4f frame = bodyFrame(pose, local).m03((float) layout.polarScale()).m13(visibility);
+		Matrix4f frame = bodyFrame(pose, local);
+		// Match the vertex shader's body-to-camera transform, including its scale into the sky pass.
+		float x = frame.m30(), y = frame.m31(), z = frame.m32();
+		float scale = 40.0F / Math.max((float) Math.sqrt(x * x + y * y + z * z), 1.0F);
+		PLANET_CLIP.set(new Matrix3f(frame).transpose()).scale(scale).translate(-x, -y, -z);
+		PLANET_FRUSTUM.set(SKY_CLIP.mul(PLANET_CLIP, PLANET_CLIP), false);
+		long[] visibleRanges = new long[mesh.faces().length];
+		boolean visible = false;
+		for (int face = 0; face < mesh.faces().length; face++) {
+			var ranges = mesh.faces()[face];
+			for (int i = 0; i < ranges.length; i++) {
+				var range = ranges[i];
+				if (range.end() > range.start() && (SeamClient.IRIS || planetRangeVisible(range))) {
+					visibleRanges[face] |= 1L << i;
+					visible = true;
+				}
+			}
+		}
+		if (!visible) {
+			return;
+		}
+		frame.m03((float) layout.polarScale()).m13(visibility);
 		Vector3f sun = new Vector3f();
 		setSun(sun, pose, layout);
 		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
@@ -675,9 +702,25 @@ public final class CubeSky {
 		}
 		java.util.Arrays.sort(order, (a, b) -> Double.compare(distance[b], distance[a]));
 		for (int face : order) {
-			renderPass.draw(mesh.faceCount()[face], 1, mesh.faceStart()[face], 0);
+			drawPlanetRanges(renderPass, mesh.faces()[face], visibleRanges[face]);
 		}
 		renderPass.popDebugGroup();
+	}
+
+	private static boolean planetRangeVisible(PlanetView.MeshRange range) {
+		return PLANET_FRUSTUM.intersectAab(range.minX(), range.minY(), range.minZ(),
+			range.maxX(), range.maxY(), range.maxZ(), SKY_SIDE_PLANES) < 0;
+	}
+
+	private static void drawPlanetRanges(RenderPass pass, PlanetView.MeshRange[] ranges, long visible) {
+		while (visible != 0) {
+			int first = Long.numberOfTrailingZeros(visible);
+			int length = Long.numberOfTrailingZeros(~(visible >>> first));
+			int start = ranges[first].start();
+			int end = ranges[first + length - 1].end();
+			pass.draw(end - start, 1, start, 0);
+			visible &= -1L << (first + length);
+		}
 	}
 
 	private static DynamicTexture skyTexture() {

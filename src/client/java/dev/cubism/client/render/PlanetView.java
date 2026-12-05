@@ -49,6 +49,7 @@ public final class PlanetView {
 
 	/** Blocks that each column top sits under the lowest of its nodes. */
 	private static final int SINK = 6;
+	private static final int ROWS_PER_RANGE = 8;
 
 	/**
 	 * The columns for a shader pack, bound by the pack properties (see IrisShaderPackMixin). The mesh writes no depth, so the
@@ -72,14 +73,35 @@ public final class PlanetView {
 	});
 	private static @Nullable Mesh textureSource;
 
-	record Mesh(SeamLayout layout, byte[] source, GpuBuffer buffer, int[] faceStart, int[] faceCount,
+	record Mesh(SeamLayout layout, byte[] source, GpuBuffer buffer, MeshRange[][] faces,
 		int[][] top, boolean[][] cold) {}
 
+	/** Consecutive vertices in the original face draw order. */
+	record MeshRange(int start, int end, float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+		static MeshRange bounds(ByteBuffer vertices, int start, int end) {
+			int stride = DefaultVertexFormat.POSITION_COLOR.getVertexSize();
+			float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY, minZ = Float.POSITIVE_INFINITY;
+			float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
+			for (int vertex = start; vertex < end; vertex++) {
+				int offset = vertices.position() + vertex * stride;
+				float x = vertices.getFloat(offset), y = vertices.getFloat(offset + 4), z = vertices.getFloat(offset + 8);
+				minX = Math.min(minX, x);
+				minY = Math.min(minY, y);
+				minZ = Math.min(minZ, z);
+				maxX = Math.max(maxX, x);
+				maxY = Math.max(maxY, y);
+				maxZ = Math.max(maxZ, z);
+			}
+			// A small margin protects against different GPU/CPU rounding at a clip plane.
+			return new MeshRange(start, end, minX - 2, minY - 2, minZ - 2, maxX + 2, maxY + 2, maxZ + 2);
+		}
+	}
+
 	private record PreparedMesh(SeamLayout layout, byte[] source, ByteBufferBuilder allocation, MeshData vertices,
-		int[] faceStart, int[] faceCount, int[][] top, boolean[][] cold) implements AutoCloseable {
+		MeshRange[][] faces, int[][] top, boolean[][] cold) implements AutoCloseable {
 		Mesh upload() {
 			GpuBuffer buffer = RenderSystem.getDevice().createBuffer(() -> "Cube planet " + this.layout.gridId(), 32, this.vertices.vertexBuffer());
-			return new Mesh(this.layout, this.source, buffer, this.faceStart, this.faceCount, this.top, this.cold);
+			return new Mesh(this.layout, this.source, buffer, this.faces, this.top, this.cold);
 		}
 
 		@Override
@@ -241,8 +263,8 @@ public final class PlanetView {
 				}
 			}
 		}
-		int[] faceStart = new int[faces];
-		int[] faceCount = new int[faces];
+		int rangeCount = Mth.positiveCeilDiv(cells, ROWS_PER_RANGE);
+		int[][] ranges = new int[faces][rangeCount + 1];
 		Corners corners = new Corners(layout);
 		// The columns on the two sides of a diagonal share the two nodes of their common edge. Their tops differ, and the
 		// higher one gets a wall down to the lower, found by the position of that edge.
@@ -270,7 +292,7 @@ public final class PlanetView {
 			BufferBuilder builder = new BufferBuilder(buffer, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 			int total = 0;
 			for (int face = 0; face < faces; face++) {
-				faceStart[face] = total;
+				ranges[face][0] = total;
 				for (int i = 0; i < cells; i++) {
 					for (int j = 0; j < cells; j++) {
 						if (openCell[face][i * cells + j]) continue;
@@ -300,10 +322,24 @@ public final class PlanetView {
 							total += wall(builder, color, t00, t10, corners.at(face, i, j, low3), corners.at(face, i + 1, j, low3), true);
 						}
 					}
+					if ((i + 1) % ROWS_PER_RANGE == 0) ranges[face][(i + 1) / ROWS_PER_RANGE] = total;
 				}
-				faceCount[face] = total - faceStart[face];
+				ranges[face][rangeCount] = total;
 			}
-			return new PreparedMesh(layout, bytes, buffer, builder.buildOrThrow(), faceStart, faceCount, top, nodeCold);
+			MeshData mesh = builder.buildOrThrow();
+			try {
+				ByteBuffer vertices = mesh.vertexBuffer().order(java.nio.ByteOrder.nativeOrder());
+				MeshRange[][] bounds = new MeshRange[faces][rangeCount];
+				for (int face = 0; face < faces; face++) {
+					for (int range = 0; range < rangeCount; range++) {
+						bounds[face][range] = MeshRange.bounds(vertices, ranges[face][range], ranges[face][range + 1]);
+					}
+				}
+				return new PreparedMesh(layout, bytes, buffer, mesh, bounds, top, nodeCold);
+			} catch (RuntimeException | Error error) {
+				mesh.close();
+				throw error;
+			}
 		} catch (RuntimeException | Error error) {
 			buffer.close();
 			throw error;
