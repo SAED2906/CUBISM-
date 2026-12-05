@@ -648,6 +648,15 @@ public final class SeamRenderer {
 			&& ((dev.cubism.end.OrbitalCrystal) entity).cubism$orbitalSlot() >= 0;
 	}
 
+	public static boolean isArenaDragon(Entity entity) {
+		if (!(entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon)) {
+			return false;
+		}
+		SeamLayout grid = SeamLayout.of(entity);
+		return grid != null && grid.gridId().equals(dev.cubism.end.EndPlanet.ID)
+			&& grid.regionAt(entity.getBlockX(), entity.getBlockZ()) == 0;
+	}
+
 	/**
 	 * Adds the entities of other face regions, such as item frames and mobs that the server sends across seams.
 	 * Vanilla culls them, because the frustum and the distance check use the stored position. Here the distance
@@ -663,9 +672,8 @@ public final class SeamRenderer {
 		for (Entity entity : level.entitiesForRendering()) {
 			int face = SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
 			boolean crystal = isOrbitalCrystal(entity);
-			boolean orbiting = layout.gridId().equals(dev.cubism.end.EndPlanet.ID)
-				&& (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon || crystal);
-			if (face < 0 || (!crystal && face == cameraFace) || (!orbiting && SeamClient.faceHidden(layout, cameraPos, face))) {
+			boolean orbiting = layout.gridId().equals(dev.cubism.end.EndPlanet.ID) && (crystal || isArenaDragon(entity));
+			if (face < 0 || (!orbiting && face == cameraFace) || (!orbiting && SeamClient.faceHidden(layout, cameraPos, face))) {
 				continue;
 			}
 			// The renderer lerps from the old position. A new entity has it at the origin until it ticks, so vanilla sets

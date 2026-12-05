@@ -21,7 +21,12 @@ public abstract class ChunkMapTrackedEntityMixin {
 
 	@ModifyExpressionValue(method = "updatePlayer", at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(II)I"))
 	private int cubism$trackPillarsAcrossTheArena(int range) {
-		return dev.cubism.end.OrbitalPillars.isOrbital(this.entity) ? Math.max(288, range) : range;
+		if (!(this.entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon)
+			&& !dev.cubism.end.OrbitalPillars.isOrbital(this.entity)) {
+			return range;
+		}
+		SeamLayout layout = SeamLayout.of(this.entity);
+		return layout != null && dev.cubism.end.EndPlanet.isFightEntity(layout, this.entity) ? Math.max(288, range) : range;
 	}
 
 	@ModifyExpressionValue(method = "updatePlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;position()Lnet/minecraft/world/phys/Vec3;"))

@@ -5,6 +5,8 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.seam.SeamInteraction;
+import dev.cubism.end.EndCrystalTargeting;
+import net.minecraft.world.level.ClipContext;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -90,13 +92,23 @@ public abstract class LocalPlayerMixin extends LivingEntity {
 	private static @Nullable EntityHitResult cubism$pickAcrossSeams(
 		Entity camera, Vec3 from, Vec3 to, AABB box, Predicate<Entity> matching, double maxDistanceSq, Operation<EntityHitResult> original
 	) {
-		EntityHitResult nearest = original.call(camera, from, to, box, matching, maxDistanceSq);
+		Predicate<Entity> ordinary = matching.and(entity -> !EndCrystalTargeting.isOrbital(entity));
+		EntityHitResult nearest = original.call(camera, from, to, box, ordinary, maxDistanceSq);
 		SeamLayout layout = SeamLayout.of(camera);
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, from.x, from.z);
 		if (face < 0) {
 			return nearest;
 		}
 		double nearestSq = nearest == null ? maxDistanceSq : nearest.getLocation().distanceToSqr(from);
+		var crystals = EndCrystalTargeting.hits(camera.level(), camera, from, to, matching, 0, true, ClipContext.Block.OUTLINE);
+		if (!crystals.isEmpty()) {
+			EntityHitResult crystal = crystals.getFirst();
+			double distance = from.distanceToSqr(crystal.getLocation());
+			if (distance < nearestSq) {
+				nearest = crystal;
+				nearestSq = distance;
+			}
+		}
 		int regions = layout.hasSpace() ? SeamLayout.SPACE + 1 : SeamLayout.FACES.length;
 		for (int other = 0; other < regions; other++) {
 			int[] there = layout.motion(face, other);
@@ -107,7 +119,7 @@ public abstract class LocalPlayerMixin extends LivingEntity {
 			}
 			Vec3 movedFrom = SeamInteraction.move(there, from);
 			Vec3 movedTo = SeamInteraction.move(there, to);
-			EntityHitResult hit = original.call(camera, movedFrom, movedTo, new AABB(movedFrom, movedTo).inflate(1.0), matching, nearestSq);
+			EntityHitResult hit = original.call(camera, movedFrom, movedTo, new AABB(movedFrom, movedTo).inflate(1.0), ordinary, nearestSq);
 			if (hit != null) {
 				Vec3 shown = SeamInteraction.move(layout.motion(other, face), hit.getLocation());
 				double distanceSq = shown.distanceToSqr(from);

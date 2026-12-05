@@ -8,7 +8,7 @@ import org.joml.Vector3f;
 final class SpaceGravityFrame {
 	private static final double MIN_PULL = 0.003;
 	private static final double FULL_PULL = 0.12;
-	private static final float MAX_RADIANS_PER_TICK = (float) Math.toRadians(5.0);
+	static final float MAX_RADIANS_PER_TICK = (float) Math.toRadians(3.5);
 
 	private SpaceGravityFrame() {}
 

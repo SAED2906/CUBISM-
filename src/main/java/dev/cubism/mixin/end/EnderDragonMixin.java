@@ -82,6 +82,15 @@ public abstract class EnderDragonMixin {
 		return original.call(phase);
 	}
 
+	/** The custom holding pattern owns yaw while it controls the dragon's movement. */
+	@WrapOperation(method = "aiStep", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/boss/enderdragon/EnderDragon;setYRot(F)V", ordinal = 2))
+	private void cubism$avoidDoubleSteering(EnderDragon dragon, float yaw, Operation<Void> original) {
+		if (this.cubism$orbitTarget == null) {
+			original.call(dragon, yaw);
+		}
+	}
+
 	@WrapOperation(method = "aiStep", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/entity/boss/enderdragon/EnderDragon;move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V"))
 	private void cubism$steerAroundEnd(EnderDragon dragon, MoverType type, Vec3 motion, Operation<Void> original) {

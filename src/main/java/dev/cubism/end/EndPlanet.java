@@ -26,6 +26,13 @@ public final class EndPlanet {
 		Identifier.fromNamespaceAndPath("cubism", "end_planet_fight"), EnderDragonFight::createDefault,
 		EnderDragonFight.CODEC, DataFixTypes.SAVED_DATA_ENDER_DRAGON_FIGHT);
 
+	/** The encounter entities remain in the north chart while flying through the other wedges. */
+	public static boolean isFightEntity(SeamLayout layout, Entity entity) {
+		return layout.gridId().equals(ID) && (OrbitalPillars.isOrbital(entity)
+			|| entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon
+				&& dragon.getFightOrigin().equals(origin(layout)));
+	}
+
 	private EndPlanet() {}
 
 	public static void register() {

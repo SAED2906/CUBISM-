@@ -30,6 +30,7 @@
 		"end.EndGatewayAccess",
 		"end.EndGatewayMixin",
 		"end.EndCrystalMixin",
+		"end.ProjectileUtilMixin",
 		"entity.AbstractBoatMixin",
 		"entity.AbstractMinecartMixin",
 		"entity.BlockCollisionsMixin",

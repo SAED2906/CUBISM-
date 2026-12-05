@@ -91,7 +91,7 @@ public abstract class LevelExtractorMixin {
 	private void cubism$skipOtherRegion(
 		Entity entity, Frustum frustum, double camX, double camY, double camZ, float partialTicks, long chunkFadeDuration, CallbackInfoReturnable<Boolean> cir
 	) {
-		if (SeamRenderer.isOrbitalCrystal(entity) || SeamRenderer.inOtherRegion(entity, camX, camZ) || SeamRenderer.torn(entity)) {
+		if (SeamRenderer.isOrbitalCrystal(entity) || SeamRenderer.isArenaDragon(entity) || SeamRenderer.inOtherRegion(entity, camX, camZ) || SeamRenderer.torn(entity)) {
 			cir.setReturnValue(false);
 		}
 	}
@@ -109,7 +109,7 @@ public abstract class LevelExtractorMixin {
 
 	@Inject(method = "extract", at = @At("HEAD"))
 	private void cubism$sampleEndOrbit(DeltaTracker tracker, Camera camera, float partialTick, CallbackInfo ci) {
-		EndOrbitClock.capture(this.level, tracker.getGameTimeDeltaPartialTick(false));
+		EndOrbitClock.capture(this.level);
 	}
 
 	@Inject(method = "extractVisibleEntities", at = @At("TAIL"))

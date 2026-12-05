@@ -3,6 +3,7 @@ package dev.cubism.mixin.entity;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.end.EndPlanet;
 import dev.cubism.seam.SeamInteraction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -20,7 +21,7 @@ public abstract class EntityTickHoldMixin {
 	@WrapMethod(method = "tickNonPassenger")
 	private void cubism$holdNearMissingSeam(Entity entity, Operation<Void> original) {
 		SeamLayout layout = entity instanceof Player ? null : SeamLayout.of(entity);
-		if (layout == null || !SeamInteraction.ownerMissing((ServerLevel) (Object) this, layout, entity.getBoundingBox().inflate(1.0))) {
+		if (layout == null || EndPlanet.isFightEntity(layout, entity) || !SeamInteraction.ownerMissing((ServerLevel) (Object) this, layout, entity.getBoundingBox().inflate(1.0))) {
 			original.call(entity);
 		}
 	}

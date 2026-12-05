@@ -46,8 +46,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Camera.class)
 public abstract class CameraMixin {
 	@Unique private static final float SMOOTH_TICKS = 8.0F;
-	/** Ticks of the ease at the end of the free frame for half a turn. */
-	@Unique private static final float FREE_END_TICKS_PER_TURN = 20.0F;
 	/** A crossing while the Do a Barrel Roll mod rolls the player leaves a larger turn of the screen, which eases slower so the bank does not snap back. */
 	@Unique private static final float ROLL_SMOOTH_TICKS = 20.0F;
 	@Unique private float cubism$smoothTicks = SMOOTH_TICKS;
@@ -240,7 +238,9 @@ public abstract class CameraMixin {
 				// The camera rotation still holds the last frame, with any turn in progress. The correction starts from
 				// where the camera turned on to by now at its last rate. From the last frame itself, the view stood still
 				// for this frame and then caught up, a visible hitch while the view turns over an edge.
-				Quaternionf shown = new Quaternionf(motion).mul(this.cubism$continued(this.rotation, this.cubism$rotationBefore, now));
+				boolean space = face == SeamLayout.SPACE || this.cubism$lastFace == SeamLayout.SPACE;
+				Quaternionf shown = new Quaternionf(motion).mul(space ? this.rotation
+					: this.cubism$continued(this.rotation, this.cubism$rotationBefore, now));
 				float yRot = this.entity.getViewYRot(partialTicks);
 				float xRot = this.entity.getViewXRot(partialTicks);
 				// The front view of vanilla looks back at the entity, and the last rotation holds that view.
@@ -254,12 +254,15 @@ public abstract class CameraMixin {
 				// the shortest turn between the two ups: the two frames come from other storage axes and also differ by a
 				// twist about the up, which moves no eye at the crossing, but half eased it swung the eye 15 degrees aside.
 				// The last up also turns on at its last rate, as the camera rotation does, or the eye stood still for a frame.
-				Quaternionf lastView = this.cubism$continued(this.cubism$lastView, this.cubism$viewBefore, now);
+				Quaternionf lastView = space ? this.cubism$lastView : this.cubism$continued(this.cubism$lastView, this.cubism$viewBefore, now);
 				Vector3f lastUp = motion.mul(this.cubism$smoothed(this.cubism$eyeCorrection, now)).mul(lastView).transform(new Vector3f(UP));
 				Vector3f nowUp = this.cubism$view.transform(new Vector3f(UP));
 				this.cubism$eyeCorrection.rotationTo(nowUp, lastUp);
 				this.cubism$flipTime = now;
 				this.cubism$smoothTicks = roll != 0.0F ? ROLL_SMOOTH_TICKS : SMOOTH_TICKS;
+				if (space) {
+					this.cubism$smoothTicks = Math.max(this.cubism$smoothTicks, this.cubism$spaceEase());
+				}
 			}
 		}
 		this.cubism$lastFace = face;
@@ -279,9 +282,14 @@ public abstract class CameraMixin {
 		this.cubism$correction.set(new Quaternionf(shown).mul(view.conjugate()).normalize());
 		this.cubism$eyeCorrection.identity();
 		this.cubism$flipTime = now;
-		// A large turn takes longer: half a turn in 8 ticks spun the screen.
+		this.cubism$smoothTicks = Math.max(SMOOTH_TICKS, this.cubism$spaceEase());
+	}
+
+	@Unique
+	private float cubism$spaceEase() {
 		float angle = 2.0F * (float) Math.acos(Math.min(Math.abs(this.cubism$correction.w), 1.0F));
-		this.cubism$smoothTicks = Math.max(SMOOTH_TICKS, FREE_END_TICKS_PER_TURN * angle / (float) Math.PI);
+		float eyeAngle = 2.0F * (float) Math.acos(Math.min(Math.abs(this.cubism$eyeCorrection.w), 1.0F));
+		return CubeFlight.spaceTurnTicks(Math.max(angle, eyeAngle));
 	}
 
 	/** A rotation of the last frame, turned on to the given time at its rate since the frame before. */

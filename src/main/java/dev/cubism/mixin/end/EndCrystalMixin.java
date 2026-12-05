@@ -3,6 +3,9 @@ package dev.cubism.mixin.end;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.end.OrbitalCrystal;
+import dev.cubism.end.OrbitalPillars;
+import dev.cubism.end.EndPlanet;
+import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -36,6 +39,19 @@ public abstract class EndCrystalMixin implements OrbitalCrystal {
 	@Override
 	public void cubism$orbitalSlot(int slot) {
 		((EndCrystal) (Object) this).getEntityData().set(cubism$SLOT, slot);
+	}
+
+	@Inject(method = "tick", at = @At("HEAD"))
+	private void cubism$positionBeforeCombat(CallbackInfo ci) {
+		int slot = this.cubism$orbitalSlot();
+		if (slot < 0) {
+			return;
+		}
+		EndCrystal crystal = (EndCrystal) (Object) this;
+		SeamLayout layout = SeamLayout.of(crystal);
+		if (layout != null && layout.gridId().equals(EndPlanet.ID)) {
+			crystal.setPos(OrbitalPillars.position(layout, slot, crystal.level().getGameTime()));
+		}
 	}
 
 	@WrapOperation(method = "tick",

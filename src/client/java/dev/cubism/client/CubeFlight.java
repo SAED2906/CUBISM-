@@ -605,6 +605,11 @@ public final class CubeFlight {
 		player.setDeltaMovement(to.toLocalVelocity(newLocal, from.toSpaceVelocity(oldLocal, velocity)));
 	}
 
+	/** Minimum duration for a smoothstep turn with the same peak speed as gravity alignment in space. */
+	public static float spaceTurnTicks(float radians) {
+		return 1.5F * radians / SpaceGravityFrame.MAX_RADIANS_PER_TICK;
+	}
+
 	/** True once after the space frame ended, for the camera to ease from the view it showed. */
 	public static boolean takeFreeEnded() {
 		boolean ended = freeEnded;
