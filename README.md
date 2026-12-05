@@ -65,9 +65,13 @@ Use `/moonorbit speed` to check the Moon’s orbit speed. Operators can set a mu
 
 Earth and the Moon move around a luminous cube Sun. Earth’s year lasts 2,400,000 game ticks. The world clock still controls Earth’s local day. Solar gravity pulls toward the Sun and grows stronger on approach. Solar glare and the warm light around the camera increase near the Sun, and players within 96 blocks of the solar surface catch fire.
 
-Mars is the bundled custom planet. It follows its own orbit around the Sun and has six flat badlands faces, red
+Mars is one of the bundled custom planets. It follows its own orbit around the Sun and has six flat badlands faces, red
 terracotta, impact craters with raised rims, and a thin orange atmosphere. Fly close to Mars to enter its local space,
 then descend to the surface.
+
+Lethe is a large outer planet with warped forests, soul sand valleys, and a muted teal atmosphere.
+Cinder orbits closer to the Sun. Blackstone and basalt ridges break up its lava seas, and crimson fungi grow
+on the higher ground under a rust-orange atmosphere. Use `/planet tp lethe` or `/planet tp cinder` to visit them.
 
 The End is a distant, flattened End Stone planet with ridges, depressions and no atmosphere. Fly there or use a stronghold's End Portal.
 The fountain marks the north pole. Ten solid obsidian spikes orbit the equator on two moving grids with no gravity
@@ -98,7 +102,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.2.11.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.3.0.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

@@ -15,13 +15,16 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 
@@ -79,6 +82,8 @@ public final class PlanetMap {
 		RandomState random = binding == null ? level.getChunkSource().randomState() : binding.randomState();
 		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
 		int sea = generator.getSeaLevel();
+		boolean lavaSea = generator instanceof NoiseBasedChunkGenerator noise
+			&& noise.generatorSettings().value().defaultFluid().is(Blocks.LAVA);
 		FlatLayers flat = layout.flat();
 		BlockPos.MutableBlockPos surface = new BlockPos.MutableBlockPos();
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
@@ -93,14 +98,16 @@ public final class PlanetMap {
 							continue;
 						}
 						int floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
-						boolean water = floor <= sea;
-						int top = water ? sea : floor;
-						Biome biome = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2).value();
+						boolean flooded = floor < sea;
+						int top = flooded ? sea : floor;
+						var biomeHolder = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2);
+						Biome biome = biomeHolder.value();
 						var body = layout.celestialDefinition();
 						surface.set(x, top, z);
 						boolean snowy = layout.hasAtmosphere() && biome.getPrecipitationAt(surface, sea) == Biome.Precipitation.SNOW;
 						int rgb = MoonDust.MOON.equals(layout.gridId()) ? LunarSurface.orbitalColor(LunarSurface.light(layout, x, z))
-							: body != null && body.custom() == null ? 0xA6A39D : color(biome, surface, sea, water, sea - floor, snowy);
+							: body != null && body.custom() == null ? 0xA6A39D
+							: lavaSea ? netherColor(biomeHolder, flooded) : color(biome, surface, sea, floor <= sea, sea - floor, snowy);
 						writeNode(out, top - layout.surfaceY, rgb, snowy);
 					}
 				}
@@ -176,6 +183,15 @@ public final class PlanetMap {
 
 	static int sampleCoordinate(int radius, int node) {
 		return Math.round(-radius + 2.0F * radius * node / CELLS);
+	}
+
+	private static int netherColor(Holder<Biome> biome, boolean lava) {
+		if (lava) return 0xDC601F;
+		if (biome.is(Biomes.WARPED_FOREST)) return 0x286E68;
+		if (biome.is(Biomes.SOUL_SAND_VALLEY)) return 0x756055;
+		if (biome.is(Biomes.BASALT_DELTAS)) return 0x514D54;
+		if (biome.is(Biomes.CRIMSON_FOREST)) return 0x842E3E;
+		return 0x754144;
 	}
 
 	/** The color of a node as 0xRRGGBB. */

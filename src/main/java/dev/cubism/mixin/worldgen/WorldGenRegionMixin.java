@@ -1,15 +1,14 @@
 package dev.cubism.mixin.worldgen;
 
-import dev.cubism.CubismMod;
 import dev.cubism.worldgen.structure.FeatureTransaction;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.StructureAudit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.Nullable;
@@ -28,6 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(WorldGenRegion.class)
 public abstract class WorldGenRegionMixin {
 	@Shadow public abstract ServerLevel getLevel();
+	@Shadow public abstract ChunkPos getCenter();
 
 	@Unique private @Nullable SeamLayout seamLayout;
 	@Unique private boolean seamChecked;
@@ -35,7 +35,8 @@ public abstract class WorldGenRegionMixin {
 	@Unique
 	private @Nullable SeamLayout cubism$layout() {
 		if (!this.seamChecked) {
-			this.seamLayout = SeamLayout.of(this.getLevel());
+			var center = this.getCenter();
+			this.seamLayout = SeamLayout.at(this.getLevel(), center.getMiddleBlockX(), center.getMiddleBlockZ());
 			this.seamChecked = true;
 		}
 		return this.seamLayout;

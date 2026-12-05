@@ -89,23 +89,45 @@ public final class PlanetTeleport {
 	static @Nullable Vec3 findLanding(ServerLevel level, SeamLayout grid, ServerPlayer player) {
 		for (int dx : LANDING_OFFSETS) {
 			for (int dz : LANDING_OFFSETS) {
-				int x = grid.offsetX(0) + dx;
-				// Explicitly load the chunk before querying the heightmap.
-				level.getChunkAt(new BlockPos(x, grid.surfaceY, dz));
-				int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, dz);
-				if (y <= level.getMinY() || y + 2 > level.getMaxY()) {
-					continue;
-				}
-				BlockPos feet = new BlockPos(x, y, dz);
-				BlockPos floor = feet.below();
-				BlockState support = level.getBlockState(floor);
-				Vec3 centre = Vec3.atBottomCenterOf(feet);
-				if (support.getFluidState().isEmpty() && support.isFaceSturdy(level, floor, Direction.UP)
-					&& level.getFluidState(feet).isEmpty() && level.getFluidState(feet.above()).isEmpty()
-					&& level.noCollision(player, player.getDimensions(Pose.STANDING).makeBoundingBox(centre))) {
-					return centre;
+				Vec3 landing = landingAt(level, grid, player, dx, dz);
+				if (landing != null) {
+					return landing;
 				}
 			}
+		}
+		// A planet's oceans can cover the entire centre. Sample dry ground farther out on the same face.
+		for (int radius = 16; radius <= Math.min(96, grid.radius / 2); radius += 16) {
+			for (int dx = -radius; dx <= radius; dx += radius) {
+				for (int dz = -radius; dz <= radius; dz += radius) {
+					if (dx == 0 && dz == 0) {
+						continue;
+					}
+					Vec3 landing = landingAt(level, grid, player, dx, dz);
+					if (landing != null) {
+						return landing;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	private static @Nullable Vec3 landingAt(ServerLevel level, SeamLayout grid, ServerPlayer player, int dx, int dz) {
+		int x = grid.offsetX(0) + dx;
+		// Explicitly load the chunk before querying the heightmap.
+		level.getChunkAt(new BlockPos(x, grid.surfaceY, dz));
+		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, dz);
+		if (y <= level.getMinY() || y + 2 > level.getMaxY()) {
+			return null;
+		}
+		BlockPos feet = new BlockPos(x, y, dz);
+		BlockPos floor = feet.below();
+		BlockState support = level.getBlockState(floor);
+		Vec3 centre = Vec3.atBottomCenterOf(feet);
+		if (support.getFluidState().isEmpty() && support.isFaceSturdy(level, floor, Direction.UP)
+			&& level.getFluidState(feet).isEmpty() && level.getFluidState(feet.above()).isEmpty()
+			&& level.noCollision(player, player.getDimensions(Pose.STANDING).makeBoundingBox(centre))) {
+			return centre;
 		}
 		return null;
 	}
