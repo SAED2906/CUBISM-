@@ -102,6 +102,9 @@ public final class CubeSky {
 	private static CelestialPose cameraPose = CelestialPose.IDENTITY;
 	private static double orbitTicks;
 	private static final Matrix4f AIR_FRAME = new Matrix4f();
+	private static final Matrix4f LEVEL_PROJECTION = new Matrix4f();
+	private static final Matrix4f SKY_CLIP = new Matrix4f();
+	private static final Vector4f AIR_CORNER = new Vector4f();
 	private static @Nullable SeamLayout airGrid;
 	private static float airOrbit;
 	/** The air turns from the one of the face under the camera to the one of the whole planet over this height range. */
@@ -493,12 +496,21 @@ public final class CubeSky {
 		draw(pass, SUN_GLOW, "Solar glare", FRAME, new Vector4f(size, exposure, visibility, 0.0F), ray);
 	}
 
+	/** Captures the projection actually uploaded by GameRenderer, including view effects. */
+	public static void setLevelProjection(Matrix4f projection) {
+		LEVEL_PROJECTION.set(projection);
+	}
+
 	/** Draws the air over the space and stars. */
 	public static void renderAir(RenderPass renderPass) {
 		if (!atmosphereVisible || cameraGrid == null) {
 			return;
 		}
 		SeamLayout root = cameraGrid.systemRoot();
+		SKY_CLIP.set(LEVEL_PROJECTION).mul(RenderSystem.getModelViewStack());
+		// Clipping a directional sky box assumes the projection has no screen-space translation.
+		boolean boundAir = !SeamClient.IRIS
+			&& SKY_CLIP.m30() == 0 && SKY_CLIP.m31() == 0 && SKY_CLIP.m33() == 0;
 		var distant = java.util.stream.Stream.concat(java.util.stream.Stream.of(root), root.grids().stream())
 			.filter(grid -> grid != airGrid && grid.atmosphere() != null)
 			.sorted(java.util.Comparator.comparingDouble((SeamLayout grid) ->
@@ -507,18 +519,75 @@ public final class CubeSky {
 			CelestialPose pose = grid.pose(orbitTicks);
 			Vector3f sun = new Vector3f();
 			setSun(sun, pose, grid);
-			drawAtmosphere(renderPass, grid, bodyFrame(pose, pose.toLocal(spaceCamera)), 1.0F, sun);
+			drawAtmosphere(renderPass, grid, bodyFrame(pose, pose.toLocal(spaceCamera)), 1.0F, sun, boundAir);
 		}
 		if (airGrid != null && airGrid.atmosphere() != null) {
-			drawAtmosphere(renderPass, airGrid, AIR_FRAME, airOrbit, AIR_SUN);
+			drawAtmosphere(renderPass, airGrid, AIR_FRAME, airOrbit, AIR_SUN, boundAir);
 		}
 	}
 
-	private static void drawAtmosphere(RenderPass pass, SeamLayout grid, Matrix4f frame, float orbit, Vector3f sun) {
+	private static void drawAtmosphere(RenderPass pass, SeamLayout grid, Matrix4f frame, float orbit, Vector3f sun,
+		boolean boundAir) {
 		var air = java.util.Objects.requireNonNull(grid.atmosphere());
-		// The shader uses the first three columns as a mat3. Their final components hold shell settings.
-		var params = new Matrix4f(frame).m03(air.color()).m13(air.density()).m23(air.height());
-		draw(pass, AIR, "Cube air", params, new Vector4f(grid.radius, grid.edgeRounding(), orbit, planetSkyEnd), sun);
+		float extent = grid.radius + air.height();
+		// The ray marcher integrates only within this box. Restrict distant draws to its projected bounds.
+		int scissor = boundAir ? boundAtmosphere(pass, frame, extent + 2.0F) : 0;
+		if (scissor < 0) {
+			return;
+		}
+		try {
+			// The shader uses the first three columns as a mat3. Their final components hold shell settings.
+			var params = new Matrix4f(frame).m03(air.color()).m13(air.density()).m23(air.height());
+			draw(pass, AIR, "Cube air", params, new Vector4f(grid.radius, grid.edgeRounding(), orbit, planetSkyEnd), sun);
+		} finally {
+			if (scissor > 0) {
+				pass.disableScissor();
+			}
+		}
+	}
+
+	/** Returns -1 for invisible air, 0 for a full draw, and 1 when a scissor was set. */
+	private static int boundAtmosphere(RenderPass pass, Matrix4f frame, float extent) {
+		float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+		float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
+		int front = 0;
+		for (int corner = 0; corner < 8; corner++) {
+			float x = ((corner & 1) == 0 ? -extent : extent) - frame.m30();
+			float y = ((corner & 2) == 0 ? -extent : extent) - frame.m31();
+			float z = ((corner & 4) == 0 ? -extent : extent) - frame.m32();
+			// Transpose the shader's orthonormal face-to-body rotation to project back into the face frame.
+			SKY_CLIP.transform(AIR_CORNER.set(
+				frame.m00() * x + frame.m01() * y + frame.m02() * z,
+				frame.m10() * x + frame.m11() * y + frame.m12() * z,
+				frame.m20() * x + frame.m21() * y + frame.m22() * z, 0.0F));
+			if (AIR_CORNER.w <= 0.0F) {
+				continue;
+			}
+			front++;
+			float screenX = AIR_CORNER.x / AIR_CORNER.w;
+			float screenY = AIR_CORNER.y / AIR_CORNER.w;
+			minX = Math.min(minX, screenX);
+			minY = Math.min(minY, screenY);
+			maxX = Math.max(maxX, screenX);
+			maxY = Math.max(maxY, screenY);
+		}
+		if (front != 8) {
+			// A box that straddles the eye plane can cover pixels outside its projected corners.
+			return front == 0 ? -1 : 0;
+		}
+		var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		int left = Mth.floor(Mth.clamp((minX * 0.5F + 0.5F) * target.width - 2, 0, target.width));
+		int bottom = Mth.floor(Mth.clamp((minY * 0.5F + 0.5F) * target.height - 2, 0, target.height));
+		int right = Mth.ceil(Mth.clamp((maxX * 0.5F + 0.5F) * target.width + 2, 0, target.width));
+		int top = Mth.ceil(Mth.clamp((maxY * 0.5F + 0.5F) * target.height + 2, 0, target.height));
+		if (left >= right || bottom >= top) {
+			return -1;
+		}
+		if (left == 0 && right == target.width && bottom == 0 && top == target.height) {
+			return 0;
+		}
+		pass.enableScissor(left, bottom, right - left, top - bottom);
+		return 1;
 	}
 
 	/** Draws solid celestial bodies far to near because the sky pass has no depth buffer. */

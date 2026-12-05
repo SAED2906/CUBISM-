@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.UniformBufferManager;
+import net.caffeinemc.mods.sodium.client.render.chunk.compile.executor.ChunkBuilder;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import net.caffeinemc.mods.sodium.client.render.chunk.translucent_sorting.SortBehavior;
@@ -70,6 +71,8 @@ public final class SeamFaces {
 	private static int renderDistance;
 	private static SortBehavior sortBehavior = SortBehavior.OFF;
 	private static int primary = -1;
+	private static @Nullable ChunkBuilder meshBuilder;
+	private static boolean creatingManager;
 	/** The face whose manager runs or draws right now, or -1 while Sodium's own manager does. */
 	private static int working = -1;
 	/** Runs after the opaque terrain of every face is drawn. {@link VoxyFaces} draws there, so this class does not load Voxy. */
@@ -117,7 +120,12 @@ public final class SeamFaces {
 
 	public static RenderSectionManager manager(int face) {
 		if (managers[face] == null) {
-			managers[face] = new RenderSectionManager(level, renderDistance, sortBehavior);
+			creatingManager = true;
+			try {
+				managers[face] = new RenderSectionManager(level, renderDistance, sortBehavior);
+			} finally {
+				creatingManager = false;
+			}
 			uniforms[face] = new UniformBufferManager(level, renderDistance);
 		}
 		return managers[face];
@@ -132,8 +140,25 @@ public final class SeamFaces {
 		return managers[face];
 	}
 
+	public static boolean creatingManager() {
+		return creatingManager;
+	}
+
+	/** All face managers in this level share Sodium's configured number of mesh workers. */
+	public static ChunkBuilder meshBuilder(java.util.function.Supplier<ChunkBuilder> factory) {
+		if (meshBuilder == null) {
+			meshBuilder = factory.get();
+		}
+		return meshBuilder;
+	}
+
 	/** Destroys every manager but the one that Sodium destroys itself, and forgets all of them. */
 	public static void destroyAllBut(@Nullable RenderSectionManager keep) {
+		// Finish workers before any manager drains finished jobs or frees its section data.
+		if (meshBuilder != null) {
+			meshBuilder.shutdown();
+			meshBuilder = null;
+		}
 		for (int f = 0; f < FACES; f++) {
 			if (managers[f] != null && managers[f] != keep) {
 				managers[f].destroy();

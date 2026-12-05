@@ -163,7 +163,10 @@ public abstract class SodiumWorldRendererMixin {
 	@Inject(method = "scheduleRebuildForChunk", at = @At("HEAD"), cancellable = true)
 	private void cubism$routeRebuild(int x, int y, int z, boolean playerChanged, CallbackInfo ci) {
 		if (SeamFaces.active()) {
-			SeamFaces.manager(SeamFaces.faceOfChunk(x)).scheduleRebuild(x, y, z, playerChanged);
+			RenderSectionManager manager = SeamFaces.existing(SeamFaces.faceOfChunk(x));
+			if (manager != null) {
+				manager.scheduleRebuild(x, y, z, playerChanged);
+			}
 			ci.cancel();
 		}
 	}
