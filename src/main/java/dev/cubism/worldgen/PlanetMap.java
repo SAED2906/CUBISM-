@@ -121,6 +121,7 @@ public final class PlanetMap {
 
 	private static byte[] buildProfile(SeamLayout layout, PlanetTerrain terrain, long seed) {
 		var noise = terrain.noise().orElse(null);
+		var shelf = terrain.iceShelf().orElse(null);
 		double[] surface = new double[3];
 		int color = terrain.surface().defaultMapColor().col;
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
@@ -132,12 +133,17 @@ public final class PlanetMap {
 					for (int j = 0; j <= CELLS; j++) {
 						int z = sampleCoordinate(layout.radius, j);
 						int height = terrain.elevation(face, x, z);
-						if (noise != null) {
+						if (noise != null || shelf != null) {
 							int r = layout.radius;
 							CubePlanetMath.roundedCubeSurfacePoint(
 								rotation[0] * x + rotation[1] * r + rotation[2] * z,
 								rotation[3] * x + rotation[4] * r + rotation[5] * z,
 								rotation[6] * x + rotation[7] * r + rotation[8] * z, r, layout.edgeRounding(), surface);
+							if (shelf != null) {
+								var ice = shelf.sample(seed, surface[0], surface[1], surface[2]);
+								writeNode(out, ice.mapHeight(), ice.mapColor(), false);
+								continue;
+							}
 							height += (int) Math.round(noise.height(seed, surface[0], surface[1], surface[2]));
 						}
 						writeNode(out, height, color, false);

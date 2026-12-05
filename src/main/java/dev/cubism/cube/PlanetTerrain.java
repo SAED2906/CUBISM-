@@ -10,13 +10,14 @@ import java.util.List;
 import java.util.Optional;
 
 /** An authored block profile with optional face craters and seam-continuous surface relief. */
-public record PlanetTerrain(Block surface, Block subsurface, Block foundation, List<Crater> craters, Optional<Relief> noise) {
+public record PlanetTerrain(Block surface, Block subsurface, Block foundation, List<Crater> craters, Optional<Relief> noise, Optional<IceShelfTerrain> iceShelf) {
 	public static final Codec<PlanetTerrain> CODEC = RecordCodecBuilder.create(i -> i.group(
 		BuiltInRegistries.BLOCK.byNameCodec().fieldOf("surface").forGetter(PlanetTerrain::surface),
 		BuiltInRegistries.BLOCK.byNameCodec().fieldOf("subsurface").forGetter(PlanetTerrain::subsurface),
 		BuiltInRegistries.BLOCK.byNameCodec().fieldOf("foundation").forGetter(PlanetTerrain::foundation),
 		Crater.CODEC.listOf(0, 96).optionalFieldOf("craters", List.of()).forGetter(PlanetTerrain::craters),
-		Relief.CODEC.optionalFieldOf("noise").forGetter(PlanetTerrain::noise)
+		Relief.CODEC.optionalFieldOf("noise").forGetter(PlanetTerrain::noise),
+		IceShelfTerrain.CODEC.optionalFieldOf("ice_shelf").forGetter(PlanetTerrain::iceShelf)
 	).apply(i, PlanetTerrain::new));
 
 	public int elevation(int face, int x, int z) {
@@ -53,7 +54,7 @@ public record PlanetTerrain(Block surface, Block subsurface, Block foundation, L
 			return terrain * this.amplitude * mask;
 		}
 
-		private static double sample(long seed, double x, double y, double z) {
+		static double sample(long seed, double x, double y, double z) {
 			int ix = Mth.floor(x), iy = Mth.floor(y), iz = Mth.floor(z);
 			double u = fade(x - ix), v = fade(y - iy), w = fade(z - iz);
 			return Mth.lerp(w,
@@ -64,10 +65,14 @@ public record PlanetTerrain(Block surface, Block subsurface, Block foundation, L
 		}
 
 		private static double lattice(long seed, int x, int y, int z) {
+			return (hash(seed, x, y, z) >>> 11) * 0x1.0p-52 - 1;
+		}
+
+		static long hash(long seed, int x, int y, int z) {
 			long hash = seed ^ (x * 0x9E3779B97F4A7C15L) ^ (y * 0xD1B54A32D192ED03L) ^ (z * 0x94D049BB133111EBL);
 			hash = (hash ^ hash >>> 30) * 0xBF58476D1CE4E5B9L;
 			hash = (hash ^ hash >>> 27) * 0x94D049BB133111EBL;
-			return ((hash ^ hash >>> 31) >>> 11) * 0x1.0p-52 - 1;
+			return hash ^ hash >>> 31;
 		}
 
 		private static double fade(double x) {

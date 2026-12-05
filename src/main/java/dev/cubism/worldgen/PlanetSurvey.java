@@ -2,6 +2,7 @@ package dev.cubism.worldgen;
 
 import com.mojang.serialization.Codec;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.IceShelfTerrain;
 import dev.cubism.network.CubeNetworking;
 import java.nio.ByteBuffer;
 import java.util.BitSet;
@@ -147,13 +148,23 @@ public final class PlanetSurvey extends SavedData {
 		}
 		int height = y + 1 - grid.surfaceY;
 		Biome biome = chunk.getNoiseBiome(x >> 2, pos.getY() >> 2, z >> 2).value();
-		boolean cold = grid.hasAtmosphere() && biome.getPrecipitationAt(pos, level.getSeaLevel()) == Biome.Precipitation.SNOW;
+		var terrain = grid.planetTerrain();
+		boolean iceShelf = terrain != null && terrain.iceShelf().isPresent();
+		// The orbital mesh projects the rounded edges into the corners of each face. A storage column
+		// there can miss the entire body, even if its projected mesh node is over solid ice or water.
+		if (iceShelf && color == MapColor.NONE && grid.inRoundedEdgeBand(x, z)) {
+			return;
+		}
+		boolean cold = !iceShelf && grid.hasAtmosphere() && biome.getPrecipitationAt(pos, level.getSeaLevel()) == Biome.Precipitation.SNOW;
 		var surface = chunk.getBlockState(pos);
 		boolean lunarSurface = MoonDust.MOON.equals(grid.gridId()) && (MoonDust.isDust(surface) || surface.is(Blocks.END_STONE));
 		int rgb = lunarSurface ? LunarSurface.orbitalColor(LunarSurface.light(grid, x, z))
 			: MoonDust.isDust(surface) ? MoonDust.mapColor(biome, x, z)
 			: color == MapColor.NONE ? 0x292929
-			: color == MapColor.WATER ? PlanetMap.waterTint(biome)
+			: color == MapColor.WATER ? (iceShelf ? IceShelfTerrain.OCEAN_COLOR : PlanetMap.waterTint(biome))
+			: iceShelf && surface.is(Blocks.BLUE_ICE) ? IceShelfTerrain.RIDGE_COLOR
+			: iceShelf && surface.is(Blocks.PACKED_ICE) ? IceShelfTerrain.ICE_COLOR
+			: iceShelf && color == MapColor.SNOW ? IceShelfTerrain.SNOW_COLOR
 			: color == MapColor.SNOW ? PlanetMap.snowTint()
 			: color == MapColor.GRASS ? biome.getGrassColor(x, z) & 0xFFFFFF
 			: color.col;

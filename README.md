@@ -73,6 +73,9 @@ Lethe is a large outer planet with warped forests, soul sand valleys, and a mute
 Cinder orbits closer to the Sun. Blackstone and basalt ridges break up its lava seas, and crimson fungi grow
 on the higher ground under a rust-orange atmosphere. Use `/planet tp lethe` or `/planet tp cinder` to visit them.
 
+Brine is a frozen ocean planet. Its blue-ice pressure ridges surround winding cracks that expose a connected
+ocean beneath the ice. Dive through the fractures to find kelp beds, basalt vents and pockets of air below the ice. Use `/planet tp brine` to land.
+
 The End is a distant, flattened End Stone planet with ridges, depressions and no atmosphere. Fly there or use a stronghold's End Portal.
 The fountain marks the north pole. Ten solid obsidian spikes orbit the equator on two moving grids with no gravity
 fields of their own. The orbit is 88 blocks from the centre, and riders travel with the pillars. Alternating spikes carry a north-facing or south-facing End Crystal on a bedrock cap. Two
@@ -102,7 +105,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.3.1.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.4.0.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

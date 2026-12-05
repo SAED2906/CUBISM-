@@ -420,7 +420,12 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		if (terrain != null && grid.inRegion(x, z)) {
 			GridWorldgen binding = GridWorldgen.of(grid);
 			long seed = carverRegion != null ? carverRegion.getSeed() : binding == null ? 0 : binding.seed();
-			cubism$fillPlanet(chunk, grid, terrain, seed);
+			var shelf = terrain.iceShelf().orElse(null);
+			if (shelf == null) {
+				cubism$fillPlanet(chunk, grid, terrain, seed);
+			} else {
+				shelf.fill(chunk, grid, seed, terrain.foundation().defaultBlockState());
+			}
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 			return;
 		}
