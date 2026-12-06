@@ -131,12 +131,7 @@ public abstract class CameraMixin {
 			this.cubism$viewBefore = this.cubism$view;
 		}
 		this.cubism$turnAcrossSeam(partialTicks, now, airTurn);
-		// Free flight ends at the return from space, on the frame of the crossing. The crossing already eases from the
-		// last view carried across the seam. The last rotation itself is in the frame of the old face, and from it the
-		// camera turned half a turn.
-		if (this.entity instanceof LocalPlayer && CubeFlight.takeFreeEnded() && this.cubism$flipTime != now) {
-			this.cubism$easeFrom(this.rotation, partialTicks, now, airTurn);
-		}
+
 		this.cubism$rotationBefore.set(this.rotation);
 		this.cubism$timeBefore = this.cubism$lastTime;
 		this.cubism$lastTime = now;
@@ -164,7 +159,7 @@ public abstract class CameraMixin {
 		float glideRoll = this.entity instanceof LocalPlayer player ? CubeFlight.glideRoll(partialTicks) + CubeFlight.steadfastWobble(player, partialTicks) : 0.0F;
 		float yRot = this.entity.getViewYRot(partialTicks);
 		float xRot = this.entity.getViewXRot(partialTicks);
-		if (Math.abs(air.x) < 1.0E-6F && Math.abs(air.y) < 1.0E-6F && Math.abs(air.z) < 1.0E-6F
+		if (!CubeFlight.carriesGravityView(this.entity) && Math.abs(air.x) < 1.0E-6F && Math.abs(air.y) < 1.0E-6F && Math.abs(air.z) < 1.0E-6F
 			&& Math.abs(now.x) < 1.0E-6F && Math.abs(now.y) < 1.0E-6F && Math.abs(now.z) < 1.0E-6F) {
 			return new Quaternionf().rotationAxis(glideRoll, CubeFlight.look(yRot, xRot));
 		}
@@ -233,7 +228,10 @@ public abstract class CameraMixin {
 				m[3] * last.x + m[4] * last.y + m[5] * last.z + m[10],
 				m[6] * last.x + m[7] * last.y + m[8] * last.z + m[11]
 			);
-			if (carried.distanceToSqr(position) < SEAM_TURN_MAX_JUMP * SEAM_TURN_MAX_JUMP) {
+			if (CubeFlight.carriesGravityView(this.entity)) {
+				this.cubism$correction.identity();
+				this.cubism$eyeCorrection.identity();
+			} else if (carried.distanceToSqr(position) < SEAM_TURN_MAX_JUMP * SEAM_TURN_MAX_JUMP) {
 				Quaternionf motion = SeamRenderer.motionRotation(m);
 				// The camera rotation still holds the last frame, with any turn in progress. The correction starts from
 				// where the camera turned on to by now at its last rate. From the last frame itself, the view stood still
@@ -267,22 +265,6 @@ public abstract class CameraMixin {
 		}
 		this.cubism$lastFace = face;
 		this.cubism$lastPosition = position;
-	}
-
-	/**
-	 * Eases the camera from a rotation that it showed to the rotation of now, as at a crossing. The free frame of
-	 * flight ends in one tick, and the view frame of the pull can hold the screen upside down from it.
-	 */
-	@Unique
-	private void cubism$easeFrom(Quaternionf shown, float partialTicks, float now, Quaternionf airTurn) {
-		float yRot = this.entity.getViewYRot(partialTicks);
-		float xRot = this.entity.getViewXRot(partialTicks);
-		boolean mirrored = Minecraft.getInstance().options.getCameraType().isMirrored();
-		Quaternionf view = new Quaternionf(airTurn).mul(mirrored ? CubeFlight.rolledView(yRot + 180.0F, -xRot, 0.0F) : CubeFlight.rolledView(yRot, xRot, 0.0F));
-		this.cubism$correction.set(new Quaternionf(shown).mul(view.conjugate()).normalize());
-		this.cubism$eyeCorrection.identity();
-		this.cubism$flipTime = now;
-		this.cubism$smoothTicks = Math.max(SMOOTH_TICKS, this.cubism$spaceEase());
 	}
 
 	@Unique
