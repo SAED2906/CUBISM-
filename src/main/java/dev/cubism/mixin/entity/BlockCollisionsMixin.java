@@ -46,7 +46,8 @@ public abstract class BlockCollisionsMixin {
 	)
 	private BlockState cubism$collideAcrossSeam(BlockGetter chunk, BlockPos pos, Operation<BlockState> original) {
 		if (!this.layoutResolved) {
-			this.layout = this.collisionGetter instanceof Level level ? SeamLayout.at(level, pos) : null;
+			this.layout = this.collisionGetter instanceof Level level && !SeamInteraction.SMOKE_COLLISION.get()
+				? SeamLayout.at(level, pos) : null;
 			this.layoutResolved = true;
 		}
 		SeamLayout layout = this.layout;
@@ -75,7 +76,7 @@ public abstract class BlockCollisionsMixin {
 		if (ownerChunk == null) {
 			return original.call(chunk, pos);
 		}
-		this.ownerRotation = SeamInteraction.blockRotation(layout, layout.faceIndexAt(this.owner[0]), region);
+		this.ownerRotation = layout.blockRotation(layout.faceIndexAt(this.owner[0]), region);
 		return ownerChunk.getBlockState(new BlockPos(this.owner[0], this.owner[1], this.owner[2]));
 	}
 

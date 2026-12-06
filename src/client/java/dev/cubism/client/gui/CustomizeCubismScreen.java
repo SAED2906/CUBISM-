@@ -453,7 +453,7 @@ public class CustomizeCubismScreen extends Screen {
 		Set<Identifier> structures = new HashSet<>();
 		this.requiredStructures.forEach(key -> structures.add(key.identifier()));
 		return new Preset(
-			Component.empty(), null, Preset.SAVED_ICON, biomes, structures, this.settings.temperature(), this.settings.humidity(), this.settings.land(), this.settings.climate(), this.settings.faceBiomes()
+			Component.empty(), Preset.SAVED_ICON, biomes, structures, this.settings.temperature(), this.settings.humidity(), this.settings.land(), this.settings.climate(), this.settings.faceBiomes()
 		);
 	}
 
@@ -579,7 +579,7 @@ public class CustomizeCubismScreen extends Screen {
 			StructureVerifier verifier = null;
 			if (!wantedStructures.isEmpty() && score + wantedStructures.size() > stats.best().get().score()) {
 				verifier = this.verifier(settings, seed);
-				Set<ResourceKey<StructureSet>> structures = this.structures(sampler, settings, wantedStructures, verifier, quick);
+				Set<ResourceKey<StructureSet>> structures = this.structures(sampler, settings, wantedStructures, verifier, quick, halt);
 				stats.structuresChecked().incrementAndGet();
 				structures.forEach(key -> stats.structureHits().get(key).incrementAndGet());
 				score += structures.size();
@@ -598,7 +598,7 @@ public class CustomizeCubismScreen extends Screen {
 			// Both maps are samples of the same world, so a biome in either one is in the world.
 			Set<Holder<Biome>> biomes = new HashSet<>(full.present);
 			biomes.addAll(quick.present);
-			Found result = new Found(full, biomes, this.structures(sampler, settings, null, verifier != null ? verifier : this.verifier(settings, seed), full));
+			Found result = new Found(full, biomes, this.structures(sampler, settings, null, verifier != null ? verifier : this.verifier(settings, seed), full, stop));
 			this.minecraft.execute(() -> {
 				if (!stop.getAsBoolean()) {
 					this.searching = false;
@@ -652,7 +652,7 @@ public class CustomizeCubismScreen extends Screen {
 			CubeBiomeMap.Sampler sampler = this.sampler(settings, seed);
 			CubeBiomeMap map = sampler.sample(PREVIEW_CELLS, null, stop);
 			if (map != null) {
-				Found result = new Found(map, map.present, this.structures(sampler, settings, null, this.verifier(settings, seed), map));
+				Found result = new Found(map, map.present, this.structures(sampler, settings, null, this.verifier(settings, seed), map, stop));
 						this.minecraft.execute(() -> {
 					if (!stop.getAsBoolean()) {
 						this.setFound(result, seed, settings);
@@ -664,9 +664,9 @@ public class CustomizeCubismScreen extends Screen {
 
 	private Set<ResourceKey<StructureSet>> structures(
 		CubeBiomeMap.Sampler sampler, CubeSettings settings, @Nullable Set<ResourceKey<StructureSet>> wanted, @Nullable StructureVerifier verifier,
-		CubeBiomeMap map
+		CubeBiomeMap map, BooleanSupplier stop
 	) {
-		return CubeStructureMap.find(sampler, settings, this.structureSets, this.biomeSource, this.structureCandidates, wanted, verifier, map);
+		return CubeStructureMap.find(sampler, settings, this.structureSets, this.biomeSource, this.structureCandidates, wanted, verifier, map, stop);
 	}
 
 	/** The generator check for a seed, or null when the templates of structures cannot load: the map then shows where structures can start. */
@@ -731,16 +731,18 @@ public class CustomizeCubismScreen extends Screen {
 		this.pins = List.of();
 		CubeSettings settings = this.foundSettings;
 		long seed = this.foundSeed;
+		int id = this.task.get();
+		BooleanSupplier stop = () -> this.task.get() != id;
 		run(() -> {
 			List<Vector3f> points;
 			if (key == BuiltinStructureSets.STRONGHOLDS) {
 				points = CubeStructureMap.strongholdPositions(settings, seed);
 			} else {
 				Holder<StructureSet> set = this.structureCandidates.stream().filter(candidate -> candidate.is(key)).findFirst().orElseThrow();
-				points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed));
+				points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed), stop);
 			}
 			this.minecraft.execute(() -> {
-				if (this.pinned == key && this.pinnedFound == found) {
+				if (!stop.getAsBoolean() && this.pinned == key && this.pinnedFound == found) {
 					this.pins = points;
 					this.showFound();
 				}
@@ -753,9 +755,9 @@ public class CustomizeCubismScreen extends Screen {
 	 * the Cube Settings screen did.
 	 */
 	/** The sizes on offer, closer together at the small end, where a few chunks change a cube more. */
-	private static final int[] SIZES = {7, 12, 24, 32, 48, 80, 128, 512, 4096, 62500};
+	private static final int[] SIZES = {7, 12, 24, 32, 48, 80, 128, 256, 512, 4096, 62500};
 	private static final String[] SIZE_NAMES = {
-		"pocket_edition", "dwarf_planet", "tiny", "small", "medium", "large", "huge", "colossal", "absurd", "basically_infinite"
+		"pocket_edition", "dwarf_planet", "tiny", "small", "medium", "large", "huge", "giant", "colossal", "absurd", "basically_infinite"
 	};
 
 	/** The sizes on offer, and the size of the world if a world preset gave it another one. */
@@ -1077,10 +1079,10 @@ public class CustomizeCubismScreen extends Screen {
 
 	/**
 	 * A set of required biomes and structures, and a climate: the shifts, the pattern and the biomes of each face. A
-	 * preset that the player saves has no description, and its name is the text that the player gave it.
+	 * preset that the player saves has the name that the player gave it.
 	 */
 	record Preset(
-		Component name, @Nullable Component description, Item icon, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity, int land,
+		Component name, Item icon, Set<Identifier> biomes, Set<Identifier> structures, int temperature, int humidity, int land,
 		CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
 	) {
 		static final Item SAVED_ICON = Items.FILLED_MAP;
@@ -1096,7 +1098,7 @@ public class CustomizeCubismScreen extends Screen {
 			CubeSettings.ClimateMode.CODEC.optionalFieldOf("climate", CubeSettings.ClimateMode.EVEN).forGetter(Preset::climate),
 			CubeSettings.FACE_BIOMES_CODEC.optionalFieldOf("face_biomes", Map.of()).forGetter(Preset::faceBiomes)
 		).apply(i, (name, biomes, structures, temperature, humidity, land, climate, faceBiomes) -> new Preset(
-			Component.literal(name), null, SAVED_ICON, Set.copyOf(biomes), Set.copyOf(structures), temperature, humidity, land, climate, faceBiomes
+			Component.literal(name), SAVED_ICON, Set.copyOf(biomes), Set.copyOf(structures), temperature, humidity, land, climate, faceBiomes
 		)));
 
 		Preset {
@@ -1130,8 +1132,7 @@ public class CustomizeCubismScreen extends Screen {
 			CubeSettings.ClimateMode climate, Map<Direction, List<ResourceKey<Biome>>> faceBiomes
 		) {
 			return new Preset(
-				Component.translatable("cubism.customize.preset." + key),
-				Component.translatable("cubism.customize.preset." + key + ".description"), icon,
+				Component.translatable("cubism.customize.preset." + key), icon,
 				ids(biomes), ids(structures), temperature, humidity, land, climate, faceBiomes
 			);
 		}
@@ -1141,7 +1142,7 @@ public class CustomizeCubismScreen extends Screen {
 		}
 
 		Preset named(String name) {
-			return new Preset(Component.literal(name), null, this.icon, this.biomes, this.structures, this.temperature, this.humidity, this.land, this.climate, this.faceBiomes);
+			return new Preset(Component.literal(name), this.icon, this.biomes, this.structures, this.temperature, this.humidity, this.land, this.climate, this.faceBiomes);
 		}
 	}
 }

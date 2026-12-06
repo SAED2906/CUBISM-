@@ -1,6 +1,5 @@
 package dev.cubism.seam;
 
-import com.mojang.math.OctahedralGroup;
 import dev.cubism.mixin.entity.EntityAccessor;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
@@ -21,7 +20,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3i;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -37,6 +35,13 @@ import java.util.function.Supplier;
  */
 public final class SeamInteraction {
 	private SeamInteraction() {}
+
+	/**
+	 * True on a thread while it moves campfire smoke: its collision then skips the seam test. Smoke rises, and a wedge
+	 * widens upward, so smoke stays in its wedge but for a drift at the diagonal. A village keeps hundreds of smoke
+	 * particles alive, and the wedge test of each block they touch was 14% of the render thread (#19).
+	 */
+	public static final ThreadLocal<Boolean> SMOKE_COLLISION = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
 	/**
 	 * The thread that predicts an item use on the client, else null. In singleplayer the server runs in the same
@@ -191,30 +196,6 @@ public final class SeamInteraction {
 		return chunk == null ? Blocks.BARRIER.defaultBlockState() : chunk.getBlockState(owner);
 	}
 
-	private static final java.util.concurrent.atomic.AtomicReferenceArray<OctahedralGroup> BLOCK_ROTATIONS =
-		new java.util.concurrent.atomic.AtomicReferenceArray<>((SeamLayout.SPACE + 1) * (SeamLayout.SPACE + 1));
-
-	/** The block rotation of the face motion between two faces, for shapes that turn about the block center. */
-	public static OctahedralGroup blockRotation(SeamLayout layout, int fromFace, int toFace) {
-		int index = fromFace * (SeamLayout.SPACE + 1) + toFace;
-		OctahedralGroup cached = BLOCK_ROTATIONS.get(index);
-		if (cached != null) {
-			return cached;
-		}
-		int[] m = layout.motion(fromFace, toFace);
-		for (OctahedralGroup group : OctahedralGroup.values()) {
-			Vector3i x = group.rotate(new Vector3i(1, 0, 0));
-			Vector3i y = group.rotate(new Vector3i(0, 1, 0));
-			Vector3i z = group.rotate(new Vector3i(0, 0, 1));
-			if (x.x == m[0] && x.y == m[3] && x.z == m[6] && y.x == m[1] && y.y == m[4] && y.z == m[7] && z.x == m[2] && z.y == m[5] && z.z == m[8]) {
-				BLOCK_ROTATIONS.set(index, group);
-				return group;
-			}
-		}
-		throw new IllegalStateException("The face motion is not a block rotation");
-	}
-
-	/** The motion from the face region of the first position to that of the second, or null when they share a region or one is in none. */
 	public static int @Nullable [] regionMotion(SeamLayout layout, double fromX, double fromZ, double toX, double toZ) {
 		int from = regionFace(layout, fromX, fromZ);
 		int to = regionFace(layout, toX, toZ);

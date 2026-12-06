@@ -1,5 +1,7 @@
 package dev.cubism.cube;
 
+import com.mojang.math.OctahedralGroup;
+import org.joml.Vector3i;
 import dev.cubism.CubismMod;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import dev.cubism.time.CubeTime;
@@ -34,6 +36,8 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
  * {@code A_face} is the rotation that turns the UP face onto the face.
  */
 public final class SeamLayout {
+	/** Keep the embedded grids at their own storage spacing, independent of Earth's dimension height. */
+	private static final int COMPANION_OPEN_HEIGHT = 96;
 	/** Faces in storage order. UP and EAST are next to each other so that their shared edge is the one seam. */
 	public static final Direction[] FACES = {Direction.UP, Direction.EAST, Direction.DOWN, Direction.WEST, Direction.SOUTH, Direction.NORTH};
 	/**
@@ -112,6 +116,8 @@ public final class SeamLayout {
 	private dev.cubism.worldgen.@Nullable FlatLayers flat;
 	private final int[][] rotations = new int[FACES.length + 1][];
 	private final int[][][] motions = new int[FACES.length + 1][FACES.length + 1][];
+	/** Filled on first use. The search over the 48 rotations ran for each block a collision read across a seam (#19). */
+	private final @Nullable OctahedralGroup[][] blockRotations = new OctahedralGroup[FACES.length + 1][FACES.length + 1];
 
 	/** The overworld cube of a size with the default layers. */
 	public SeamLayout(int diameterChunks) {
@@ -124,7 +130,8 @@ public final class SeamLayout {
 
 	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth, List<CelestialWorlds.Definition> definitions) {
 		this(
-			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
+			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y,
+			CubePlanetMath.BUILD_TOP_Y - CubePlanetMath.TOP_SURFACE_Y,
 			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, false, null, null, 0, definitions
 		);
 	}
@@ -185,7 +192,7 @@ public final class SeamLayout {
 
 	/** A companion stores its own six wedges and uses the same space axes as the overworld. */
 	public static SeamLayout companion(CelestialWorlds.Definition definition, SeamLayout home) {
-		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
+		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, COMPANION_OPEN_HEIGHT,
 			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, 0, List.of());
 	}
 
@@ -197,7 +204,7 @@ public final class SeamLayout {
 			// strip for existing worlds and place companions of wider worlds beyond all home faces.
 			storageX += 8_388_608;
 		}
-		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, CubePlanetMath.ATMOSPHERE_HEIGHT,
+		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, COMPANION_OPEN_HEIGHT,
 			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, storageX, List.of());
 	}
 
@@ -539,6 +546,41 @@ public final class SeamLayout {
 		return this.fold.get(face, edge);
 	}
 
+	/**
+	 * True for a chunk that stays empty: in space, or touching no face region. A region-less chunk would hold only
+	 * what the wedge clearing erases, and a view distance past the region loads many of them (issue #28).
+	 */
+	public boolean emptyChunk(ChunkPos pos) {
+		if (this.inSpace(pos.getMiddleBlockX(), pos.getMiddleBlockZ())) {
+			return true;
+		}
+		return !this.inRegion(pos.getMinBlockX(), pos.getMinBlockZ()) && !this.inRegion(pos.getMaxBlockX(), pos.getMinBlockZ())
+			&& !this.inRegion(pos.getMinBlockX(), pos.getMaxBlockZ()) && !this.inRegion(pos.getMaxBlockX(), pos.getMaxBlockZ());
+	}
+
+	/** Blocks under the wedge floor that a chunk still generates, for the caves and aquifers next to the wedge wall. */
+	private static final int WEDGE_FLOOR_MARGIN = 16;
+
+	/**
+	 * The storage Y, a section boundary, from which a chunk generates its terrain and biomes: a little under the lowest
+	 * wedge floor in it. Everything under the floor is cleared, and near the side of a face region the floor is high.
+	 * {@link Integer#MIN_VALUE} for a chunk that generates its whole column.
+	 */
+	public int generationFloor(ChunkPos pos) {
+		if (this.nether || !this.inRegion(pos.getMiddleBlockX(), pos.getMiddleBlockZ())) {
+			return Integer.MIN_VALUE;
+		}
+		int offset = this.offsetX(this.faceIndexAt(pos.getMiddleBlockX()));
+		int across = Math.max(
+			distanceFromZero(pos.getMinBlockX() - offset, pos.getMaxBlockX() - offset), distanceFromZero(pos.getMinBlockZ(), pos.getMaxBlockZ())
+		);
+		return Math.floorDiv(this.centerY + across - WEDGE_FLOOR_MARGIN, 16) * 16;
+	}
+
+	private static int distanceFromZero(int min, int max) {
+		return min > 0 ? min : max < 0 ? -max : 0;
+	}
+
 	public boolean inRegion(int storageX, int storageZ) {
 		int half = this.spacing / 2;
 		int start = this.firstFaceX - half;
@@ -677,6 +719,25 @@ public final class SeamLayout {
 	 */
 	public int[] motion(int fromFace, int toFace) {
 		return this.motions[fromFace][toFace];
+	}
+
+	/** The block rotation of the face motion between two faces, for shapes that turn about the block center. */
+	public OctahedralGroup blockRotation(int fromFace, int toFace) {
+		OctahedralGroup cached = this.blockRotations[fromFace][toFace];
+		if (cached != null) {
+			return cached;
+		}
+		int[] m = this.motion(fromFace, toFace);
+		for (OctahedralGroup group : OctahedralGroup.values()) {
+			Vector3i x = group.rotate(new Vector3i(1, 0, 0));
+			Vector3i y = group.rotate(new Vector3i(0, 1, 0));
+			Vector3i z = group.rotate(new Vector3i(0, 0, 1));
+			if (x.x == m[0] && x.y == m[3] && x.z == m[6] && y.x == m[1] && y.y == m[4] && y.z == m[7] && z.x == m[2] && z.y == m[5] && z.z == m[8]) {
+				this.blockRotations[fromFace][toFace] = group;
+				return group;
+			}
+		}
+		throw new IllegalStateException("The face motion is not a block rotation");
 	}
 
 	/** The motion from the face region of storage X {@code fromX} to that of {@code toX}. */

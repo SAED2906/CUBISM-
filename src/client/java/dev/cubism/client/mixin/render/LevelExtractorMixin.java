@@ -5,9 +5,12 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.cubism.client.debug.LoadTraceClient;
+import dev.cubism.client.CubeFlight;
 import dev.cubism.client.SeamClient;
+import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.client.render.EndOrbitClock;
+import dev.cubism.cube.SeamLayout;
 import dev.cubism.seam.SeamInteraction;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -18,7 +21,10 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -78,6 +84,30 @@ public abstract class LevelExtractorMixin {
 		int[] owner = new int[3];
 		return layout.spaceOwnerStorage(hit.getX(), hit.getY(), hit.getZ(), owner)
 			? new BlockPos(owner[0], owner[1], owner[2]) : SeamInteraction.owner(layout, hit);
+	}
+
+	/**
+	 * The frame of the cube that shader effects read, set before the sky. Vanilla makes no sky renderer in a level
+	 * without a sky, such as a Nether that the game started in, so the sky extract cannot set it there.
+	 */
+	@Inject(method = "extract", at = @At("HEAD"))
+	private void cubism$setCubeFrame(DeltaTracker deltaTracker, Camera camera, float worldPartialTicks, CallbackInfo ci) {
+		if (this.level == null) {
+			return;
+		}
+		SeamLayout layout = SeamLayout.at(this.level, Mth.floor(camera.position().x), Mth.floor(camera.position().z));
+		Entity body = camera.entity();
+		Vec3 focus = body == null ? camera.position() : CubeFlight.timeFocus(body, worldPartialTicks);
+		CubeSky.setSurfaceUp(layout, focus);
+		if (layout != null) {
+			Vector3f viewUp = new Vector3f(0.0F, 1.0F, 0.0F);
+			if (body != null) {
+				CubeFlight.viewFrame(body, worldPartialTicks).transform(viewUp);
+			}
+			CubeSky.setCubeFrame(layout, camera.position(), viewUp);
+		} else {
+			CubeSky.setFlatScroll(camera.position());
+		}
 	}
 
 	@Inject(method = "extractVisibleBlockEntities", at = @At("TAIL"))

@@ -22,14 +22,21 @@ import net.minecraft.world.level.levelgen.feature.Feature;
 public record CoreCavern() implements Feature {
 	public static final MapCodec<CoreCavern> CODEC = MapCodec.unit(CoreCavern::new);
 
-	/** The vanilla bedrock band is 5 blocks thick from the bottom of the storage. The cube face is its top. */
-	public static final int BEDROCK_TOP = 3;
+	/**
+	 * The cube face is the second block of the vanilla bedrock band, and the vanilla rule scatters the rest of the band
+	 * over it, as over the bottom of a vanilla world. With the deepest core, the bottom of the band is the bottom of the
+	 * storage, so the face cannot be lower and keep the shell under it.
+	 */
+	public static final int BEDROCK_TOP = 1;
 	/** The lava sea over the core reaches this many blocks above its face. */
 	public static final int LAVA_SEA_HEIGHT = 8;
 	/** The lava sea stays this far, along the face, from every edge of the core. */
 	public static final int LAVA_SEA_EDGE_MARGIN = 40;
-	/** The bedrock of the core is a shell as thick as the vanilla bedrock band. Inside it is air, down to the center. */
-	private static final int SHELL = 5;
+	/**
+	 * The solid bedrock of the core. Vanilla has 1 solid block, but a shell of 1 would put the hollow under budding
+	 * bedrock, and heavy cores would grow into it. Inside it is air, down to the center.
+	 */
+	private static final int SHELL = 2;
 	/** Budding bedrock grows only on the edges and corners of the cube, where it juts into the caves. */
 	private static final double BUDDING_EDGE = 1.0 / 60.0;
 	private static final double BUDDING_CORNER = 1.0 / 2.0;
@@ -41,7 +48,9 @@ public record CoreCavern() implements Feature {
 	private static final double BUDDING_EDGE_MAX_SCALE = 4.0;
 	private static final int BUDDING_EDGE_BASE_RADIUS = 64;
 	private static final double PREGROWN_CHANCE = 1.0 / 3.0;
-	private static final int EDGE_REACH = 1;
+	private static final int CORNER_REACH = 1;
+	/** Budding bedrock also grows a little in from an edge, so that a small core, with short edges, has enough of it. */
+	private static final int EDGE_REACH = 3;
 
 	@Override
 	public MapCodec<CoreCavern> codec() {
@@ -89,7 +98,7 @@ public record CoreCavern() implements Feature {
 					if (a == baseA) {
 						int c = Math.min(ax, Math.min(ay, az));
 						int b = ax + ay + az - a - c;
-						double chance = a - c <= EDGE_REACH ? BUDDING_CORNER : a - b <= EDGE_REACH ? buddingEdge : 0.0;
+						double chance = a - c <= CORNER_REACH ? BUDDING_CORNER : a - b <= EDGE_REACH ? buddingEdge : 0.0;
 						if (chance > 0.0 && touchesAir(layout, level, pos, sx, sy, sz) && unit(seed + 31L, cube[0], cy, cube[2]) < chance) {
 							state = budding;
 							buddingPositions.add(new int[] {sx, sy, sz});

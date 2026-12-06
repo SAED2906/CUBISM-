@@ -1,4 +1,4 @@
-<img src="src/main/resources/assets/cubism/icon.png" width="128" alt="Cubism logo">
+<p align="center"><img src="src/main/resources/assets/cubism/icon.png" width="160" alt="Cubism logo"></p>
 
 # Cubism Extended
 
@@ -6,7 +6,7 @@ Cubism Extended is based on **Cubism by Coolpick**, the Minecraft mod that makes
 
 Each of the six faces is a full Minecraft world. When you walk over an edge, gravity turns and you stand on the next face. Above the build height, you can float into space and see the whole planet.
 
-[DESIGN.md](DESIGN.md) lists the features and the known limits.
+See the original Cubism [wiki](https://github.com/CoolpickB/Cubism/wiki)!
 
 ## Requirements
 
@@ -20,28 +20,17 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 ## Install Cubism Extended
 
 1. Put the Cubism Extended JAR from the GitHub Actions download in the instance's `mods` folder.
-2. Put [Coolpick's original Cubism 0.3.0 for Minecraft 26.3](https://github.com/CoolpickB/Cubism/releases/tag/v0.3.0) in the same folder.
+2. Put [Coolpick's original Cubism 0.4.0 for Minecraft 26.3](https://github.com/CoolpickB/Cubism/releases/tag/v0.4.0) in the same folder.
 3. Launch Minecraft. For multiplayer, use the same pair on the server and each client.
 
-When upgrading from an earlier Extended build, remove the old Extended and `space-api` JARs before installing the pair.
+Cubism 0.4.0 widens the overworld face strips and changes its generation height. Create a fresh Cubism world for
+this update. Worlds generated on earlier versions store overworld faces at different coordinates.
+
+When upgrading from an earlier Extended build, remove the old Cubism, Extended and `space-api` JARs before installing the pair.
 
 ## Mod support
 
-| Mod | Support | Notes |
-|---|---|---|
-| C2ME | 🟢 | |
-| Continuity | 🟢 | Connected textures connect across the edges of the cube. |
-| Distant Horizons | 🔴 | Not supported. Use Voxy. |
-| Do a Barrel Roll | 🟢 | |
-| Entity Culling | 🟡 | Entity Culling does not cull the entities of other faces. |
-| Iris | 🟢 | Shader packs load. Only Complementary Unbound r5.9.3 follows the shape of the cube. |
-| Lithium | 🟢 | Turns off a few options for collisions, hoppers and redstone. |
-| Lithostitched | 🟢 | Lithostitched has its own jigsaw generator. Cubism keeps its village houses off the edges, as for vanilla villages. |
-| More Culling | 🟡 | |
-| Sodium | 🟢 | |
-| Voxy | 🟢 | |
-| Voxygen | 🟢 | On cubes larger than Huge, Voxygen generates only around the player, not every face. |
-| Xaero's Minimap and Xaero's World Map | 🟡 | The maps show the six faces side by side, not as a cube. Waypoint markers and teleports work across faces. |
+Cubism works with Sodium, Iris, Voxy, Lithium, Chunky and more. The [Mod Support](https://github.com/CoolpickB/Cubism/wiki/Mod-Support) page of the wiki lists each mod and its limits.
 
 If you find a problem with another mod, open an issue. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -126,13 +115,13 @@ Each body definition declares a stable block-storage range and its position in s
 
 1. Install Java 25.
 2. Clone this repository.
-3. Download the original Cubism 0.3.0 JAR linked above. With Python 3 installed, run:
+3. Download the original Cubism 0.4.0 JAR linked above. With Python 3 installed, run:
 
 ```bash
-./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
+./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.4.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.4.0-alpha.11.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.4.0-alpha.12.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

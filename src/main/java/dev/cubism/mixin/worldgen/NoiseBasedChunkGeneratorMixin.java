@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.cubism.CubismMod;
@@ -29,12 +30,14 @@ import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseChunk;
 import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -150,6 +153,39 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		return column;
 	}
 
+	/** A chunk fills its terrain from its {@link SeamLayout#generationFloor}. The noise under it was wasted work. */
+	@ModifyExpressionValue(
+		method = "buildTerrain",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseSettings;clampToHeightAccessor(Lnet/minecraft/world/level/LevelHeightAccessor;)Lnet/minecraft/world/level/levelgen/NoiseSettings;")
+	)
+	private NoiseSettings cubism$fromWedgeFloor(NoiseSettings column, @Local(argsOnly = true) ChunkAccess chunk) {
+		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
+		int minY = layout == null ? Integer.MIN_VALUE : layout.generationFloor(chunk.getPos());
+		if (minY <= column.minY()) {
+			return column;
+		}
+		return new NoiseSettings(minY, Math.max(0, column.minY() + column.height() - minY));
+	}
+
+	/**
+	 * Caves are carved with the aquifer of the terrain step, which holds only the part of the column that
+	 * {@link #cubism$fromWedgeFloor} fills. A cave under it would read past the aquifer, and that part is cleared anyway.
+	 */
+	@WrapOperation(
+		method = "applyCarvingMask",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/CarvingMask;visit(Lnet/minecraft/world/level/chunk/CarvingMask$Visitor;)V")
+	)
+	private void cubism$noCaveUnderColumn(
+		CarvingMask mask, CarvingMask.Visitor visitor, Operation<Void> original, @Local(argsOnly = true) NoiseChunk noiseChunk
+	) {
+		int minY = noiseChunk.volume().minBlockY();
+		original.call(mask, (CarvingMask.Visitor) (x, z, bottomY, topY) -> {
+			if (topY >= minY) {
+				visitor.visitColumn(x, z, Math.max(bottomY, minY), topY);
+			}
+		});
+	}
+
 	@Override
 	public @Nullable SeamLayout cubism$layout() {
 		return this.cubism$layout;
@@ -170,7 +206,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	 * stops at the diagonal as a wall of water. In a seam world, the sea level of a column follows the rounded cube.
 	 * The settings and the layout are known only when the first chunk generates, so the choice is made then.
 	 * <p>
-	 * Vanilla floods everything under storage Y -54 with lava, but the cube has 191 blocks of crust over the bedrock, so
+	 * Vanilla floods everything under storage Y -54 with lava, but the cube has its whole crust over the bedrock, so
 	 * that would be the whole deep. In the overworld, lava lies only as a sea over the bedrock cube, away from its edges.
 	 * Elsewhere the deep has the water rule of the sea, like the caves above -54 in vanilla. The rule reads the cube
 	 * position, so a position that two faces can see gets the same answer from both.
@@ -405,9 +441,9 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		return original.call(heights, randomState, x, z, column, tester);
 	}
 
-	/** Space has no terrain, see {@code SpaceChunksMixin}. */
+	/** Space and the chunks past every face region have no terrain, see {@code SpaceChunksMixin}. */
 	@Inject(method = "buildTerrain", at = @At("HEAD"), cancellable = true)
-	private void cubism$noTerrainInSpace(
+	private void cubism$noTerrainInEmptyChunks(
 		ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager, BiomeManager biomeManager,
 		@Nullable WorldGenRegion carverRegion, Set<Holder<Biome>> possibleBiomes, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
 	) {
@@ -418,7 +454,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		int x = chunk.getPos().getMiddleBlockX();
 		int z = chunk.getPos().getMiddleBlockZ();
 		SeamLayout grid = layout.gridAt(x, z);
-		if (grid.inSpace(x, z)) {
+		if (grid.emptyChunk(chunk.getPos())) {
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 			return;
 		}
@@ -449,9 +485,9 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	@Inject(method = "spawnOriginalMobs", at = @At("HEAD"), cancellable = true)
-	private void cubism$noMobsInSpace(WorldGenRegion region, CallbackInfo ci) {
+	private void cubism$noMobsInEmptyChunks(WorldGenRegion region, CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && (layout.inSpace(region.getCenter().getMiddleBlockX(), region.getCenter().getMiddleBlockZ())
+		if (layout != null && (layout.emptyChunk(region.getCenter())
 			|| layout.gridAt(region.getCenter().getMiddleBlockX(), region.getCenter().getMiddleBlockZ()) != layout)) {
 			ci.cancel();
 		}
@@ -603,7 +639,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		boolean changed = false;
 		for (int x = 0; x < 16; x++) {
 			for (int z = 0; z < 16; z++) {
-				int end = Math.min(chunk.getMaxY(), layout.wedgeFloor(minX + x, minZ + z));
+				int end = Math.min(chunk.getMaxY() + 1, layout.wedgeFloor(minX + x, minZ + z));
 				for (int y = chunk.getMinY(); y < end;) {
 					LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
 					int next = Math.min(end, (y & ~15) + 16);

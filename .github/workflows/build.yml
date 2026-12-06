@@ -18,9 +18,7 @@ jobs:
         run: |
           upstream_version="$(sed -n 's/^upstream_version=//p' gradle.properties)"
           curl --fail --location --retry 2 --max-time 45 \
-            "https://github.com/CoolpickB/Cubism/releases/download/v${upstream_version}/cubism-${upstream_version}.jar" -o "$RUNNER_TEMP/cubism.jar" ||
-          curl --fail --location --retry 2 --max-time 45 \
-            https://edge.forgecdn.net/files/10030/387/cubism-0.3.0.jar -o "$RUNNER_TEMP/cubism.jar"
+            "https://github.com/CoolpickB/Cubism/releases/download/v${upstream_version}/cubism-${upstream_version}.jar" -o "$RUNNER_TEMP/cubism.jar"
           extended_version="$(sed -n 's/^extended_version=//p' gradle.properties)"
           ./gradlew build packageExtended -Pcubism.upstreamJar="$RUNNER_TEMP/cubism.jar"
           mkdir -p dist
