@@ -59,7 +59,7 @@ The client options are in `config/cubism-client.properties`. The game writes thi
 
 To write the load timeline on a dedicated server, start the server with `-Dcubism.loadTrace=true`.
 
-Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, their vector sum in shared coordinates, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle. Use `/cubegravity atmosphere` to compare Cubism’s atmospheric lighting with the vanilla sky.
+Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, the net pull on the player in local axes, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle. Use `/cubegravity atmosphere` to compare Cubism’s atmospheric lighting with the vanilla sky.
 
 Use `/moonorbit speed` to check the Moon’s orbit speed. Operators can set a multiplier from 0 to 16 with `/moonorbit speed <multiplier>`. Use 0 to pause, 1 for the default 40-minute orbit at 20 TPS, or 2 for twice the speed. Speed changes preserve the current orbital position and are saved with the world.
 
@@ -111,6 +111,12 @@ between a planet and open space carries the player's velocity and view into the 
 
 The Moon has six playable faces with persistent end-stone terrain and its own noise generator. Fly toward it to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
 
+In flight, each celestial body's pull contributes to one shared gravity field. Close to a regular planet, its pull
+follows the rounded cube and gradually turns radial with altitude. Players carry momentum between bodies, and the
+camera eases toward the net pull at up to 3.5 degrees per tick. Where pulls nearly cancel, the view holds its
+orientation. Air drag eases away at altitude and deep in Hollow's central chamber, so crossing the chamber carries
+your momentum toward the opposite wall.
+
 Each body definition declares a stable block-storage range and its position in shared space. Add a definition with a separate storage range and the matching biome and noise settings to extend the system. The block addresses do not depend on the body’s distance from the overworld.
 
 ## Build
@@ -123,7 +129,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.4.0-alpha.9.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.4.0-alpha.10.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

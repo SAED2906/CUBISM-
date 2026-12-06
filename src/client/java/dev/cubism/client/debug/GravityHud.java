@@ -6,6 +6,7 @@ import dev.cubism.cube.CelestialBody;
 import dev.cubism.cube.CubeGravity;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.gravity.GravityLock;
+import dev.cubism.seam.SeamCrossing;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -77,22 +78,18 @@ public final class GravityHud {
 		CubeGravity gravity = layout.gravity;
 		double level = Math.max(Math.abs(position.x), Math.max(Math.abs(position.y), Math.abs(position.z)));
 		double blend = gravity.radialBlend(position);
-		Vec3 home = gravity.homePull(position);
-		Vec3 net = home;
-		int fields = home.lengthSqr() > 0.0 ? 1 : 0;
+		int fields = 0;
 		List<Line> bodyLines = new ArrayList<>();
-		CelestialBody homeBody = gravity.solarSystem().home();
-		bodyLines.add(new Line(String.format(Locale.ROOT, "%s   %5.3f g   %,.0f blocks   %s",
-			homeBody.id(), home.length(), position.length(), blend < 1.0 ? "local" : radialStage(homeBody, position.length())), HOME));
-		for (CelestialBody body : gravity.solarSystem(player.level().getGameTime()).companions()) {
-			Vec3 pull = body.radialPull(position).scale(blend);
-			if (pull.lengthSqr() > 0.0) {
+		for (CubeGravity.Contribution source : gravity.contributions(position, player.level().getGameTime())) {
+			CelestialBody body = source.body();
+			double distance = source.distance();
+			boolean home = body.id().equals(gravity.solarSystem().home().id());
+			if (source.pull().lengthSqr() > 0.0) {
 				fields++;
 			}
-			net = net.add(pull);
-			double distance = body.center().subtract(position).length();
 			bodyLines.add(new Line(String.format(Locale.ROOT, "%s   %5.3f g   %,.0f blocks   %s",
-				body.id(), pull.length(), distance, radialStage(body, distance)), COMPANION));
+				body.id(), source.pull().length(), distance, home && blend < 1.0 ? "local" : radialStage(body, distance)),
+				home ? HOME : COMPANION));
 			bodyLines.add(new Line(String.format(Locale.ROOT, "  Radial fade   %,.0f to %,.0f blocks",
 				body.fadeStart(), body.fadeEnd()), DIM));
 		}
@@ -119,8 +116,11 @@ public final class GravityHud {
 		panel.add(new Line(String.format(Locale.ROOT, "Cube level   %,.0f   blend %,.0f to %,.0f",
 			level, gravity.radialTransitionStart(), gravity.radialTransitionEnd()), DIM));
 		panel.addAll(bodyLines);
-		panel.add(new Line(String.format(Locale.ROOT, "Net field   %5.3f g   (%+.3f, %+.3f, %+.3f)",
-			net.length(), net.x, net.y, net.z), WHITE));
+		Vec3 net = SeamCrossing.spacePull(layout, player);
+		if (net != null) {
+			panel.add(new Line(String.format(Locale.ROOT, "Net field in local axes   %5.3f g   (%+.3f, %+.3f, %+.3f)",
+				net.length(), net.x, net.y, net.z), WHITE));
+		}
 		boolean flying = player.getAbilities().flying;
 		boolean locked = GravityLock.locked(player);
 		if (flying || locked) {

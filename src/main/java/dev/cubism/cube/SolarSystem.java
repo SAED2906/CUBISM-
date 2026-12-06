@@ -57,11 +57,4 @@ public record SolarSystem(CelestialBody home, List<CelestialBody> companions) {
 		return new SolarSystem(local.home(), others);
 	}
 
-	Vec3 companionPull(Vec3 position) {
-		Vec3 sum = Vec3.ZERO;
-		for (CelestialBody body : this.companions) {
-			sum = sum.add(body.radialPull(position));
-		}
-		return sum;
-	}
 }

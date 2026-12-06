@@ -12,6 +12,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /** Transfers moving entities between inertial space and a body's rotating near-space grid. */
 public final class CelestialTravel {
@@ -71,14 +72,43 @@ public final class CelestialTravel {
 		return Math.max(Math.abs(position.x), Math.max(Math.abs(position.y), Math.abs(position.z)));
 	}
 
-	/** Vanilla air braking applies on faces and on contact with terrain. In open space it would erase thrust. */
+	/** The space chart needs inertial velocity integration as its block grid moves. */
 	public static boolean coasts(Entity entity) {
+		SeamLayout layout = airborneLayout(entity);
+		return layout != null && SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()) == SeamLayout.SPACE;
+	}
+
+	/** Fade air drag over distance, independent of the storage chart used at the current position. */
+	public static double coastingWeight(Entity entity) {
+		SeamLayout layout = airborneLayout(entity);
+		if (layout == null) {
+			return 0.0;
+		}
+		int region = SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
+		if (region < 0) {
+			return 0.0;
+		}
+		Vec3 center = entity.getBoundingBox().getCenter();
+		Vec3 local = layout.cubeOffset(region, center.x, center.y, center.z);
+		double boxLevel = boxLevel(local);
+		if (HollowTerrain.isHollow(layout)) {
+			double depth = layout.radius - local.length();
+			double chamber = CelestialBody.smoothstep((depth - 18.0) / 20.0);
+			if (chamber > 0.0) {
+				return chamber;
+			}
+		}
+		double dragTop = layout.hasAtmosphere() ? layout.stratosphereTop() + 8.0 : layout.radius + 48.0;
+		return CelestialBody.smoothstep((boxLevel - dragTop + 32.0) / 32.0);
+	}
+
+	private static @Nullable SeamLayout airborneLayout(Entity entity) {
 		if (!(entity instanceof Player player) || player.onGround() || player.isPassenger() || player.isFallFlying()
 			|| player.isInWater() || player.isInLava()) {
-			return false;
+			return null;
 		}
 		SeamLayout layout = SeamLayout.of(entity);
-		return layout != null && SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()) == SeamLayout.SPACE;
+		return layout != null && layout.hasSpace() ? layout : null;
 	}
 
 	private record Transfer(Entity entity, ServerLevel level, SeamLayout source, SeamLayout target, Vec3 local) {

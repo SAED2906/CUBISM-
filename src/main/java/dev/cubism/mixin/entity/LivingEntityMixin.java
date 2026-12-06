@@ -26,6 +26,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -51,22 +53,35 @@ public abstract class LivingEntityMixin extends Entity {
 		return SeamContact.acting(level, pos, original.call(level, pos));
 	}
 
-	@ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/world/entity/LivingEntity;shouldDiscardFriction()Z"))
-	private boolean cubism$discardDragInSpace(boolean original) {
-		return original || CelestialTravel.coasts(this);
+	@Unique private double cubism$coastingWeight;
+	@Unique private boolean cubism$usesSpaceGravity;
+
+	@Inject(method = "travelInAir", at = @At("HEAD"))
+	private void cubism$sampleAirDrag(Vec3 input, CallbackInfo ci) {
+		this.cubism$coastingWeight = CelestialTravel.coastingWeight(this);
+		this.cubism$usesSpaceGravity = CelestialTravel.coasts(this);
+	}
+
+	@ModifyConstant(method = "travelInAir", constant = {@Constant(floatValue = 0.91F), @Constant(floatValue = 0.98F)})
+	private float cubism$blendAirDrag(float drag) {
+		return (float) this.cubism$airDrag(drag);
+	}
+
+	@Unique
+	private double cubism$airDrag(double drag) {
+		return drag + (1.0 - drag) * this.cubism$coastingWeight;
 	}
 
 	@WrapOperation(method = "travelInAir", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/entity/LivingEntity;getEffectiveGravity()D"))
 	private double cubism$useSharedGravity(LivingEntity entity, Operation<Double> original) {
-		return CelestialTravel.coasts(this) ? 0.0 : original.call(entity);
+		return this.cubism$usesSpaceGravity ? 0.0 : original.call(entity);
 	}
 
 	@ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/level/Level;hasChunkAt(Lnet/minecraft/core/BlockPos;)Z"))
 	private boolean cubism$noFallbackFallInSpace(boolean loaded) {
-		return loaded || CelestialTravel.coasts(this);
+		return loaded || this.cubism$usesSpaceGravity || this.cubism$coastingWeight > 0.0;
 	}
 
 	/** A mob sees a target across a seam along the ray that the seam rendering shows, through the blocks of both faces. */
@@ -124,8 +139,11 @@ public abstract class LivingEntityMixin extends Entity {
 		if (space != null) {
 			if (!this.isNoGravity() && !((LivingEntity) (Object) this).hasEffect(MobEffects.LEVITATION) && !((Object) this instanceof Player player && player.getAbilities().flying)) {
 				double gravity = this.getEffectiveGravity();
-				Vec3 acceleration = CelestialTravel.coasts(this) ? space.scale(gravity)
-					: new Vec3(gravity * space.x * 0.91, gravity * (space.y + 1.0) * 0.98, gravity * space.z * 0.91);
+				double xzDrag = this.cubism$airDrag(0.91F);
+				double yDrag = this.cubism$airDrag(0.98F);
+				double vanillaDown = this.cubism$usesSpaceGravity ? 0.0 : 1.0;
+				Vec3 acceleration = new Vec3(gravity * space.x * xzDrag, gravity * (space.y + vanillaDown) * yDrag,
+					gravity * space.z * xzDrag);
 				this.setDeltaMovement(this.getDeltaMovement().add(acceleration));
 			}
 			// With little pull left, jump rises and sneak sinks, as when swimming.

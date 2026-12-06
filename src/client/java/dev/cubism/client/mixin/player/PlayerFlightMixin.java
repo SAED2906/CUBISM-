@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.Unique;
 public abstract class PlayerFlightMixin {
 	@ModifyConstant(method = "travel", constant = @Constant(doubleValue = 0.6D))
 	private double cubism$keepVerticalMomentum(double drag) {
-		return CelestialTravel.coasts((Player) (Object) this) ? 1.0 : drag;
+		return drag + (1.0 - drag) * CelestialTravel.coastingWeight((Player) (Object) this);
 	}
 
 	@WrapMethod(method = "travel")

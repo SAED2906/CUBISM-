@@ -607,11 +607,11 @@ public final class SeamCrossing {
 		Vec3 center = entity.getBoundingBox().getCenter();
 		long ticks = entity.level().getGameTime();
 		Vec3 standard = layout.gravity.sharedPullAt(region, center.x, center.y, center.z, ticks);
-		if (standard == null && !HollowTerrain.hasMass(layout)) {
+		if (standard == null) {
 			return null;
 		}
 		Vec3 stone = HollowGravity.inStorage(entity.level(), layout, region, center, ticks);
-		return standard == null ? stone : standard.add(stone);
+		return standard.add(stone);
 	}
 
 	/** Within Hollow's chamber and crust the field, rather than the block owner, chooses the standing frame. */
