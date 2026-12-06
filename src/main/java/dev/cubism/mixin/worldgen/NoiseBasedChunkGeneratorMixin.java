@@ -468,7 +468,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			if (grid.flat() != null) {
 				fillFlat(chunk, grid, grid.flat());
 			}
-			if (grid != layout && MoonDust.MOON.equals(grid.gridId()) && grid.inRegion(chunk.getPos().getMiddleBlockX(), chunk.getPos().getMiddleBlockZ())) {
+			if (grid == layout && MoonDust.MOON.equals(grid.gridId()) && grid.inRegion(chunk.getPos().getMiddleBlockX(), chunk.getPos().getMiddleBlockZ())) {
 				GridWorldgen binding = GridWorldgen.of(grid);
 				if (binding != null) cubism$carveLunarTubes(chunk, grid, binding.seed());
 			}
