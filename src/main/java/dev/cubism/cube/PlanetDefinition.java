@@ -10,8 +10,8 @@ import java.util.Optional;
 
 /** Data-pack settings. The resource location of the file supplies the planet's stable ID. */
 public record PlanetDefinition(int slot, int radius, int rounding, double polarScale, Orbit orbit, double gravity, double gravityRange,
-	Identifier noiseSettings, JsonElement biomeSource, Optional<Atmosphere> atmosphere, Optional<PlanetTerrain> terrain) {
-	public static final int MAX_PLANETS = 32;
+	Identifier noiseSettings, JsonElement biomeSource, Optional<Atmosphere> atmosphere, Optional<PlanetTerrain> terrain, Optional<Rings> rings) {
+	public static final int MAX_PLANETS = 33;
 
 	public static final Codec<PlanetDefinition> CODEC = RecordCodecBuilder.create(i -> i.group(
 		Codec.intRange(0, MAX_PLANETS - 1).fieldOf("storage_slot").forGetter(PlanetDefinition::slot),
@@ -24,7 +24,8 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 		Identifier.CODEC.fieldOf("noise_settings").forGetter(PlanetDefinition::noiseSettings),
 		ExtraCodecs.JSON.fieldOf("biome_source").forGetter(PlanetDefinition::biomeSource),
 		Atmosphere.CODEC.optionalFieldOf("atmosphere").forGetter(PlanetDefinition::atmosphere),
-		PlanetTerrain.CODEC.optionalFieldOf("terrain").forGetter(PlanetDefinition::terrain)
+		PlanetTerrain.CODEC.optionalFieldOf("terrain").forGetter(PlanetDefinition::terrain),
+		Rings.CODEC.optionalFieldOf("rings").forGetter(PlanetDefinition::rings)
 	).apply(i, PlanetDefinition::new));
 
 	public int storageX() {
@@ -45,6 +46,18 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 			Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("rotation_ticks", 0).forGetter(Orbit::rotationPeriod),
 			Codec.doubleRange(0, 0.75).optionalFieldOf("eccentricity", 0.0).forGetter(Orbit::eccentricity)
 		).apply(i, Orbit::new));
+	}
+
+	/** An annulus in the body's rotating frame. Radii are multiples of the planet radius. */
+	public record Rings(float innerRadius, float outerRadius, float tiltDegrees, int color) {
+		public static final Codec<Rings> CODEC = RecordCodecBuilder.<Rings>create(i -> i.group(
+			Codec.floatRange(1.6F, 5.0F).fieldOf("inner_radius").forGetter(Rings::innerRadius),
+			Codec.floatRange(1.7F, 6.0F).fieldOf("outer_radius").forGetter(Rings::outerRadius),
+			Codec.floatRange(-90.0F, 90.0F).optionalFieldOf("tilt_degrees", 0.0F).forGetter(Rings::tiltDegrees),
+			Codec.intRange(0, 0xFFFFFF).optionalFieldOf("color", 0xDCC9A2).forGetter(Rings::color)
+		).apply(i, Rings::new)).validate(rings -> rings.outerRadius > rings.innerRadius
+			? com.mojang.serialization.DataResult.success(rings)
+			: com.mojang.serialization.DataResult.error(() -> "outer_radius must exceed inner_radius"));
 	}
 
 	public record Atmosphere(int color, float density, int height, boolean clouds) {

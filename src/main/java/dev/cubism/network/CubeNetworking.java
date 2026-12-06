@@ -2,6 +2,7 @@ package dev.cubism.network;
 
 import dev.cubism.CubismMod;
 import dev.cubism.cube.CelestialWorlds;
+import dev.cubism.cube.PlanetDefinition;
 import dev.cubism.cube.MoonOrbit;
 import dev.cubism.cube.HollowTerrain;
 import dev.cubism.gravity.HollowGravity;
@@ -51,7 +52,7 @@ public final class CubeNetworking {
 			ByteBufCodecs.VAR_INT, SeamPayload::coreDepth,
 			ByteBufCodecs.BOOL, SeamPayload::cubeNether,
 			ByteBufCodecs.BOOL, SeamPayload::extended,
-			ByteBufCodecs.collection(ArrayList::new, CelestialWorlds.Definition.STREAM_CODEC, 32), SeamPayload::planets,
+			ByteBufCodecs.collection(ArrayList::new, CelestialWorlds.Definition.STREAM_CODEC, PlanetDefinition.MAX_PLANETS), SeamPayload::planets,
 			SeamPayload::new
 		);
 

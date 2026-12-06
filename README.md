@@ -89,6 +89,11 @@ Terminus keeps its hot side facing the Sun. The far side has glaciers and tundra
 plains and forests, dries into savanna, and breaks into exposed sulfur caves and lava-cut Nether Wastes.
 Use `/planet tp hollow`, `/planet tp drift` or `/planet tp terminus` to visit.
 
+Aureole is a flattened sandstone world in the outer system, with craters, rounded ridges and a thin amber atmosphere.
+Its tilted dust rings are visible from orbit and from the surface. Use `/planet tp aureole` to visit. Custom planets
+can add a `rings` object with `inner_radius` and `outer_radius` in planet radii, and optional `tilt_degrees` and RGB `color`.
+The ring bands are visual and can be flown through.
+
 The End is a distant, flattened End Stone planet with ridges, depressions and no atmosphere. Fly there or use a stronghold's End Portal.
 The fountain marks the north pole. Ten solid obsidian spikes orbit the equator on two moving grids with no gravity
 fields of their own. The orbit is 88 blocks from the centre, and riders travel with the pillars. Alternating spikes carry a north-facing or south-facing End Crystal on a bedrock cap. Two
@@ -118,7 +123,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.4.0-alpha.7.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.4.0-alpha.8.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

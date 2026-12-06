@@ -20,6 +20,7 @@ import dev.cubism.client.SeamClient;
 import dev.cubism.cube.CelestialBody;
 import dev.cubism.cube.CelestialPose;
 import dev.cubism.cube.CubePlanetMath;
+import dev.cubism.cube.PlanetDefinition;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.SolarPrimary;
 import dev.cubism.cube.CelestialWorlds;
@@ -491,6 +492,9 @@ public final class CubeSky {
 	}
 
 	private static void prepareBodyMesh(SeamLayout layout) {
+		if (rings(layout) != null) {
+			PlanetRings.prepare();
+		}
 		if (layout == cameraGrid) {
 			Vec3 local = cameraPose.toLocal(spaceCamera);
 			double altitude = layout.terrainDistance(local.x, local.y, local.z);
@@ -649,7 +653,25 @@ public final class CubeSky {
 					SolarView.draw(pass, bodyFrame(CelestialPose.IDENTITY, spaceCamera), exposure, visibility);
 					sunPending = false;
 				}
-				renderBody(pass, grid, pose, pose.toLocal(spaceCamera));
+				Vec3 local = pose.toLocal(spaceCamera);
+				var rings = rings(grid);
+				Matrix4f ringFrame = rings == null ? null : bodyFrame(pose, local);
+				if (ringFrame != null && !SeamClient.IRIS) {
+					float extent = rings.outerRadius() * grid.radius + 2.0F;
+					setPlanetFrustum(ringFrame);
+					if (PLANET_FRUSTUM.intersectAab(-extent, -extent, -extent, extent, extent, extent, SKY_SIDE_PLANES) >= 0) {
+						ringFrame = null;
+					}
+				}
+				Vector3f ringSun = ringFrame == null ? null : new Vector3f();
+				if (ringFrame != null) {
+					setSun(ringSun, pose, grid);
+					PlanetRings.draw(pass, ringFrame, ringSun, grid, rings, false);
+				}
+				renderBody(pass, grid, pose, local);
+				if (ringFrame != null) {
+					PlanetRings.draw(pass, ringFrame, ringSun, grid, rings, true);
+				}
 			}
 		}
 		if (sunPending) {
@@ -672,11 +694,7 @@ public final class CubeSky {
 			return;
 		}
 		Matrix4f frame = bodyFrame(pose, local);
-		// Match the vertex shader's body-to-camera transform, including its scale into the sky pass.
-		float x = frame.m30(), y = frame.m31(), z = frame.m32();
-		float scale = 40.0F / Math.max((float) Math.sqrt(x * x + y * y + z * z), 1.0F);
-		PLANET_CLIP.set(new Matrix3f(frame).transpose()).scale(scale).translate(-x, -y, -z);
-		PLANET_FRUSTUM.set(SKY_CLIP.mul(PLANET_CLIP, PLANET_CLIP), false);
+		setPlanetFrustum(frame);
 		long[] visibleRanges = new long[mesh.faces().length];
 		boolean visible = false;
 		for (int face = 0; face < mesh.faces().length; face++) {
@@ -719,6 +737,19 @@ public final class CubeSky {
 			drawPlanetRanges(renderPass, mesh.faces()[face], visibleRanges[face]);
 		}
 		renderPass.popDebugGroup();
+	}
+
+	private static PlanetDefinition.@Nullable Rings rings(SeamLayout layout) {
+		var definition = layout.celestialDefinition();
+		return definition == null || definition.custom() == null ? null : definition.custom().rings().orElse(null);
+	}
+
+	private static void setPlanetFrustum(Matrix4f frame) {
+		// Match the vertex shader's body-to-camera transform, including its scale into the sky pass.
+		float x = frame.m30(), y = frame.m31(), z = frame.m32();
+		float scale = 40.0F / Math.max((float) Math.sqrt(x * x + y * y + z * z), 1.0F);
+		PLANET_CLIP.set(new Matrix3f(frame).transpose()).scale(scale).translate(-x, -y, -z);
+		PLANET_FRUSTUM.set(SKY_CLIP.mul(PLANET_CLIP, PLANET_CLIP), false);
 	}
 
 	private static boolean planetRangeVisible(PlanetView.MeshRange range) {
