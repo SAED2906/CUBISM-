@@ -1,12 +1,22 @@
 {
   "attributes": {},
   "carvers": [],
-  "downfall": 0.5,
+  "downfall": 0.0,
   "effects": {
     "grass_color": "#827f7d",
     "water_color": "#3f76e4"
   },
-  "features": [],
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "cubism:ilmenite_ore"
+    ]
+  ],
   "has_precipitation": false,
   "temperature": 0.5
 }

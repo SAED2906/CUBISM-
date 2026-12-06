@@ -12,7 +12,9 @@ import dev.cubism.worldgen.MoonDust;
 import dev.cubism.gravity.GravityStone;
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -32,12 +34,15 @@ public final class CubismExtended implements CelestialExtension, ModInitializer 
 	public void onInitialize() {
 		var dust = MoonDust.register();
 		var gravityStone = GravityStone.register();
+		var materials = PlanetMaterials.register();
 		Registry.register(BuiltInRegistries.BIOME_SOURCE, Identifier.fromNamespaceAndPath("cubism", "lunar_surface"), LunarBiomeSource.CODEC);
-		CreativeModeTabEvents.modifyOutputEvent(ResourceKey.create(Registries.CREATIVE_MODE_TAB,
-			Identifier.withDefaultNamespace("natural_blocks"))).register(output -> {
-			output.accept(dust);
-			gravityStone.forEach(output::accept);
-		});
+		Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, Identifier.fromNamespaceAndPath("cubism", "celestial"),
+			FabricCreativeModeTab.builder().title(Component.translatable("itemGroup.cubism.celestial"))
+				.icon(() -> new ItemStack(dust)).displayItems((parameters, output) -> {
+					output.accept(dust);
+					materials.forEach(output::accept);
+					gravityStone.forEach(output::accept);
+				}).build());
 		MoonOrbit.register();
 		PlanetTeleport.register();
 		EndPlanet.register();

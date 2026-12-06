@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "ingredient": "cubism:raw_ilmenite",
+  "result": {
+    "id": "cubism:titanium_ingot"
+  },
+  "experience": 0.7,
+  "cookingtime": 100
+}

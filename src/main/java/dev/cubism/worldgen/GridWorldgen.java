@@ -4,6 +4,7 @@ import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.RegistryOps;
 import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.MarsTerrain;
 import dev.cubism.cube.TerminusTerrain;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +29,8 @@ public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState rando
 			var noise = registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(definition.noiseSettings());
 			BiomeSource biomes = TerminusTerrain.isTerminus(grid)
 				? new TerminusBiomeSource(grid, level.getSeed(), registries.lookupOrThrow(Registries.BIOME))
+				: MarsTerrain.isMars(grid)
+				? new MarsBiomeSource(grid, registries.lookupOrThrow(Registries.BIOME))
 				: definition.custom() == null
 				? java.util.Objects.requireNonNull(CelestialWorlds.EXTENSION).companionBiomes(grid, registries)
 				: BiomeSource.CODEC.parse(RegistryOps.create(JsonOps.INSTANCE, registries), definition.custom().biomeSource())

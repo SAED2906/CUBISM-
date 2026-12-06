@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SS",
+    "SS"
+  ],
+  "key": {
+    "S": "cubism:martian_sand"
+  },
+  "result": {
+    "id": "cubism:martian_sandstone",
+    "count": 4
+  }
+}

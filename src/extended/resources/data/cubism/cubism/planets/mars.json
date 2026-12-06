@@ -15,7 +15,7 @@
   "noise_settings": "minecraft:overworld",
   "biome_source": {
     "type": "minecraft:fixed",
-    "biome": "minecraft:badlands"
+    "biome": "cubism:martian_dunes"
   },
   "atmosphere": {
     "color": 16757117,
@@ -24,9 +24,9 @@
     "clouds": false
   },
   "terrain": {
-    "surface": "minecraft:red_terracotta",
-    "subsurface": "minecraft:orange_terracotta",
-    "foundation": "minecraft:terracotta",
+    "surface": "cubism:martian_sand",
+    "subsurface": "cubism:martian_sandstone",
+    "foundation": "cubism:martian_stone",
     "craters": [
       {"face": 0, "x": -45, "z": 30, "radius": 42, "depth": 22, "rim": 6},
       {"face": 0, "x": 55, "z": -49, "radius": 21, "depth": 12, "rim": 4},

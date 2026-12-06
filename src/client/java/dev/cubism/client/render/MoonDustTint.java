@@ -1,6 +1,7 @@
 package dev.cubism.client.render;
 
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.MarsTerrain;
 import dev.cubism.worldgen.LunarSurface;
 import dev.cubism.worldgen.MoonDust;
 import net.minecraft.client.color.block.BlockTintSource;
@@ -11,9 +12,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class MoonDustTint implements BlockTintSource {
+	private final boolean martian;
+
+	public MoonDustTint(boolean martian) {
+		this.martian = martian;
+	}
 	@Override
 	public int color(BlockState state) {
-		return 0xFFFFFFFF;
+		return this.martian ? 0xFFAA6345 : 0xFFFFFFFF;
 	}
 
 	@Override
@@ -23,8 +29,14 @@ public final class MoonDustTint implements BlockTintSource {
 		SeamLayout root = world == null ? SeamLayout.clientOverworld() : SeamLayout.of(world);
 		if (root != null) {
 			SeamLayout grid = root.gridAt(pos.getX(), pos.getZ());
-			if (MoonDust.MOON.equals(grid.gridId()) && grid.inRegion(pos.getX(), pos.getZ())) {
-				return LunarSurface.dustTint(LunarSurface.light(grid, pos.getX(), pos.getZ()));
+			if (grid.inRegion(pos.getX(), pos.getZ())) {
+				if (this.martian && MarsTerrain.isMars(grid)) {
+					int face = grid.faceIndexAt(pos.getX());
+					return 0xFF000000 | MarsTerrain.color(face, pos.getX() - grid.offsetX(face), pos.getZ(), grid.radius);
+				}
+				if (!this.martian && MoonDust.MOON.equals(grid.gridId())) {
+					return LunarSurface.dustTint(LunarSurface.light(grid, pos.getX(), pos.getZ()));
+				}
 			}
 		}
 		return color(state);

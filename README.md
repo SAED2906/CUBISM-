@@ -65,9 +65,9 @@ Use `/moonorbit speed` to check the Moon’s orbit speed. Operators can set a mu
 
 Earth and the Moon move around a luminous cube Sun. Earth’s year lasts 2,400,000 game ticks. The world clock still controls Earth’s local day. Solar gravity pulls toward the Sun and grows stronger on approach. Solar glare and the warm light around the camera increase near the Sun, and players within 96 blocks of the solar surface catch fire.
 
-Mars is one of the bundled custom planets. It follows its own orbit around the Sun and has six flat badlands faces, red
-terracotta, impact craters with raised rims, and a thin orange atmosphere. Fly close to Mars to enter its local space,
-then descend to the surface.
+Mars has sand dunes, dark basalt plains, pale polar deserts, mesas, canyons, impact basins and underground caves.
+Martian Sand takes its colour from a body-fixed map shared with the orbital view. Hematite veins occur in Martian
+stone, basalt and sandstone. Smelt raw hematite for iron, or craft Martian Sand into sandstone.
 
 Lethe is a large outer planet with warped forests, soul sand valleys, and a muted teal atmosphere.
 Cinder orbits closer to the Sun. Blackstone and basalt ridges break up its lava seas, and crimson fungi grow
@@ -109,7 +109,10 @@ to land near the centre of a planet's top face. Use the datapack ID for a custom
 In open space, ordinary flight keeps its momentum. Use thrust in the opposite direction to brake. A handoff
 between a planet and open space carries the player's velocity and view into the new frame.
 
-The Moon has six playable faces with persistent end-stone terrain and its own noise generator. Fly toward it to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
+The Moon has six playable faces of Lunar Stone and Moon Dust, with Lunar Basalt and ilmenite veins in the dark maria.
+Explore beneath the dust to find lava tubes. Smelt raw ilmenite into titanium and craft Moon Dust into Lunar Bricks.
+The Celestial Cubism creative tab collects the new materials and existing gravity blocks. Fresh chunks use the new
+terrain generators. Use a fresh world to see the new terrain across both bodies. Fly toward the Moon to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
 
 In flight, each celestial body's pull contributes to one shared gravity field. Close to a regular planet, its pull
 follows the rounded cube and gradually turns radial with altitude. Players carry momentum between bodies, and the
@@ -129,7 +132,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.3.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.4.0-alpha.10.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/cubism-extended-0.4.0-alpha.11.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

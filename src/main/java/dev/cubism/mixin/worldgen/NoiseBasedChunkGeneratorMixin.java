@@ -16,6 +16,10 @@ import dev.cubism.worldgen.FlatLayers;
 import dev.cubism.worldgen.structure.SeamFold;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.PlanetTerrain;
+import dev.cubism.cube.MarsTerrain;
+import dev.cubism.worldgen.MoonDust;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import dev.cubism.cube.HollowTerrain;
 import dev.cubism.cube.TerminusTerrain;
 import dev.cubism.cube.SeamLayout;
@@ -464,6 +468,10 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			if (grid.flat() != null) {
 				fillFlat(chunk, grid, grid.flat());
 			}
+			if (grid != layout && MoonDust.MOON.equals(grid.gridId()) && grid.inRegion(chunk.getPos().getMiddleBlockX(), chunk.getPos().getMiddleBlockZ())) {
+				GridWorldgen binding = GridWorldgen.of(grid);
+				if (binding != null) cubism$carveLunarTubes(chunk, grid, binding.seed());
+			}
 			clearOutsideWedge(chunk, grid);
 			return chunk;
 		});
@@ -479,12 +487,36 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	}
 
 	@Unique
+	private static void cubism$carveLunarTubes(ChunkAccess chunk, SeamLayout grid, long seed) {
+		var pos = new BlockPos.MutableBlockPos();
+		var cube = new int[3];
+		int startX = chunk.getPos().getMinBlockX(), startZ = chunk.getPos().getMinBlockZ();
+		for (int x = startX; x < startX + 16; x++) {
+			for (int z = startZ; z < startZ + 16; z++) {
+				if (!grid.inRegion(x, z)) continue;
+				int face = grid.faceIndexAt(x);
+				int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x & 15, z & 15);
+				for (int y = top; y >= Math.max(grid.centerY, top - 63); y--) {
+					grid.toCube(face, x, y, z, cube);
+					if (grid.ownerFace(cube[0], cube[1], cube[2]) == face
+						&& MarsTerrain.cave(seed + 529, cube[0], cube[1] - grid.centerY, cube[2], top - y + 1, false)) {
+						chunk.setBlockState(pos.set(x, y, z), Blocks.AIR.defaultBlockState(), 0);
+					}
+				}
+			}
+		}
+	}
+
+	@Unique
 	private static void cubism$fillPlanet(ChunkAccess chunk, SeamLayout layout, PlanetTerrain terrain, long seed) {
 		int minX = chunk.getPos().getMinBlockX();
 		int minZ = chunk.getPos().getMinBlockZ();
 		var position = new BlockPos.MutableBlockPos();
 		var noise = terrain.noise().orElse(null);
-		double relief = noise == null ? 0 : noise.amplitude();
+		boolean mars = MarsTerrain.isMars(layout);
+		var basalt = mars ? BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("cubism", "martian_basalt")) : terrain.foundation();
+		var hematite = mars ? BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("cubism", "hematite_ore")) : null;
+		double relief = mars ? 25 : noise == null ? 0 : noise.amplitude();
 		int[] body = new int[3];
 		double polarScale = layout.polarScale();
 		int rounding = layout.edgeRounding();
@@ -497,12 +529,21 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 					continue;
 				}
 				int face = layout.faceIndexAt(sx);
-				int elevation = terrain.elevation(face, sx - layout.offsetX(face), sz);
+				int u = sx - layout.offsetX(face);
+				int elevation = terrain.elevation(face, u, sz);
+				boolean basaltPlain = mars && MarsTerrain.region(MarsTerrain.color(face, u, sz, layout.radius)) == MarsTerrain.Region.BASALT;
 				layout.toCube(face, sx, centreY, sz, body);
 				if (layout.terrainDistance(body[0], body[1] - centreY, body[2]) >= elevation + relief) {
 					continue;
 				}
-				int top = Math.min(chunk.getMaxY() - 1, layout.surfaceY + elevation + (int) Math.ceil(relief));
+				boolean flatMars = mars && Math.max(Math.abs(u), Math.abs(sz)) <= layout.radius - rounding;
+				double columnRelief = 0;
+				if (flatMars) {
+					layout.toCube(face, sx, layout.surfaceY, sz, body);
+					CubePlanetMath.roundedCubeSurfacePoint(body[0], body[1] - centreY, body[2], layout.radius, rounding, surface);
+					columnRelief = MarsTerrain.relief(seed, surface);
+				}
+				int top = Math.min(chunk.getMaxY() - 1, layout.surfaceY + elevation + (int) Math.ceil(flatMars ? columnRelief : relief));
 				for (int y = Math.max(chunk.getMinY(), centreY); y <= top; y++) {
 					layout.toCube(face, sx, y, sz, body);
 					if (layout.ownerFace(body[0], body[1], body[2]) != face) {
@@ -510,14 +551,19 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 					}
 					double bodyY = (body[1] - centreY) / polarScale;
 					double depth = -CubePlanetMath.roundedCubeDistance(body[0], bodyY, body[2], layout.radius, rounding) + elevation;
-					if (noise != null && depth > -relief && depth <= relief + 5) {
+					if (flatMars) {
+						depth += columnRelief;
+					} else if ((mars || noise != null) && depth > -relief && depth <= relief + (mars ? 85 : 5)) {
 						CubePlanetMath.roundedCubeSurfacePoint(body[0], bodyY, body[2], layout.radius, rounding, surface);
-						depth += noise.height(seed, surface[0], surface[1], surface[2]);
+						depth += mars ? MarsTerrain.relief(seed, surface) : noise.height(seed, surface[0], surface[1], surface[2]);
 					}
-					if (depth > 0.0) {
-						var block = depth <= 1.0 ? terrain.surface() : depth <= 5.0 ? terrain.subsurface() : terrain.foundation();
-						chunk.setBlockState(position.set(sx, y, sz), block.defaultBlockState(), 0);
+					if (depth <= 0 || mars && MarsTerrain.cave(seed, body[0], body[1] - centreY, body[2], depth, true)) continue;
+					var block = depth <= (basaltPlain ? 1.0 : mars ? 3.0 : 1.0) ? terrain.surface()
+						: basaltPlain && depth < 18 ? basalt : depth <= 5.0 ? terrain.subsurface() : terrain.foundation();
+					if (hematite != null && MarsTerrain.hematite(seed, body[0], body[1] - centreY, body[2], depth)) {
+						block = hematite;
 					}
+					chunk.setBlockState(position.set(sx, y, sz), block.defaultBlockState(), 0);
 				}
 			}
 		}

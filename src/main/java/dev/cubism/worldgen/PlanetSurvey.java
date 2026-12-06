@@ -5,6 +5,8 @@ import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.IceShelfTerrain;
 import dev.cubism.cube.HollowTerrain;
 import dev.cubism.cube.TerminusTerrain;
+import dev.cubism.cube.MarsTerrain;
+import net.minecraft.core.registries.BuiltInRegistries;
 import dev.cubism.network.CubeNetworking;
 import java.nio.ByteBuffer;
 import java.util.BitSet;
@@ -161,7 +163,10 @@ public final class PlanetSurvey extends SavedData {
 		boolean cold = !iceShelf && grid.hasAtmosphere() && biome.getPrecipitationAt(pos, level.getSeaLevel()) == Biome.Precipitation.SNOW;
 		var surface = chunk.getBlockState(pos);
 		boolean lunarSurface = MoonDust.MOON.equals(grid.gridId()) && (MoonDust.isDust(surface) || surface.is(Blocks.END_STONE));
-		int rgb = lunarSurface ? LunarSurface.orbitalColor(LunarSurface.light(grid, x, z))
+		boolean martianSand = MarsTerrain.isMars(grid)
+			&& BuiltInRegistries.BLOCK.getKey(surface.getBlock()).equals(Identifier.fromNamespaceAndPath("cubism", "martian_sand"));
+		int rgb = martianSand ? MarsTerrain.color(face, x - grid.offsetX(face), z, grid.radius)
+			: lunarSurface ? LunarSurface.orbitalColor(LunarSurface.light(grid, x, z))
 			: MoonDust.isDust(surface) ? MoonDust.mapColor(biome, x, z)
 			: color == MapColor.NONE ? 0x292929
 			: color == MapColor.WATER ? (iceShelf ? IceShelfTerrain.OCEAN_COLOR : PlanetMap.waterTint(biome))

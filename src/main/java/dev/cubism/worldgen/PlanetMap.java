@@ -4,6 +4,7 @@ import dev.cubism.core.CoreCavern;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.PlanetTerrain;
+import dev.cubism.cube.MarsTerrain;
 import dev.cubism.cube.HollowTerrain;
 import dev.cubism.cube.TerminusTerrain;
 
@@ -141,6 +142,7 @@ public final class PlanetMap {
 		boolean hollow = HollowTerrain.isHollow(layout);
 		boolean drift = HollowTerrain.DRIFT.equals(layout.gridId());
 		boolean terminus = TerminusTerrain.isTerminus(layout);
+		boolean mars = MarsTerrain.isMars(layout);
 		int color = terrain.surface().defaultMapColor().col;
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream(MAP_BYTES);
 		try (DataOutputStream out = new DataOutputStream(bytes)) {
@@ -151,12 +153,17 @@ public final class PlanetMap {
 					for (int j = 0; j <= CELLS; j++) {
 						int z = sampleCoordinate(layout.radius, j);
 						int height = terrain.elevation(face, x, z);
-						if (noise != null || shelf != null || hollow || drift || terminus) {
+						if (noise != null || shelf != null || hollow || drift || terminus || mars) {
 							int r = layout.radius;
 							CubePlanetMath.roundedCubeSurfacePoint(
 								rotation[0] * x + rotation[1] * r + rotation[2] * z,
 								rotation[3] * x + rotation[4] * r + rotation[5] * z,
 								rotation[6] * x + rotation[7] * r + rotation[8] * z, r, layout.edgeRounding(), surface);
+							if (mars) {
+								height += (int) Math.round(MarsTerrain.relief(seed, surface));
+								writeNode(out, height, MarsTerrain.color(face, x, z, layout.radius), false);
+								continue;
+							}
 							if (hollow || drift) {
 								double cut = hollow ? HollowTerrain.cut(surface[0], surface[1], surface[2], 0) : 10;
 								int outer = (int) Math.round(HollowTerrain.elevation(drift, surface[0], surface[1], surface[2]));
