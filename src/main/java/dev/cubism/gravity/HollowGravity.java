@@ -1,6 +1,7 @@
 package dev.cubism.gravity;
 
-import com.mojang.serialization.Codec;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import dev.cubism.cube.CelestialPose;
 import dev.cubism.cube.HollowTerrain;
 import dev.cubism.cube.SeamLayout;
@@ -9,29 +10,22 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.Vec3;
 
 public final class HollowGravity extends SavedData {
-	private static SavedDataType<HollowGravity> dataType(String name) {
-		return new SavedDataType<>(Identifier.fromNamespaceAndPath("cubism", name), HollowGravity::new,
-			Codec.BYTE_BUFFER.xmap(HollowGravity::decode, data -> ByteBuffer.wrap(data.snapshot())),
-			DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
-	}
-
-	private static final SavedDataType<HollowGravity> HOLLOW = dataType("hollow_gravity");
-	private static final SavedDataType<HollowGravity> DRIFT = dataType("drift_gravity");
+	private static final SavedData.Factory<HollowGravity> FACTORY = new SavedData.Factory<>(HollowGravity::new,
+		(tag, registries) -> decode(ByteBuffer.wrap(tag.getByteArray("masses"))), DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 	private static final double RANGE = 1600;
 	private record Body(boolean drift, int radius) {}
 	private static final Map<Body, Map<Long, Mass>> NATURAL = new ConcurrentHashMap<>();
-	private static final Map<Identifier, HollowGravity> CLIENT = new HashMap<>();
+	private static final Map<ResourceLocation, HollowGravity> CLIENT = new HashMap<>();
 	private static final java.io.ByteArrayOutputStream CLIENT_BUFFER = new java.io.ByteArrayOutputStream();
 
 	private final Map<Long, Mass> changes = new HashMap<>();
@@ -54,11 +48,12 @@ public final class HollowGravity extends SavedData {
 
 	private HollowGravity() {}
 
-	public static HollowGravity get(ServerLevel level, Identifier id) {
-		return level.getDataStorage().computeIfAbsent(HollowTerrain.DRIFT.equals(id) ? DRIFT : HOLLOW);
+	public static HollowGravity get(ServerLevel level, ResourceLocation id) {
+		return level.getDataStorage().computeIfAbsent(FACTORY,
+			HollowTerrain.DRIFT.equals(id) ? "cubism_drift_gravity" : "cubism_hollow_gravity");
 	}
 
-	public static void loadClient(Identifier id, byte[] bytes, boolean first, boolean last) {
+	public static void loadClient(ResourceLocation id, byte[] bytes, boolean first, boolean last) {
 		if (first) CLIENT_BUFFER.reset();
 		CLIENT_BUFFER.writeBytes(bytes);
 		if (last) {
@@ -80,6 +75,12 @@ public final class HollowGravity extends SavedData {
 			result.changes.put(key, new Mass(input.getInt(), input.getInt(), input.getInt(), input.getInt()));
 		}
 		return result;
+	}
+
+	@Override
+	public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+		tag.putByteArray("masses", snapshot());
+		return tag;
 	}
 
 	public byte[] snapshot() {
@@ -220,7 +221,7 @@ public final class HollowGravity extends SavedData {
 			CelestialPose pose = source == layout ? observer : source.pose(ticks);
 			Vec3 query = source == layout ? cube : pose.toLocal(global);
 			if (query.lengthSqr() >= RANGE * RANGE) continue;
-			Identifier id = source.gridId();
+			ResourceLocation id = source.gridId();
 			HollowGravity data = level instanceof ServerLevel server ? get(server, id)
 				: CLIENT.computeIfAbsent(id, key -> new HollowGravity());
 			Vec3 local = data.pull(new Body(HollowTerrain.DRIFT.equals(id), source.radius), query);

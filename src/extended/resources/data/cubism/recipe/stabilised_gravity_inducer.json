@@ -7,8 +7,12 @@
     "III"
   ],
   "key": {
-    "I": "minecraft:iron_ingot",
-    "C": "cubism:gravity_core"
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "C": {
+      "item": "cubism:gravity_core"
+    }
   },
   "result": {
     "id": "cubism:stabilised_gravity_inducer"

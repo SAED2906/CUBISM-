@@ -5,7 +5,7 @@ import dev.cubism.cube.SeamLayout;
 import java.util.List;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.entity.Entity;
@@ -21,7 +21,7 @@ public final class OrbitalPillars {
 	private static final String[] SLOTS = IntStream.range(0, EndPillarGrids.COUNT)
 		.mapToObj(i -> TAG + "." + i).toArray(String[]::new);
 	private static final SavedDataType<State> STATE = new SavedDataType<>(
-		Identifier.fromNamespaceAndPath("cubism", "equatorial_end_pillars"),
+		ResourceLocation.fromNamespaceAndPath("cubism", "equatorial_end_pillars"),
 		() -> new State(false), Codec.BOOL.fieldOf("initialized").codec().xmap(State::new, state -> state.initialized),
 		DataFixTypes.SAVED_DATA_ENDER_DRAGON_FIGHT);
 

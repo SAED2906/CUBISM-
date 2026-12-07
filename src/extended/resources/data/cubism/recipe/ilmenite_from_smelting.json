@@ -1,7 +1,9 @@
 {
   "type": "minecraft:smelting",
   "category": "misc",
-  "ingredient": "cubism:raw_ilmenite",
+  "ingredient": {
+    "item": "cubism:raw_ilmenite"
+  },
   "result": {
     "id": "cubism:titanium_ingot"
   },

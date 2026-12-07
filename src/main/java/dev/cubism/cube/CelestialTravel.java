@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import dev.cubism.network.CubeNetworking;
 import dev.cubism.seam.SeamInteraction;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -122,8 +122,8 @@ public final class CelestialTravel {
 			float yaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
 			float pitch = (float) Math.toDegrees(Math.asin(Mth.clamp(-direction.y, -1.0, 1.0)));
 			Vec3 destination = this.target.spaceStorage(position);
-			if (this.entity instanceof ServerPlayer player && ServerPlayNetworking.canSend(player, CubeNetworking.BodyTransferPayload.TYPE)) {
-				ServerPlayNetworking.send(player, new CubeNetworking.BodyTransferPayload((long) ticks, destination));
+			if (this.entity instanceof ServerPlayer player && CubeNetworking.canSend(player, CubeNetworking.BodyTransferPayload.TYPE)) {
+				PacketDistributor.sendToPlayer(player, new CubeNetworking.BodyTransferPayload((long) ticks, destination));
 			}
 			this.entity.teleport(new TeleportTransition(this.level, destination, velocity, yaw, pitch,
 				TeleportTransition.PLACE_PORTAL_TICKET));

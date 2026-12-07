@@ -1,13 +1,13 @@
 package dev.cubism.cube;
 
 import dev.cubism.CubismMod;
-import net.fabricmc.loader.api.FabricLoader;
+import dev.cubism.extended.CubismExtended;
 import io.netty.buffer.ByteBuf;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
@@ -20,21 +20,20 @@ import java.util.List;
 
 /** Binds physical celestial bodies to dimension storage and independent noise generators. */
 public final class CelestialWorlds {
-	public static final @Nullable CelestialExtension EXTENSION = FabricLoader.getInstance()
-		.getEntrypoints("cubism:celestial", CelestialExtension.class).stream().findFirst().orElse(null);
+	public static final @Nullable CelestialExtension EXTENSION = new CubismExtended();
 	public static final List<Definition> COMPANIONS = EXTENSION == null ? List.of() : List.copyOf(EXTENSION.companions());
 	public static final @Nullable SolarPrimary SUN = EXTENSION == null ? null : EXTENSION.sun();
 
 	private CelestialWorlds() {}
 
-	public record Definition(String name, int radius, int rounding, int storageX, String biomeName, boolean atmosphere, Vec3 direction, double distanceScale, int orbitalPeriod, Identifier id, @Nullable PlanetDefinition custom) {
+	public record Definition(String name, int radius, int rounding, int storageX, String biomeName, boolean atmosphere, Vec3 direction, double distanceScale, int orbitalPeriod, ResourceLocation id, @Nullable PlanetDefinition custom) {
 		public Definition(String name, int radius, int rounding, int storageX, String biomeName, boolean atmosphere,
 			Vec3 direction, double distanceScale, int orbitalPeriod) {
 			this(name, radius, rounding, storageX, biomeName, atmosphere, direction, distanceScale, orbitalPeriod,
-				Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, name), null);
+				ResourceLocation.fromNamespaceAndPath(CubismMod.MOD_ID, name), null);
 		}
 
-		public static Definition custom(Identifier id, PlanetDefinition settings) {
+		public static Definition custom(ResourceLocation id, PlanetDefinition settings) {
 			return new Definition(id.toString(), settings.radius(), settings.rounding(), settings.storageX(),
 				"", settings.atmosphere().isPresent(), Vec3.ZERO, 0.0, settings.orbit().period(), id, settings);
 		}
@@ -43,7 +42,7 @@ public final class CelestialWorlds {
 			.map(json -> PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(),
 				planet -> PlanetDefinition.CODEC.encodeStart(JsonOps.INSTANCE, planet).getOrThrow());
 		public static final StreamCodec<ByteBuf, Definition> STREAM_CODEC = StreamCodec.composite(
-			Identifier.STREAM_CODEC, Definition::id, SETTINGS_CODEC, definition -> java.util.Objects.requireNonNull(definition.custom()),
+			ResourceLocation.STREAM_CODEC, Definition::id, SETTINGS_CODEC, definition -> java.util.Objects.requireNonNull(definition.custom()),
 			Definition::custom);
 
 		public ResourceKey<Level> dimension() {
@@ -51,7 +50,7 @@ public final class CelestialWorlds {
 		}
 
 		public ResourceKey<Biome> biome() {
-			return ResourceKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, this.biomeName));
+			return ResourceKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath(CubismMod.MOD_ID, this.biomeName));
 		}
 
 		public ResourceKey<NoiseGeneratorSettings> noiseSettings() {

@@ -8,31 +8,16 @@ Each of the six faces is a full Minecraft world. When you walk over an edge, gra
 
 See the original Cubism [wiki](https://github.com/CoolpickB/Cubism/wiki)!
 
-## Requirements
+## NeoForge 1.21.1 port status
 
-- Minecraft 26.3
-- Fabric Loader 0.20.1 or later
-- Fabric API
-- Java 25
+This development branch starts from Celestial Cubism 0.4.0-alpha.12, which includes Coolpick's Cubism 0.4.0.
+The build targets Minecraft 1.21.1, NeoForge 21.1.268 and Java 21. It compiles the base, client and
+expansion sources together and uses one mod ID. The final JAR is intended to require NeoForge alone.
+The branch is currently incomplete and does not produce an installable JAR.
 
-To play, select the **Cubism** world type when you create a world. The mod must be on the server and on each client.
-
-## Install Cubism Extended
-
-1. Put the Cubism Extended JAR from the GitHub Actions download in the instance's `mods` folder.
-2. Put [Coolpick's original Cubism 0.4.0 for Minecraft 26.3](https://github.com/CoolpickB/Cubism/releases/tag/v0.4.0) in the same folder.
-3. Launch Minecraft. For multiplayer, use the same pair on the server and each client.
-
-Cubism 0.4.0 widens the overworld face strips and changes its generation height. Create a fresh Cubism world for
-this update. Worlds generated on earlier versions store overworld faces at different coordinates.
-
-When upgrading from an earlier Extended build, remove the old Cubism, Extended and `space-api` JARs before installing the pair.
-
-## Mod support
-
-Cubism works with Sodium, Iris, Voxy, Lithium, Chunky and more. The [Mod Support](https://github.com/CoolpickB/Cubism/wiki/Mod-Support) page of the wiki lists each mod and its limits.
-
-If you find a problem with another mod, open an issue. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The remaining engine work includes the noise and material pipelines, dimension data packs, server ticketing,
+seam and planet rendering, the End fight, and optional mod integrations. The features below describe
+the source release that the branch is porting. Verify new worlds and multiplayer before distributing a build.
 
 ## Client options
 
@@ -111,17 +96,11 @@ your momentum toward the opposite wall.
 
 Each body definition declares a stable block-storage range and its position in shared space. Add a definition with a separate storage range and the matching biome and noise settings to extend the system. The block addresses do not depend on the body’s distance from the overworld.
 
-## Build
+## Build the development branch
 
-1. Install Java 25.
-2. Clone this repository.
-3. Download the original Cubism 0.4.0 JAR linked above. With Python 3 installed, run:
-
-```bash
-./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.4.0.jar"
-```
-
-Copy `build/libs/cubism-extended-0.4.0-alpha.12.jar` into the instance's `mods` folder alongside the original JAR.
+Run `./gradlew compileJava processResources` with a Java 21 JDK to check the port.
+`processResources` checks the combined resource set and expands the NeoForge metadata.
+`compileJava` currently fails on Minecraft API differences.
 
 ## License
 

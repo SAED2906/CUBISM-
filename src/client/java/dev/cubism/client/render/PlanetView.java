@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
@@ -38,9 +38,9 @@ public final class PlanetView {
 	/** In the sky pass, drawn after the stars and before the air. */
 	static final RenderPipeline PIPELINE = RenderPipelines.register(
 		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/planet"))
-			.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/extended_planet"))
-			.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/extended_planet"))
+			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/planet"))
+			.withVertexShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/extended_planet"))
+			.withFragmentShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/extended_planet"))
 			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
 			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
@@ -61,13 +61,13 @@ public final class PlanetView {
 	 * 255 over a cold biome. Row 64 holds the edge rounding of the mesh at x 0 and the highest top at x 1, in the same
 	 * two bytes.
 	 */
-	public static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("cubism", "dynamic/planet");
+	public static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath("cubism", "dynamic/planet");
 	private static final int TEXTURE_OFFSET = 1024;
 	private static @Nullable DynamicTexture texture;
 
-	private static final Map<Identifier, byte[]> MAPS = new HashMap<>();
-	private static final Map<Identifier, Mesh> MESHES = new HashMap<>();
-	private static final Map<Identifier, CompletableFuture<PreparedMesh>> BUILDS = new HashMap<>();
+	private static final Map<ResourceLocation, byte[]> MAPS = new HashMap<>();
+	private static final Map<ResourceLocation, Mesh> MESHES = new HashMap<>();
+	private static final Map<ResourceLocation, CompletableFuture<PreparedMesh>> BUILDS = new HashMap<>();
 	private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(task -> {
 		Thread thread = new Thread(task, "Cubism planet meshes");
 		thread.setDaemon(true);
@@ -174,7 +174,7 @@ public final class PlanetView {
 
 	private PlanetView() {}
 
-	public static void load(Identifier grid, byte[] bytes) {
+	public static void load(ResourceLocation grid, byte[] bytes) {
 		if (bytes.length != PlanetMap.MAP_BYTES) {
 			LoggerFactory.getLogger("cubism").warn("Invalid planet map size for {}", grid);
 			return;
@@ -182,7 +182,7 @@ public final class PlanetView {
 		MAPS.put(grid, bytes);
 	}
 
-	public static void patch(Identifier grid, byte[] bytes) {
+	public static void patch(ResourceLocation grid, byte[] bytes) {
 		byte[] map = MAPS.get(grid);
 		if (map == null || bytes.length % PlanetMap.PATCH_BYTES != 0 || bytes.length > PlanetMap.NODE_COUNT * PlanetMap.PATCH_BYTES) {
 			return;
@@ -241,7 +241,7 @@ public final class PlanetView {
 	}
 
 	static @Nullable Mesh prepareMesh(SeamLayout layout) {
-		Identifier id = layout.gridId();
+		ResourceLocation id = layout.gridId();
 		byte[] data = MAPS.get(id);
 		if (data == null) {
 			return null;

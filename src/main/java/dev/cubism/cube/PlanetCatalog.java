@@ -2,7 +2,7 @@ package dev.cubism.cube;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -40,8 +40,8 @@ public final class PlanetCatalog {
 		}
 		var definitions = new ArrayList<CelestialWorlds.Definition>();
 		for (var entry : resources.entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).toList()) {
-			Identifier file = entry.getKey();
-			Identifier id = Identifier.fromNamespaceAndPath(file.getNamespace(), file.getPath().substring(DIRECTORY.length() + 1, file.getPath().length() - 5));
+			ResourceLocation file = entry.getKey();
+			ResourceLocation id = ResourceLocation.fromNamespaceAndPath(file.getNamespace(), file.getPath().substring(DIRECTORY.length() + 1, file.getPath().length() - 5));
 			try (var reader = entry.getValue().openAsReader()) {
 				var settings = PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader)).getOrThrow();
 				definitions.add(CelestialWorlds.Definition.custom(id, settings));
@@ -56,11 +56,11 @@ public final class PlanetCatalog {
 
 	public static List<CelestialWorlds.Definition> validate(List<CelestialWorlds.Definition> custom) {
 		var all = new ArrayList<>(CelestialWorlds.COMPANIONS);
-		var byId = new HashMap<Identifier, CelestialWorlds.Definition>();
+		var byId = new HashMap<ResourceLocation, CelestialWorlds.Definition>();
 		all.forEach(definition -> byId.put(definition.id(), definition));
 		var slots = new HashSet<Integer>();
 		for (var definition : custom) {
-			Identifier id = definition.id();
+			ResourceLocation id = definition.id();
 			var settings = java.util.Objects.requireNonNull(definition.custom());
 			if (id.equals(PlanetDefinition.Orbit.SUN) || id.equals(PlanetDefinition.Orbit.EARTH)
 				|| byId.putIfAbsent(id, definition) != null) {
@@ -84,13 +84,13 @@ public final class PlanetCatalog {
 			all.add(definition);
 		}
 		for (var definition : custom) {
-			var seen = new HashSet<Identifier>();
+			var seen = new HashSet<ResourceLocation>();
 			var next = definition;
 			while (next != null && next.custom() != null) {
 				if (!seen.add(next.id())) {
 					throw new IllegalArgumentException("Planet orbit cycle involving " + next.id());
 				}
-				Identifier parent = next.custom().orbit().parent();
+				ResourceLocation parent = next.custom().orbit().parent();
 				if (parent.equals(PlanetDefinition.Orbit.SUN) || parent.equals(PlanetDefinition.Orbit.EARTH)) {
 					break;
 				}

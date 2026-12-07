@@ -1,7 +1,9 @@
 {
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
-    "cubism:titanium_block"
+    {
+      "item": "cubism:titanium_block"
+    }
   ],
   "result": {
     "id": "cubism:titanium_ingot",

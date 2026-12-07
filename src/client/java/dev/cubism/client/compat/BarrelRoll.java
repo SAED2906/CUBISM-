@@ -3,7 +3,7 @@ package dev.cubism.client.compat;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import net.fabricmc.loader.api.FabricLoader;
+import net.neoforged.fml.ModList;
 import net.minecraft.world.entity.Entity;
 
 /**
@@ -20,7 +20,7 @@ public final class BarrelRoll {
 	static {
 		MethodHandle isRolling = null;
 		MethodHandle getRoll = null;
-		if (FabricLoader.getInstance().isModLoaded("do_a_barrel_roll")) {
+		if (ModList.get().isLoaded("do_a_barrel_roll")) {
 			try {
 				Class<?> api = Class.forName("nl.enjarai.doabarrelroll.api.RollEntity");
 				MethodHandles.Lookup lookup = MethodHandles.publicLookup();

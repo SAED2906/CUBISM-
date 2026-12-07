@@ -1,7 +1,9 @@
 {
   "type": "minecraft:smelting",
   "category": "misc",
-  "ingredient": "cubism:raw_hematite",
+  "ingredient": {
+    "item": "cubism:raw_hematite"
+  },
   "result": {
     "id": "minecraft:iron_ingot"
   },

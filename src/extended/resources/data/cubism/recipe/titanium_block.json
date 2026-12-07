@@ -6,7 +6,9 @@
     "TTT"
   ],
   "key": {
-    "T": "cubism:titanium_ingot"
+    "T": {
+      "item": "cubism:titanium_ingot"
+    }
   },
   "result": {
     "id": "cubism:titanium_block"

@@ -23,7 +23,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.core.BlockPos;
 import org.jspecify.annotations.Nullable;
@@ -34,10 +34,10 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 public final class EndPillarRenderer {
-	private static final Identifier SHADER = Identifier.fromNamespaceAndPath("cubism", "core/end_pillar");
+	private static final ResourceLocation SHADER = ResourceLocation.fromNamespaceAndPath("cubism", "core/end_pillar");
 	private static final RenderPipeline PIPELINE = RenderPipelines.register(
 		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/end_pillar"))
+			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/end_pillar"))
 			.withVertexShader(SHADER).withFragmentShader(SHADER)
 			.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
 			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
@@ -150,7 +150,7 @@ public final class EndPillarRenderer {
 			try (var mesh = vertices.buildOrThrow()) {
 				String name = material.name().toLowerCase(java.util.Locale.ROOT);
 				var texture = Minecraft.getInstance().getTextureManager().getTexture(
-					Identifier.withDefaultNamespace("textures/block/" + name + ".png"));
+					ResourceLocation.withDefaultNamespace("textures/block/" + name + ".png"));
 				return new Mesh(texture, RenderSystem.getDevice().createBuffer(() -> "End pillars " + name, GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer()),
 					mesh.drawState().vertexCount());
 			}

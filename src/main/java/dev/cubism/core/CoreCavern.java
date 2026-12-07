@@ -1,15 +1,14 @@
 package dev.cubism.core;
 
-import com.mojang.serialization.MapCodec;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import dev.cubism.cube.SeamLayout;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.feature.Feature;
 
 /**
@@ -19,8 +18,10 @@ import net.minecraft.world.level.levelgen.feature.Feature;
  * air next to it starts with heavy cores grown. Each cube position is written by the face that owns it, and the air
  * is read in the frame of that face, so air across a diagonal is not seen by the owner of an edge block.
  */
-public record CoreCavern() implements Feature {
-	public static final MapCodec<CoreCavern> CODEC = MapCodec.unit(CoreCavern::new);
+public final class CoreCavern extends Feature<NoneFeatureConfiguration> {
+	public CoreCavern() {
+		super(NoneFeatureConfiguration.CODEC);
+	}
 
 	/**
 	 * The cube face is the second block of the vanilla bedrock band, and the vanilla rule scatters the rest of the band
@@ -53,12 +54,10 @@ public record CoreCavern() implements Feature {
 	private static final int EDGE_REACH = 3;
 
 	@Override
-	public MapCodec<CoreCavern> codec() {
-		return CODEC;
-	}
-
-	@Override
-	public boolean place(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin) {
+	public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> context) {
+		var level = context.level();
+		var random = context.random();
+		var origin = context.origin();
 		SeamLayout layout = SeamLayout.of(level.getLevel());
 		if (layout == null || layout.nether || layout.isCompanion() || !layout.inRegion(origin.getX(), origin.getZ())) {
 			return false;
@@ -73,7 +72,7 @@ public record CoreCavern() implements Feature {
 
 		BlockState bedrock = Blocks.BEDROCK.defaultBlockState();
 		BlockState air = Blocks.AIR.defaultBlockState();
-		BlockState budding = CoreBlocks.BUDDING_BEDROCK.defaultBlockState();
+		BlockState budding = CoreBlocks.BUDDING_BEDROCK.get().defaultBlockState();
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		boolean placed = false;
 		List<int[]> buddingPositions = new ArrayList<>();

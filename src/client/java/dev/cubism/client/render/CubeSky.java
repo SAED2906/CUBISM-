@@ -28,7 +28,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributes;
@@ -61,8 +61,8 @@ public final class CubeSky {
 	private static final int TABLE_SIZE = 96;
 
 	private static final RenderPipeline.Snippet SNIPPET = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-		.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/extended_air"))
-		.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/extended_air"))
+		.withVertexShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/extended_air"))
+		.withFragmentShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/extended_air"))
 		.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
 		.withVertexBinding(0, DefaultVertexFormat.POSITION)
 		.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
@@ -71,7 +71,7 @@ public final class CubeSky {
 	/** Black space under the stars. */
 	private static final RenderPipeline SPACE = RenderPipelines.register(
 		RenderPipeline.builder(SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/space"))
+			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/space"))
 			.withShaderDefine("SPACE")
 			.withColorTargetState(ColorTargetState.DEFAULT)
 			.build()
@@ -79,14 +79,14 @@ public final class CubeSky {
 	/** The air over the stars. Its alpha is how much of the starlight the air hides. */
 	private static final RenderPipeline AIR = RenderPipelines.register(
 		RenderPipeline.builder(SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/air"))
+			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/air"))
 			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
 			.build()
 	);
 
 	private static final RenderPipeline SUN_GLOW = RenderPipelines.register(
 		RenderPipeline.builder(SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/sun_glow"))
+			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/sun_glow"))
 			.withShaderDefine("SUN_GLOW")
 			.withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
 			.build()

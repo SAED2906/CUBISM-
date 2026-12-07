@@ -13,7 +13,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.cubism.cube.PlanetDefinition;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.ARGB;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -24,10 +24,10 @@ import org.jspecify.annotations.Nullable;
 final class PlanetRings {
 	private static final int SIDES = 128;
 	private static final int VERTICES = SIDES * 6;
-	private static final Identifier SHADER = Identifier.fromNamespaceAndPath("cubism", "core/planet_rings");
+	private static final ResourceLocation SHADER = ResourceLocation.fromNamespaceAndPath("cubism", "core/planet_rings");
 	private static final RenderPipeline PIPELINE = RenderPipelines.register(
 		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/planet_rings"))
+			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/planet_rings"))
 			.withVertexShader(SHADER)
 			.withFragmentShader(SHADER)
 			.withVertexBinding(0, DefaultVertexFormat.POSITION)

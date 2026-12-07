@@ -25,7 +25,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 
@@ -212,7 +212,7 @@ public final class SeamLayout {
 		return this.celestialWorld;
 	}
 
-	public SeamLayout orbitParent(Identifier id) {
+	public SeamLayout orbitParent(ResourceLocation id) {
 		if (id.equals(this.gridId())) {
 			return this;
 		}
@@ -249,8 +249,8 @@ public final class SeamLayout {
 		return this;
 	}
 
-	public Identifier gridId() {
-		return this.celestialWorld == null ? Level.OVERWORLD.identifier() : this.celestialWorld.id();
+	public ResourceLocation gridId() {
+		return this.celestialWorld == null ? Level.OVERWORLD.location() : this.celestialWorld.id();
 	}
 
 	public CelestialPose pose(double ticks) {
@@ -272,20 +272,15 @@ public final class SeamLayout {
 		return pose;
 	}
 
-	private net.minecraft.world.clock.@Nullable ClockInstance solarClock() {
-		Level level = this.systemRoot().solarLevel;
-		return level == null ? null : level.dimensionType().defaultClock().map(level.clockManager()::getInstance).orElse(null);
-	}
-
 	public double solarTicks(double ticks) {
 		Level level = this.systemRoot().solarLevel;
-		var clock = this.solarClock();
-		return clock == null || level == null ? ticks : clock.totalTicks() + (ticks - level.getGameTime()) * this.solarRate();
+		return level == null ? ticks : level.getDayTime() + (ticks - level.getGameTime()) * this.solarRate();
 	}
 
 	private double solarRate() {
-		var clock = this.solarClock();
-		return clock == null ? 1.0 : clock.isPaused() ? 0.0 : clock.rate();
+		Level level = this.systemRoot().solarLevel;
+		return level instanceof ServerLevel server
+			&& !server.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DAYLIGHT) ? 0.0 : 1.0;
 	}
 
 	/** The cube's default world clock controls Earth rotation and its local day. */

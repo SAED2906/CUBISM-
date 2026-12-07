@@ -3,14 +3,14 @@ package dev.cubism.cube;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.ExtraCodecs;
 
 import java.util.Optional;
 
 /** Data-pack settings. The resource location of the file supplies the planet's stable ID. */
 public record PlanetDefinition(int slot, int radius, int rounding, double polarScale, Orbit orbit, double gravity, double gravityRange,
-	Identifier noiseSettings, JsonElement biomeSource, Optional<Atmosphere> atmosphere, Optional<PlanetTerrain> terrain, Optional<Rings> rings) {
+	ResourceLocation noiseSettings, JsonElement biomeSource, Optional<Atmosphere> atmosphere, Optional<PlanetTerrain> terrain, Optional<Rings> rings) {
 	public static final int MAX_PLANETS = 33;
 
 	public static final Codec<PlanetDefinition> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -21,7 +21,7 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 		Orbit.CODEC.fieldOf("orbit").forGetter(PlanetDefinition::orbit),
 		Codec.doubleRange(0.0, 8.0).optionalFieldOf("gravity", 1.0).forGetter(PlanetDefinition::gravity),
 		Codec.doubleRange(512.0, 3_000_000.0).optionalFieldOf("gravity_range", 2048.0).forGetter(PlanetDefinition::gravityRange),
-		Identifier.CODEC.fieldOf("noise_settings").forGetter(PlanetDefinition::noiseSettings),
+		ResourceLocation.CODEC.fieldOf("noise_settings").forGetter(PlanetDefinition::noiseSettings),
 		ExtraCodecs.JSON.fieldOf("biome_source").forGetter(PlanetDefinition::biomeSource),
 		Atmosphere.CODEC.optionalFieldOf("atmosphere").forGetter(PlanetDefinition::atmosphere),
 		PlanetTerrain.CODEC.optionalFieldOf("terrain").forGetter(PlanetDefinition::terrain),
@@ -32,12 +32,12 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 		return 12_000_000 + 500_000 * this.slot;
 	}
 
-	public record Orbit(Identifier parent, double radius, double earthOrbitScale, int period, double phase,
+	public record Orbit(ResourceLocation parent, double radius, double earthOrbitScale, int period, double phase,
 		double inclination, int rotationPeriod, double eccentricity) {
-		public static final Identifier SUN = Identifier.withDefaultNamespace("sun");
-		public static final Identifier EARTH = Identifier.withDefaultNamespace("overworld");
+		public static final ResourceLocation SUN = ResourceLocation.withDefaultNamespace("sun");
+		public static final ResourceLocation EARTH = ResourceLocation.withDefaultNamespace("overworld");
 		public static final Codec<Orbit> CODEC = RecordCodecBuilder.create(i -> i.group(
-			Identifier.CODEC.optionalFieldOf("parent", SUN).forGetter(Orbit::parent),
+			ResourceLocation.CODEC.optionalFieldOf("parent", SUN).forGetter(Orbit::parent),
 			Codec.doubleRange(0, 3_000_000).optionalFieldOf("radius", 0.0).forGetter(Orbit::radius),
 			Codec.doubleRange(0, 4).optionalFieldOf("earth_orbit_scale", 0.0).forGetter(Orbit::earthOrbitScale),
 			Codec.intRange(1_200, Integer.MAX_VALUE).fieldOf("period_ticks").forGetter(Orbit::period),

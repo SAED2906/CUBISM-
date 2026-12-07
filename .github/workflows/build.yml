@@ -12,18 +12,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 25
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Package Extended against Coolpick's original Cubism
-        run: |
-          upstream_version="$(sed -n 's/^upstream_version=//p' gradle.properties)"
-          curl --fail --location --retry 2 --max-time 45 \
-            "https://github.com/CoolpickB/Cubism/releases/download/v${upstream_version}/cubism-${upstream_version}.jar" -o "$RUNNER_TEMP/cubism.jar"
-          extended_version="$(sed -n 's/^extended_version=//p' gradle.properties)"
-          ./gradlew build packageExtended -Pcubism.upstreamJar="$RUNNER_TEMP/cubism.jar"
-          mkdir -p dist
-          cp "build/libs/cubism-extended-${extended_version}.jar" dist/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cubism-extended
-          path: dist/
+      - name: Build the combined NeoForge mod
+        run: ./gradlew build

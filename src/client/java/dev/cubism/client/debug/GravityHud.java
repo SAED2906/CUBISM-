@@ -7,16 +7,18 @@ import dev.cubism.cube.CubeGravity;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.gravity.GravityLock;
 import dev.cubism.seam.SeamCrossing;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.commands.Commands;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.common.NeoForge;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -35,22 +37,22 @@ public final class GravityHud {
 
 	private GravityHud() {}
 
-	public static void register() {
-		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
-			Identifier.fromNamespaceAndPath("cubism", "gravity_debug"), GravityHud::extract);
-		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
-			ClientCommands.literal("cubegravity").executes(context -> {
+	public static void register(IEventBus bus) {
+		bus.addListener((RegisterGuiLayersEvent event) -> event.registerBelow(VanillaGuiLayers.CHAT,
+			ResourceLocation.fromNamespaceAndPath("cubism", "gravity_debug"), GravityHud::extract));
+		NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent event) -> event.getDispatcher().register(
+			Commands.literal("cubegravity").executes(context -> {
 				visible = !visible;
 				return 1;
-			}).then(ClientCommands.literal("atmosphere").executes(context -> {
+			}).then(Commands.literal("atmosphere").executes(context -> {
 				CubeSky.setAtmosphereVisible(!CubeSky.atmosphereVisible());
-				context.getSource().sendFeedback(Component.literal(CubeSky.atmosphereVisible()
-					? "Cubism atmosphere enabled" : "Vanilla sky rendering enabled"));
+				context.getSource().sendSuccess(() -> Component.literal(CubeSky.atmosphereVisible()
+					? "Cubism atmosphere enabled" : "Vanilla sky rendering enabled"), false);
 				return 1;
-			})).then(ClientCommands.literal("meshes").executes(context -> {
+			})).then(Commands.literal("meshes").executes(context -> {
 				CubeSky.setPlanetMeshesVisible(!CubeSky.planetMeshesVisible());
-				context.getSource().sendFeedback(Component.literal(CubeSky.planetMeshesVisible()
-					? "Coarse sky meshes enabled" : "Coarse sky meshes hidden"));
+				context.getSource().sendSuccess(() -> Component.literal(CubeSky.planetMeshesVisible()
+					? "Coarse sky meshes enabled" : "Coarse sky meshes hidden"), false);
 				return 1;
 			}))));
 	}
@@ -139,7 +141,7 @@ public final class GravityHud {
 		return distance >= body.fadeStart() ? "fading" : "radial";
 	}
 
-	private static void extract(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
+	private static void extract(GuiGraphics graphics, DeltaTracker tickCounter) {
 		if (!visible || lines.isEmpty()) {
 			return;
 		}
@@ -151,7 +153,7 @@ public final class GravityHud {
 		graphics.fill(6, 6, width + 18, 18 + lines.size() * 11, 0xDA101822);
 		int y = 12;
 		for (Line line : lines) {
-			graphics.text(font, line.text(), 12, y, line.color());
+			graphics.drawString(font, line.text(), 12, y, line.color());
 			y += 11;
 		}
 	}

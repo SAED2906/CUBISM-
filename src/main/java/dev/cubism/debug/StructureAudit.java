@@ -2,7 +2,8 @@ package dev.cubism.debug;
 
 import dev.cubism.worldgen.structure.SeamFold;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import net.fabricmc.loader.api.FabricLoader;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.fml.loading.FMLEnvironment;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
@@ -38,7 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Collects only in a development environment.
  */
 public final class StructureAudit {
-	public static final boolean ENABLED = FabricLoader.getInstance().isDevelopmentEnvironment();
+	public static final boolean ENABLED = !FMLEnvironment.production;
 
 	/** Pieces by structure, name and box. A folded copy of a piece adds to the entry of its source. */
 	private static final Map<String, Piece> PIECES = new ConcurrentHashMap<>();
@@ -261,7 +262,7 @@ public final class StructureAudit {
 	/** Writes the report to {@code debug/structure-audit.txt} and sends its structure lines to the source. */
 	public static int print(CommandSourceStack source) {
 		List<String> lines = report(SeamLayout.of(source.getServer().overworld()));
-		Path file = FabricLoader.getInstance().getGameDir().resolve("debug").resolve("structure-audit.txt");
+		Path file = FMLPaths.GAMEDIR.get().resolve("debug").resolve("structure-audit.txt");
 		try {
 			Files.createDirectories(file.getParent());
 			Files.write(file, lines, StandardCharsets.UTF_8);

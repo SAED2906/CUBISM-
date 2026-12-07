@@ -5,7 +5,9 @@
     "DD"
   ],
   "key": {
-    "D": "cubism:moon_dust"
+    "D": {
+      "item": "cubism:moon_dust"
+    }
   },
   "result": {
     "id": "cubism:lunar_bricks",

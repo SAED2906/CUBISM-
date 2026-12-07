@@ -4,21 +4,21 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
 import javax.imageio.ImageIO;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 /** Body-fixed Mars palette and terrain shared by world generation and both render distances. */
 public final class MarsTerrain {
-	public static final Identifier ID = Identifier.fromNamespaceAndPath("cubism", "mars");
+	public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("cubism", "mars");
 	private static final int[][] ROTATIONS = Arrays.stream(SeamLayout.FACES).map(SeamLayout::rotation).toArray(int[][]::new);
 
 	public enum Region {
 		DUNES("martian_dunes"), BASALT("martian_basalt_plains"), POLAR("martian_polar_desert");
 
-		public final Identifier biome;
+		public final ResourceLocation biome;
 
 		Region(String name) {
-			this.biome = Identifier.fromNamespaceAndPath("cubism", name);
+			this.biome = ResourceLocation.fromNamespaceAndPath("cubism", name);
 		}
 	}
 

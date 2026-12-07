@@ -5,7 +5,9 @@
     "SS"
   ],
   "key": {
-    "S": "cubism:martian_sand"
+    "S": {
+      "item": "cubism:martian_sand"
+    }
   },
   "result": {
     "id": "cubism:martian_sandstone",

@@ -1,21 +1,19 @@
 package dev.cubism.cube;
 
 import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
-import dev.cubism.CubismMod;
 import dev.cubism.network.CubeNetworking;
 import java.util.Locale;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraft.world.level.saveddata.SavedDataType;
 
 /** The Moon's persisted clock, shared with every observer. Changing speed reanchors the clock at its current phase. */
 public final class MoonOrbit extends SavedData {
@@ -32,15 +30,12 @@ public final class MoonOrbit extends SavedData {
 		}
 	}
 
-	private static final Codec<Clock> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-		Codec.LONG.fieldOf("anchor_tick").forGetter(Clock::anchorTick),
-		Codec.DOUBLE.fieldOf("phase_ticks").forGetter(Clock::phaseTicks),
-		Codec.doubleRange(0.0, MAX_SPEED).fieldOf("speed").forGetter(Clock::speed)
-	).apply(instance, Clock::new));
-
-	private static final SavedDataType<MoonOrbit> TYPE = new SavedDataType<>(
-		Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "moon_orbit"),
-		() -> new MoonOrbit(Clock.DEFAULT), CODEC.xmap(MoonOrbit::new, data -> data.clock), DataFixTypes.SAVED_DATA_COMMAND_STORAGE
+	private static final String DATA_NAME = "cubism_moon_orbit";
+	private static final SavedData.Factory<MoonOrbit> FACTORY = new SavedData.Factory<>(
+		() -> new MoonOrbit(Clock.DEFAULT), (tag, registries) ->
+			new MoonOrbit(new Clock(tag.getLong("anchor_tick"), tag.getDouble("phase_ticks"),
+				tag.contains("speed") ? Math.clamp(tag.getDouble("speed"), 0.0, MAX_SPEED) : 1.0)),
+		DataFixTypes.SAVED_DATA_COMMAND_STORAGE
 	);
 	private Clock clock;
 
@@ -48,19 +43,28 @@ public final class MoonOrbit extends SavedData {
 		this.clock = clock;
 	}
 
+	@Override
+	public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+		tag.putLong("anchor_tick", clock.anchorTick());
+		tag.putDouble("phase_ticks", clock.phaseTicks());
+		tag.putDouble("speed", clock.speed());
+		return tag;
+	}
+
 	public static void register() {
-		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+		NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
+			var server = event.getServer();
 			ServerLevel overworld = server.overworld();
 			SeamLayout root = SeamLayout.of(overworld);
 			if (root != null) {
-				root.setMoonClock(overworld.getDataStorage().computeIfAbsent(TYPE).clock);
+				root.setMoonClock(overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME).clock);
 			}
 		});
-		CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> dispatcher.register(
+		NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> event.getDispatcher().register(
 			Commands.literal("moonorbit").then(Commands.literal("speed")
 				.executes(context -> speed(context.getSource(), null))
 				.then(Commands.argument("multiplier", DoubleArgumentType.doubleArg(0.0, MAX_SPEED))
-					.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+					.requires(source -> source.hasPermission(2))
 					.executes(context -> speed(context.getSource(), DoubleArgumentType.getDouble(context, "multiplier")))))));
 	}
 
@@ -71,7 +75,7 @@ public final class MoonOrbit extends SavedData {
 			source.sendFailure(Component.literal("Moon orbit is available in a Cubism overworld."));
 			return 0;
 		}
-		MoonOrbit data = overworld.getDataStorage().computeIfAbsent(TYPE);
+		MoonOrbit data = overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
 		if (multiplier != null) {
 			data.clock = data.clock.withSpeed(overworld.getGameTime(), multiplier);
 			data.setDirty();

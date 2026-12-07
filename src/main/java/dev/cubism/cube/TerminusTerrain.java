@@ -1,7 +1,7 @@
 package dev.cubism.cube;
 
 import java.util.EnumSet;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -13,7 +13,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 
 /** One warped climate field drives the biome bands, relief, fluids and orbital colors of Terminus. */
 public final class TerminusTerrain {
-	public static final Identifier ID = Identifier.fromNamespaceAndPath("cubism", "terminus");
+	public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("cubism", "terminus");
 	private static final int MAX_HEIGHT = 38;
 	private static final int WATER_LEVEL = 0;
 	private static final int LAVA_LEVEL = -5;

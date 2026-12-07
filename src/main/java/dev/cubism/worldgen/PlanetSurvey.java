@@ -1,6 +1,7 @@
 package dev.cubism.worldgen;
 
-import com.mojang.serialization.Codec;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.IceShelfTerrain;
 import dev.cubism.cube.HollowTerrain;
@@ -8,13 +9,12 @@ import dev.cubism.cube.TerminusTerrain;
 import dev.cubism.cube.MarsTerrain;
 import net.minecraft.core.registries.BuiltInRegistries;
 import dev.cubism.network.CubeNetworking;
-import java.nio.ByteBuffer;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.Level;
@@ -24,42 +24,41 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraft.world.level.saveddata.SavedDataType;
 
 /** Surface samples from real chunks, in the same body-local lattice as the generator's planet map. */
 public final class PlanetSurvey extends SavedData {
-	private static final Codec<Map<Identifier, ByteBuffer>> CODEC = Codec.unboundedMap(Identifier.CODEC, Codec.BYTE_BUFFER);
-	private static final SavedDataType<PlanetSurvey> TYPE = new SavedDataType<>(
-		Identifier.fromNamespaceAndPath("cubism", "planet_survey"), PlanetSurvey::new,
-		CODEC.xmap(PlanetSurvey::new, PlanetSurvey::encode), DataFixTypes.SAVED_DATA_COMMAND_STORAGE
+	private static final SavedData.Factory<PlanetSurvey> FACTORY = new SavedData.Factory<>(
+		PlanetSurvey::new, PlanetSurvey::load, DataFixTypes.SAVED_DATA_COMMAND_STORAGE
 	);
-	private final Map<Identifier, byte[]> maps = new HashMap<>();
-	private final Map<Identifier, BitSet> dirty = new HashMap<>();
+	private final Map<ResourceLocation, byte[]> maps = new HashMap<>();
+	private final Map<ResourceLocation, BitSet> dirty = new HashMap<>();
 
 	private PlanetSurvey() {}
 
-	private PlanetSurvey(Map<Identifier, ByteBuffer> saved) {
-		saved.forEach((id, samples) -> {
-			ByteBuffer input = samples.duplicate();
-			if (input.remaining() == PlanetMap.MAP_BYTES) {
-				byte[] map = new byte[PlanetMap.MAP_BYTES];
-				input.get(map);
-				this.maps.put(id, map);
-			}
-		});
+	private static PlanetSurvey load(CompoundTag tag, HolderLookup.Provider registries) {
+		var survey = new PlanetSurvey();
+		CompoundTag saved = tag.getCompound("maps");
+		for (String name : saved.getAllKeys()) {
+			ResourceLocation id = ResourceLocation.tryParse(name);
+			byte[] data = saved.getByteArray(name);
+			if (id != null && data.length == PlanetMap.MAP_BYTES) survey.maps.put(id, data);
+		}
+		return survey;
 	}
 
-	private Map<Identifier, ByteBuffer> encode() {
-		Map<Identifier, ByteBuffer> saved = new HashMap<>();
-		this.maps.forEach((id, samples) -> saved.put(id, ByteBuffer.wrap(samples.clone())));
-		return saved;
+	@Override
+	public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+		var saved = new CompoundTag();
+		this.maps.forEach((id, samples) -> saved.putByteArray(id.toString(), samples));
+		tag.put("maps", saved);
+		return tag;
 	}
 
 	private static PlanetSurvey get(ServerLevel level) {
-		return level.getDataStorage().computeIfAbsent(TYPE);
+		return level.getDataStorage().computeIfAbsent(FACTORY, "cubism_planet_survey");
 	}
 
-	public static byte[] snapshot(ServerLevel level, Identifier id, byte[] baseline) {
+	public static byte[] snapshot(ServerLevel level, ResourceLocation id, byte[] baseline) {
 		byte[] override = get(level).maps.get(id);
 		if (override == null) {
 			return baseline;
@@ -164,7 +163,7 @@ public final class PlanetSurvey extends SavedData {
 		var surface = chunk.getBlockState(pos);
 		boolean lunarSurface = MoonDust.MOON.equals(grid.gridId()) && (MoonDust.isDust(surface) || surface.is(Blocks.END_STONE));
 		boolean martianSand = MarsTerrain.isMars(grid)
-			&& BuiltInRegistries.BLOCK.getKey(surface.getBlock()).equals(Identifier.fromNamespaceAndPath("cubism", "martian_sand"));
+			&& BuiltInRegistries.BLOCK.getKey(surface.getBlock()).equals(ResourceLocation.fromNamespaceAndPath("cubism", "martian_sand"));
 		int rgb = martianSand ? MarsTerrain.color(face, x - grid.offsetX(face), z, grid.radius)
 			: lunarSurface ? LunarSurface.orbitalColor(LunarSurface.light(grid, x, z))
 			: MoonDust.isDust(surface) ? MoonDust.mapColor(biome, x, z)
@@ -178,7 +177,7 @@ public final class PlanetSurvey extends SavedData {
 			: color.col;
 		byte flags = (byte) (PlanetMap.SURVEYED | (cold ? 1 : 0));
 		int index = (face * PlanetMap.NODES + u) * PlanetMap.NODES + v;
-		Identifier id = grid.gridId();
+		ResourceLocation id = grid.gridId();
 		byte[] map = this.maps.computeIfAbsent(id, key -> new byte[PlanetMap.MAP_BYTES]);
 		int offset = index * PlanetMap.BYTES_PER_NODE;
 		if (map[offset] == (byte) (height >> 8) && map[offset + 1] == (byte) height && map[offset + 2] == (byte) (rgb >> 16)
@@ -210,8 +209,8 @@ public final class PlanetSurvey extends SavedData {
 			CubeNetworking.PlanetPatchPayload payload = new CubeNetworking.PlanetPatchPayload(id, changes.array());
 			// All connected clients hold the Overworld map, including players returning from the Nether.
 			for (var player : level.getServer().getPlayerList().getPlayers()) {
-				if (ServerPlayNetworking.canSend(player, CubeNetworking.PlanetPatchPayload.TYPE)) {
-					ServerPlayNetworking.send(player, payload);
+				if (CubeNetworking.canSend(player, CubeNetworking.PlanetPatchPayload.TYPE)) {
+					PacketDistributor.sendToPlayer(player, payload);
 				}
 			}
 		});

@@ -211,7 +211,7 @@ public abstract class StructureMixin {
 
 	private static StructureStart cubism$audit(Holder<Structure> structure, StructureStart result) {
 		if (StructureAudit.ENABLED) {
-			StructureAudit.start(structure.unwrapKey().map(key -> key.identifier().toString()).orElse("?"), !result.isValid());
+			StructureAudit.start(structure.unwrapKey().map(key -> key.location().toString()).orElse("?"), !result.isValid());
 		}
 		return result;
 	}

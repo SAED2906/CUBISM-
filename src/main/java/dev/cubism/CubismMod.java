@@ -1,6 +1,16 @@
 package dev.cubism;
 
 import dev.cubism.core.CoreBlocks;
+import dev.cubism.extended.CubismExtended;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import dev.cubism.cube.CelestialTravel;
 import dev.cubism.core.CoreCavern;
 import dev.cubism.cube.CubePlanetMath;
@@ -11,19 +21,13 @@ import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamLight;
 import dev.cubism.seam.SeamTrackingView;
 import dev.cubism.worldgen.CubePregen;
-import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
-import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import dev.cubism.debug.StructureAudit;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.Registry;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -35,41 +39,42 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 
-public class CubismMod implements ModInitializer {
+@Mod(CubismMod.MOD_ID)
+public class CubismMod {
 	public static final String MOD_ID = "cubism";
 	private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
 	public static final ResourceKey<WorldPreset> CUBE_PRESET = ResourceKey.create(
 		Registries.WORLD_PRESET,
-		Identifier.fromNamespaceAndPath(MOD_ID, "cube")
+		ResourceLocation.fromNamespaceAndPath(MOD_ID, "cube")
 	);
 
 	public static final ResourceKey<DimensionType> CUBE_OVERWORLD_TYPE = ResourceKey.create(
 		Registries.DIMENSION_TYPE,
-		Identifier.fromNamespaceAndPath(MOD_ID, "cube_overworld")
+		ResourceLocation.fromNamespaceAndPath(MOD_ID, "cube_overworld")
 	);
 
 	/** The type of a cube overworld whose column reaches down to {@code minY}, see {@link CubePlanetMath#columnMinY}. */
 	public static ResourceKey<DimensionType> cubeOverworldType(int minY) {
 		return minY == CubePlanetMath.COLUMN_MIN_Y
 			? CUBE_OVERWORLD_TYPE
-			: ResourceKey.create(Registries.DIMENSION_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "cube_overworld_" + -minY));
+			: ResourceKey.create(Registries.DIMENSION_TYPE, ResourceLocation.fromNamespaceAndPath(MOD_ID, "cube_overworld_" + -minY));
 	}
 
 	public static boolean isCubeOverworld(Holder<DimensionType> type) {
-		return type.unwrapKey().filter(key -> key.identifier().getNamespace().equals(MOD_ID) && key.identifier().getPath().startsWith("cube_overworld")).isPresent();
+		return type.unwrapKey().filter(key -> key.location().getNamespace().equals(MOD_ID) && key.location().getPath().startsWith("cube_overworld")).isPresent();
 	}
 
 	/** Noise settings that make a vanilla noise generator store the cube as six face regions joined by seams. */
 	public static final ResourceKey<NoiseGeneratorSettings> SEAM_SETTINGS = ResourceKey.create(
 		Registries.NOISE_SETTINGS,
-		Identifier.fromNamespaceAndPath(MOD_ID, "seam")
+		ResourceLocation.fromNamespaceAndPath(MOD_ID, "seam")
 	);
 
 	/** The vanilla Nether on the faces of a small core, see {@code SeamLayout#nether}. */
 	public static final ResourceKey<NoiseGeneratorSettings> NETHER_SEAM_SETTINGS = ResourceKey.create(
 		Registries.NOISE_SETTINGS,
-		Identifier.fromNamespaceAndPath(MOD_ID, "seam_nether")
+		ResourceLocation.fromNamespaceAndPath(MOD_ID, "seam_nether")
 	);
 
 	/** Keeps seam chunks loaded. It expires unless {@link SeamTrackingView#refreshTickets} runs again within its timeout. */
@@ -82,34 +87,34 @@ public class CubismMod implements ModInitializer {
 	/** Added to every biome. The feature acts only in the overworld cube. */
 	public static final ResourceKey<PlacedFeature> CORE_CAVERN = ResourceKey.create(
 		Registries.PLACED_FEATURE,
-		Identifier.fromNamespaceAndPath(MOD_ID, "core_cavern")
+		ResourceLocation.fromNamespaceAndPath(MOD_ID, "core_cavern")
 	);
 
-	@Override
-	public void onInitialize() {
-		Registry.register(BuiltInRegistries.TICKET_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "seam"), SEAM_TICKET);
-		Registry.register(BuiltInRegistries.TICKET_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "seam_simulation"), SEAM_SIMULATION_TICKET);
-		Registry.register(BuiltInRegistries.TICKET_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "pregen"), CubePregen.TICKET);
-		Registry.register(BuiltInRegistries.FEATURE_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "core_cavern"), CoreCavern.CODEC);
-		CoreBlocks.register();
-		BiomeModifications.addFeature(BiomeSelectors.all(), GenerationStep.Decoration.RAW_GENERATION, CORE_CAVERN);
+	public CubismMod(IEventBus bus) {
+		bus.addListener((RegisterEvent event) ->
+			event.register(Registries.FEATURE, helper ->
+				helper.register(ResourceLocation.fromNamespaceAndPath(MOD_ID, "core_cavern"), new CoreCavern())));
+		CoreBlocks.register(bus);
+		CubismExtended.register(bus);
 		ExtraItemSources.register();
-		GravityLock.register();
-		CubeNetworking.register();
+		GravityLock.register(bus);
+		CubeNetworking.register(bus);
 		if (StructureAudit.ENABLED) {
-			CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> dispatcher.register(
-				Commands.literal("cubeaudit").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+			NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> event.getDispatcher().register(
+				Commands.literal("cubeaudit").requires(source -> source.hasPermission(2))
 					.executes(command -> StructureAudit.print(command.getSource()))
 					.then(Commands.literal("reset").executes(command -> {
 						StructureAudit.reset();
 						return 1;
 					}))));
 		}
-		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
+		NeoForge.EVENT_BUS.addListener((ChunkEvent.Load event) -> {
+			if (!(event.getLevel() instanceof ServerLevel level) || !(event.getChunk() instanceof LevelChunk chunk)) return;
 			SeamLight.onChunkLoad(level, chunk);
 			dev.cubism.worldgen.PlanetSurvey.chunkLoaded(level, chunk);
 		});
-		ServerTickEvents.END_LEVEL_TICK.register(level -> {
+		NeoForge.EVENT_BUS.addListener((LevelTickEvent.Post event) -> {
+			if (!(event.getLevel() instanceof ServerLevel level)) return;
 			SeamCrossing.tick(level);
 			CelestialTravel.tick(level);
 			if (dev.cubism.cube.CelestialWorlds.SUN != null) {

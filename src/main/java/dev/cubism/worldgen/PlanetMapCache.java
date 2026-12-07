@@ -11,7 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Objects;
-import net.fabricmc.loader.api.FabricLoader;
+import net.neoforged.fml.ModList;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
@@ -32,8 +32,8 @@ record PlanetMapCache(Path file, String identity) {
 				return null;
 			}
 		}
-		String mods = FabricLoader.getInstance().getAllMods().stream()
-			.map(mod -> mod.getMetadata().getId() + '=' + mod.getMetadata().getVersion().getFriendlyString())
+		String mods = ModList.get().getMods().stream()
+			.map(mod -> mod.getModId() + '=' + mod.getVersion().toString())
 			.sorted().collect(java.util.stream.Collectors.joining(","));
 		String activePacks = String.join(",", server.getPackRepository().getSelectedIds());
 		var definition = layout.celestialDefinition();

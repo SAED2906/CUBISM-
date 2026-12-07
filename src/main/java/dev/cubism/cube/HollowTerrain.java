@@ -2,15 +2,15 @@ package dev.cubism.cube;
 
 import dev.cubism.gravity.GravityStone;
 import java.util.EnumSet;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 public final class HollowTerrain {
-	public static final Identifier ID = Identifier.fromNamespaceAndPath("cubism", "hollow");
-	public static final Identifier DRIFT = Identifier.fromNamespaceAndPath("cubism", "drift");
+	public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("cubism", "hollow");
+	public static final ResourceLocation DRIFT = ResourceLocation.fromNamespaceAndPath("cubism", "drift");
 	public static final int CELL = 8;
 	private static final int RELIEF = 12;
 

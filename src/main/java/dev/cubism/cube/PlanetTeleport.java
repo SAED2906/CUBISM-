@@ -2,15 +2,16 @@ package dev.cubism.cube;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.stream.Stream;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Pose;
@@ -22,35 +23,35 @@ import org.jspecify.annotations.Nullable;
 
 /** Teleports operators to the terrain grid, independently of the body's current position in space. */
 public final class PlanetTeleport {
-	private static final Identifier EARTH = Identifier.withDefaultNamespace("earth");
+	private static final ResourceLocation EARTH = ResourceLocation.withDefaultNamespace("earth");
 	private static final int[] LANDING_OFFSETS = {0, 4, -4, 8, -8};
 
 	private PlanetTeleport() {}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> dispatcher.register(
+		NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> event.getDispatcher().register(
 			Commands.literal("planet")
-				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-				.then(Commands.literal("tp").then(Commands.argument("destination", IdentifierArgument.id())
+				.requires(source -> source.hasPermission(2))
+				.then(Commands.literal("tp").then(Commands.argument("destination", ResourceLocationArgument.id())
 					.suggests((context, builder) -> {
 						SeamLayout root = SeamLayout.of(context.getSource().getServer().overworld());
 						return SharedSuggestionProvider.suggest(root == null ? Stream.empty()
 							: Stream.concat(Stream.of("earth"), root.grids().stream().map(PlanetTeleport::commandName)), builder);
 					})
-					.executes(context -> teleport(context.getSource(), IdentifierArgument.getId(context, "destination")))))));
+					.executes(context -> teleport(context.getSource(), ResourceLocationArgument.getId(context, "destination")))))));
 	}
 
 	private static String commandName(SeamLayout grid) {
-		Identifier id = grid.gridId();
+		ResourceLocation id = grid.gridId();
 		return id.getNamespace().equals("cubism") && !id.getPath().equals("earth") ? id.getPath() : id.toString();
 	}
 
-	private static @Nullable SeamLayout body(SeamLayout root, Identifier id) {
+	private static @Nullable SeamLayout body(SeamLayout root, ResourceLocation id) {
 		if (id.equals(EARTH) || id.equals(root.gridId())) {
 			return root;
 		}
-		Identifier cubismId = id.getNamespace().equals(Identifier.DEFAULT_NAMESPACE)
-			? Identifier.fromNamespaceAndPath("cubism", id.getPath()) : id;
+		ResourceLocation cubismId = id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)
+			? ResourceLocation.fromNamespaceAndPath("cubism", id.getPath()) : id;
 		for (SeamLayout grid : root.grids()) {
 			if (grid.gridId().equals(id)) {
 				return grid;
@@ -59,7 +60,7 @@ public final class PlanetTeleport {
 		return root.grids().stream().filter(grid -> grid.gridId().equals(cubismId)).findFirst().orElse(null);
 	}
 
-	private static int teleport(CommandSourceStack source, Identifier id) throws CommandSyntaxException {
+	private static int teleport(CommandSourceStack source, ResourceLocation id) throws CommandSyntaxException {
 		ServerPlayer player = source.getPlayerOrException();
 		ServerLevel level = source.getServer().overworld();
 		SeamLayout root = SeamLayout.of(level);

@@ -15,19 +15,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
 final class SolarView {
-	private static final Identifier TEXTURE = Identifier.withDefaultNamespace("textures/environment/celestial/sun.png");
+	private static final ResourceLocation TEXTURE = ResourceLocation.withDefaultNamespace("textures/environment/celestial/sun.png");
 	private static final RenderPipeline PIPELINE = RenderPipelines.register(
 		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/solar_cube"))
-			.withVertexShader(Identifier.fromNamespaceAndPath("cubism", "core/solar_cube"))
-			.withFragmentShader(Identifier.fromNamespaceAndPath("cubism", "core/solar_cube"))
+			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/solar_cube"))
+			.withVertexShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/solar_cube"))
+			.withFragmentShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/solar_cube"))
 			.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
 			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)

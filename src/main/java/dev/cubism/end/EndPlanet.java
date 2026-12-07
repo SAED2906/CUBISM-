@@ -1,12 +1,13 @@
 package dev.cubism.end;
 
 import dev.cubism.cube.SeamLayout;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.advancements.triggers.CriteriaTriggers;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.datafix.DataFixTypes;
@@ -20,10 +21,10 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 public final class EndPlanet {
-	public static final Identifier ID = Identifier.fromNamespaceAndPath("cubism", "end");
+	public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("cubism", "end");
 	private static final String VISITED = "cubism.end_planet_visited";
 	private static final SavedDataType<EnderDragonFight> FIGHT = new SavedDataType<>(
-		Identifier.fromNamespaceAndPath("cubism", "end_planet_fight"), EnderDragonFight::createDefault,
+		ResourceLocation.fromNamespaceAndPath("cubism", "end_planet_fight"), EnderDragonFight::createDefault,
 		EnderDragonFight.CODEC, DataFixTypes.SAVED_DATA_ENDER_DRAGON_FIGHT);
 
 	/** The encounter entities remain in the north chart while flying through the other wedges. */
@@ -36,7 +37,8 @@ public final class EndPlanet {
 	private EndPlanet() {}
 
 	public static void register() {
-		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+		NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
+			var server = event.getServer();
 			ServerLevel level = server.overworld();
 			SeamLayout grid = grid(level);
 			if (grid != null) {
@@ -45,7 +47,8 @@ public final class EndPlanet {
 				level.setDragonFight(fight);
 			}
 		});
-		ServerTickEvents.END_LEVEL_TICK.register(level -> {
+		NeoForge.EVENT_BUS.addListener((LevelTickEvent.Post event) -> {
+			if (!(event.getLevel() instanceof ServerLevel level)) return;
 			if (level.dimension() != Level.OVERWORLD || level.getDragonFight() == null) {
 				return;
 			}
