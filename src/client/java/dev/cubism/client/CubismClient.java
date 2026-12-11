@@ -25,10 +25,15 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import dev.cubism.client.render.MoonDustTint;
+import dev.cubism.worldgen.MoonDust;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
@@ -41,8 +46,20 @@ import net.minecraft.world.level.Level;
 
 @Mod(value = "cubism", dist = Dist.CLIENT)
 public class CubismClient {
+	private static final ResourceLocation MARTIAN_SAND = ResourceLocation.fromNamespaceAndPath("cubism", "martian_sand");
+	private static final MoonDustTint LUNAR_TINT = new MoonDustTint(false);
+	private static final MoonDustTint MARS_TINT = new MoonDustTint(true);
+
 	public CubismClient(IEventBus bus) {
 		GravityHud.register(bus);
+		bus.addListener((RegisterColorHandlersEvent.Block event) -> {
+			BuiltInRegistries.BLOCK.getOptional(MoonDust.ID).ifPresent(block -> event.register(LUNAR_TINT, block));
+			BuiltInRegistries.BLOCK.getOptional(MARTIAN_SAND).ifPresent(block -> event.register(MARS_TINT, block));
+		});
+		bus.addListener((RegisterColorHandlersEvent.Item event) -> {
+			BuiltInRegistries.ITEM.getOptional(MoonDust.ID).ifPresent(item -> event.register((stack, index) -> LUNAR_TINT.itemColor(), item));
+			BuiltInRegistries.ITEM.getOptional(MARTIAN_SAND).ifPresent(item -> event.register((stack, index) -> MARS_TINT.itemColor(), item));
+		});
 		bus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(this::onInitializeClient));
 	}
 	private void onInitializeClient() {

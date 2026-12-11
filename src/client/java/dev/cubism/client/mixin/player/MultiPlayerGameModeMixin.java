@@ -10,6 +10,7 @@ import dev.cubism.seam.ItemAim;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.prediction.PredictiveAction;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
@@ -21,13 +22,17 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(MultiPlayerGameMode.class)
 public abstract class MultiPlayerGameModeMixin {
+	@Shadow @Final private ClientPacketListener connection;
+
 	// The server reads the hit as an offset from the entity. A hit across a seam shows outside the region of the entity.
-	@ModifyExpressionValue(method = "interact", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/EntityHitResult;getLocation()Lnet/minecraft/world/phys/Vec3;"))
+	@ModifyExpressionValue(method = "interactAt", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/EntityHitResult;getLocation()Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$hitInEntityRegion(Vec3 location, @Local(argsOnly = true) Entity entity) {
 		SeamLayout layout = SeamLayout.of(entity);
 		return layout == null ? location : SeamInteraction.intoRegionOf(layout, location, entity.getX(), entity.getZ());
@@ -51,7 +56,7 @@ public abstract class MultiPlayerGameModeMixin {
 	/** The server aims the item from the eye of the camera, as the crosshair does. See {@link ItemAim}. */
 	@WrapOperation(method = "useItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;startPrediction(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/client/multiplayer/prediction/PredictiveAction;)V"))
 	private void cubism$sendItemEye(MultiPlayerGameMode gameMode, ClientLevel level, PredictiveAction prediction, Operation<Void> original, @Local(argsOnly = true) Player player) {
-		if (SeamLayout.of(level) == null || !NetworkRegistry.hasChannel(player.connection, CubeNetworking.ItemEyePayload.TYPE.id())) {
+		if (SeamLayout.of(level) == null || !NetworkRegistry.hasChannel(this.connection, CubeNetworking.ItemEyePayload.TYPE.id())) {
 			original.call(gameMode, level, prediction);
 			return;
 		}

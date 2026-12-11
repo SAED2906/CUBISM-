@@ -4,26 +4,26 @@ import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.MarsTerrain;
 import dev.cubism.worldgen.LunarSurface;
 import dev.cubism.worldgen.MoonDust;
-import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.client.color.block.BlockColor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
-import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class MoonDustTint implements BlockTintSource {
+public final class MoonDustTint implements BlockColor {
 	private final boolean martian;
 
 	public MoonDustTint(boolean martian) {
 		this.martian = martian;
 	}
-	@Override
-	public int color(BlockState state) {
+	public int itemColor() {
 		return this.martian ? 0xFFAA6345 : 0xFFFFFFFF;
 	}
 
 	@Override
-	public int colorInWorld(BlockState state, BlockAndTintGetter level, BlockPos pos) {
+	public int getColor(BlockState state, BlockAndTintGetter level, BlockPos pos, int tintIndex) {
+		if (pos == null) return this.itemColor();
 		var client = Minecraft.getInstance();
 		Level world = level instanceof Level real ? real : client == null ? null : client.level;
 		SeamLayout root = world == null ? SeamLayout.clientOverworld() : SeamLayout.of(world);
@@ -39,11 +39,6 @@ public final class MoonDustTint implements BlockTintSource {
 				}
 			}
 		}
-		return color(state);
-	}
-
-	@Override
-	public int colorAsTerrainParticle(BlockState state, BlockAndTintGetter level, BlockPos pos) {
-		return colorInWorld(state, level, pos);
+		return this.itemColor();
 	}
 }
