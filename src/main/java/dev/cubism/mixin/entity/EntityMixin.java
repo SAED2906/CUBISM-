@@ -16,7 +16,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -145,7 +145,7 @@ public abstract class EntityMixin implements GravityEntityAccess, dev.cubism.end
 	/** Boats do not step in vanilla. The ice of a frozen sea over a rounded edge stands in steps of a full block. */
 	@ModifyReturnValue(method = "maxUpStep", at = @At("RETURN"))
 	private float cubism$boatStepOnCurve(float step) {
-		return (Object) this instanceof AbstractBoat && this.cubism$onCurve() ? Math.max(step, 1.0F) : step;
+		return (Object) this instanceof Boat && this.cubism$onCurve() ? Math.max(step, 1.0F) : step;
 	}
 
 	@Inject(method = "move", at = @At("HEAD"))

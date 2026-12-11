@@ -1,4 +1,8 @@
 {
+  "block.cubism.sulfur": "Sulfur",
+  "block.cubism.potent_sulfur": "Potent Sulfur",
+  "block.cubism.cinnabar": "Cinnabar",
+  "biome.cubism.sulfur_caves": "Sulfur Caves",
   "generator.cubism.cube": "Cubism",
   "cubism.customize.title": "Customize Cubism",
   "cubism.customize.preview": "Cube Preview",

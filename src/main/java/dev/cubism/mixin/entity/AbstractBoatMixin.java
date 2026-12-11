@@ -6,7 +6,7 @@ import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -22,14 +22,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * to the edge pull, as for other entities. Without it, a boat that falls off an edge crosses the diagonal back and
  * forth.
  */
-@Mixin(AbstractBoat.class)
+@Mixin(Boat.class)
 public abstract class AbstractBoatMixin {
-	@Shadow private AbstractBoat.Status status;
+	@Shadow private Boat.Status status;
 
 	@Inject(method = "floatBoat", at = @At("TAIL"))
 	private void cubism$edgeGravity(CallbackInfo ci) {
-		AbstractBoat self = (AbstractBoat) (Object) this;
-		if (this.status != AbstractBoat.Status.IN_AIR) {
+		Boat self = (Boat) (Object) this;
+		if (this.status != Boat.Status.IN_AIR) {
 			return;
 		}
 		SeamLayout layout = SeamLayout.of(self);
@@ -49,8 +49,8 @@ public abstract class AbstractBoatMixin {
 	 * curve only the water over the middle of the boat counts; the higher step then lifts the boat as a water level.
 	 */
 	@Inject(method = "isUnderwater", at = @At("HEAD"), cancellable = true)
-	private void cubism$underwaterOnCurve(CallbackInfoReturnable<AbstractBoat.Status> cir) {
-		AbstractBoat self = (AbstractBoat) (Object) this;
+	private void cubism$underwaterOnCurve(CallbackInfoReturnable<Boat.Status> cir) {
+		Boat self = (Boat) (Object) this;
 		SeamLayout layout = SeamLayout.of(self);
 		if (layout == null || !layout.inRoundedEdgeBand(Mth.floor(self.getX()), Mth.floor(self.getZ()))) {
 			return;
@@ -59,7 +59,7 @@ public abstract class AbstractBoatMixin {
 		BlockPos pos = BlockPos.containing(self.getX(), box.maxY, self.getZ());
 		FluidState fluid = self.level().getFluidState(pos);
 		if (fluid.is(FluidTags.WATER) && box.maxY + 0.001 < pos.getY() + fluid.getHeight(self.level(), pos)) {
-			cir.setReturnValue(fluid.isSource() ? AbstractBoat.Status.UNDER_WATER : AbstractBoat.Status.UNDER_FLOWING_WATER);
+			cir.setReturnValue(fluid.isSource() ? Boat.Status.UNDER_WATER : Boat.Status.UNDER_FLOWING_WATER);
 		} else {
 			cir.setReturnValue(null);
 		}

@@ -1,6 +1,9 @@
 package dev.cubism.cube;
 
 import java.util.EnumSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.biome.Biome;
@@ -10,6 +13,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** One warped climate field drives the biome bands, relief, fluids and orbital colors of Terminus. */
 public final class TerminusTerrain {
@@ -17,6 +22,23 @@ public final class TerminusTerrain {
 	private static final int MAX_HEIGHT = 38;
 	private static final int WATER_LEVEL = 0;
 	private static final int LAVA_LEVEL = -5;
+
+	private static final DeferredRegister.Blocks MATERIALS = DeferredRegister.createBlocks("cubism");
+	private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("cubism");
+	private static final net.neoforged.neoforge.registries.DeferredBlock<Block> SULFUR = MATERIALS.registerSimpleBlock("sulfur",
+		net.minecraft.world.level.block.state.BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_YELLOW).strength(1.5F, 6.0F));
+	private static final net.neoforged.neoforge.registries.DeferredBlock<Block> POTENT_SULFUR = MATERIALS.registerSimpleBlock("potent_sulfur",
+		net.minecraft.world.level.block.state.BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_YELLOW).strength(1.5F, 6.0F));
+	private static final net.neoforged.neoforge.registries.DeferredBlock<Block> CINNABAR = MATERIALS.registerSimpleBlock("cinnabar",
+		net.minecraft.world.level.block.state.BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).strength(1.5F, 6.0F));
+
+	public static void register(IEventBus bus) {
+		ITEMS.registerSimpleBlockItem(SULFUR);
+		ITEMS.registerSimpleBlockItem(POTENT_SULFUR);
+		ITEMS.registerSimpleBlockItem(CINNABAR);
+		ITEMS.register(bus);
+		MATERIALS.register(bus);
+	}
 
 	private TerminusTerrain() {}
 
@@ -30,7 +52,7 @@ public final class TerminusTerrain {
 		PLAINS(Biomes.PLAINS, 0x719453),
 		FOREST(Biomes.FOREST, 0x537D49),
 		SAVANNA(Biomes.SAVANNA, 0xAF9B56),
-		SULFUR(Biomes.SULFUR_CAVES, 0xBD9D49),
+		SULFUR(ResourceKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath("cubism", "sulfur_caves")), 0xBD9D49),
 		WASTES(Biomes.NETHER_WASTES, 0x773B36);
 
 		public final ResourceKey<Biome> biome;
@@ -111,7 +133,7 @@ public final class TerminusTerrain {
 					return Blocks.AIR.defaultBlockState();
 				}
 				if (caveNoise > 0.45 && depth > 4 && depth < 22) {
-					return Blocks.POTENT_SULFUR.defaultBlockState();
+					return TerminusTerrain.POTENT_SULFUR.get().defaultBlockState();
 				}
 			}
 			if (heat < 0.20 && depth < 16) {
@@ -125,8 +147,8 @@ public final class TerminusTerrain {
 			}
 			if (heat > 0.66 && (depth < 4 || gorge > 0.18 && depth < 34)) {
 				if (rock < -0.28) return Blocks.CALCITE.defaultBlockState();
-				if (rock > 0.48 && depth > 2) return Blocks.CINNABAR.defaultBlockState();
-				return Blocks.SULFUR.defaultBlockState();
+				if (rock > 0.48 && depth > 2) return TerminusTerrain.CINNABAR.get().defaultBlockState();
+				return TerminusTerrain.SULFUR.get().defaultBlockState();
 			}
 			if (depth < 1) {
 				if (liquid != Integer.MIN_VALUE) return Blocks.GRAVEL.defaultBlockState();
@@ -173,7 +195,7 @@ public final class TerminusTerrain {
 					surface = sample(radius, cube[0], cube[1] - center, cube[2], seed);
 				}
 				int floor = layout.wedgeFloor(face, x - layout.offsetX(face), z);
-				for (int y = Math.max(floor, chunk.getMinY()); y <= Math.min(layout.surfaceY + MAX_HEIGHT, chunk.getMaxY() - 1); y++) {
+				for (int y = Math.max(floor, chunk.getMinBuildHeight()); y <= Math.min(layout.surfaceY + MAX_HEIGHT, chunk.getMaxBuildHeight() - 1); y++) {
 					layout.toCube(face, x, y, z, cube);
 					int cx = cube[0], cy = cube[1] - center, cz = cube[2];
 					double height = CubePlanetMath.roundedCubeDistance(cx, cy, cz, radius, round);

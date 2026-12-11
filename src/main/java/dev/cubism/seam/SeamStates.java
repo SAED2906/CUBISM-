@@ -14,6 +14,8 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
@@ -28,6 +30,33 @@ import org.jspecify.annotations.Nullable;
  * seam, and they do not pop it off by mistake.
  */
 public final class SeamStates {
+	/** Rotate about the centre of a block, including shapes that extend outside its bounds. */
+	public static VoxelShape rotateShape(VoxelShape shape, OctahedralGroup rotation) {
+		if (shape.isEmpty() || shape == Shapes.block() || rotation == OctahedralGroup.IDENTITY) {
+			return shape;
+		}
+		var east = rotation.rotate(Direction.EAST).getNormal();
+		var up = rotation.rotate(Direction.UP).getNormal();
+		var south = rotation.rotate(Direction.SOUTH).getNormal();
+		VoxelShape result = Shapes.empty();
+		for (AABB box : shape.toAabbs()) {
+			Vec3 min = rotateCorner(box.minX, box.minY, box.minZ, east, up, south);
+			Vec3 max = rotateCorner(box.maxX, box.maxY, box.maxZ, east, up, south);
+			result = Shapes.joinUnoptimized(result, Shapes.create(new AABB(min, max)), BooleanOp.OR);
+		}
+		return result.optimize();
+	}
+
+	private static Vec3 rotateCorner(double x, double y, double z, net.minecraft.core.Vec3i east, net.minecraft.core.Vec3i up,
+		net.minecraft.core.Vec3i south) {
+		double dx = x - 0.5;
+		double dy = y - 0.5;
+		double dz = z - 0.5;
+		return new Vec3(0.5 + dx * east.getX() + dy * up.getX() + dz * south.getX(),
+			0.5 + dx * east.getY() + dy * up.getY() + dz * south.getY(),
+			0.5 + dx * east.getZ() + dy * up.getZ() + dz * south.getZ());
+	}
+
 	private static final int FACES = SeamLayout.FACES.length;
 	@SuppressWarnings("unchecked")
 	private static final Map<BlockState, BlockState>[] TURNED = new Map[FACES * FACES];
@@ -66,7 +95,7 @@ public final class SeamStates {
 		BlockState turned = turnProperties(state, m);
 		if (turned != null) {
 			OctahedralGroup rotation = layout.blockRotation(fromFace, toFace);
-			VoxelShape expected = Shapes.rotate(shape(state), rotation);
+			VoxelShape expected = rotateShape(shape(state), rotation);
 			if (!Shapes.joinIsNotEmpty(expected, shape(turned), BooleanOp.NOT_SAME)) {
 				return turned;
 			}

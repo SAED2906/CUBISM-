@@ -1,10 +1,12 @@
 {
-  "attributes": {},
-  "carvers": [],
+  "carvers": {},
   "downfall": 0.0,
   "effects": {
-    "grass_color": "#827f7d",
-    "water_color": "#3f76e4"
+    "grass_color": 8552317,
+    "water_color": 4159204,
+    "fog_color": 0,
+    "sky_color": 0,
+    "water_fog_color": 329011
   },
   "features": [
     [],
@@ -18,5 +20,7 @@
     ]
   ],
   "has_precipitation": false,
-  "temperature": 0.5
+  "temperature": 0.5,
+  "spawners": {},
+  "spawn_costs": {}
 }

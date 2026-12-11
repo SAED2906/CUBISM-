@@ -97,7 +97,7 @@ public class CubismMod {
 				helper.register(ResourceLocation.fromNamespaceAndPath(MOD_ID, "core_cavern"), new CoreCavern())));
 		CoreBlocks.register(bus);
 		CubismExtended.register(bus);
-		ExtraItemSources.register();
+		ExtraItemSources.register(bus);
 		GravityLock.register(bus);
 		CubeNetworking.register(bus);
 		if (StructureAudit.ENABLED) {

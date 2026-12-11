@@ -91,6 +91,6 @@ public abstract class BlockCollisionsMixin {
 			return original.call(context, state, getter, pos);
 		}
 		VoxelShape shape = original.call(context, state, getter, new BlockPos(this.owner[0], this.owner[1], this.owner[2]));
-		return shape == Shapes.block() || shape.isEmpty() ? shape : Shapes.rotate(shape, this.ownerRotation);
+		return shape == Shapes.block() || shape.isEmpty() ? shape : dev.cubism.seam.SeamStates.rotateShape(shape, this.ownerRotation);
 	}
 }

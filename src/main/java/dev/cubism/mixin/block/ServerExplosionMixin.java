@@ -1,16 +1,15 @@
 package dev.cubism.mixin.block;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import dev.cubism.seam.SeamInteraction;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.seam.SeamInteraction;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.ServerExplosion;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -22,67 +21,77 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.List;
-import java.util.Map;
 
-/**
- * An explosion next to a seam hurts and pushes the entities that show across it. Positions of those entities move
- * into the region of the explosion, and the push turns back into the region of each entity. Blocks across the seam
- * break through the server reads and writes of {@link LevelMixin}.
- */
-@Mixin(ServerExplosion.class)
+/** Applies explosion damage and knockback across a face seam. */
+@Mixin(Explosion.class)
 public abstract class ServerExplosionMixin {
-	@Shadow @Final private ServerLevel level;
-	@Shadow @Final private Vec3 center;
-	@Shadow @Final private @Nullable Entity source;
+	@Shadow @Final private Level level;
+	@Shadow public abstract Vec3 center();
 
-	@WrapOperation(
-		method = "hurtEntities",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;")
-	)
-	private List<Entity> cubism$entitiesAcrossSeams(ServerLevel level, @Nullable Entity except, AABB box, Operation<List<Entity>> original) {
-		SeamLayout layout = SeamLayout.at(level, BlockPos.containing(this.center));
+	@WrapOperation(method = "explode", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/Level;getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))
+	private List<Entity> cubism$entitiesAcrossSeams(Level level, @Nullable Entity except, AABB box, Operation<List<Entity>> original) {
+		Vec3 center = this.center();
+		SeamLayout layout = SeamLayout.at(level, BlockPos.containing(center));
 		return layout == null ? original.call(level, except, box)
-			: SeamInteraction.acrossSeams(layout, this.center.x, this.center.z, box, area -> original.call(level, except, area));
+			: SeamInteraction.acrossSeams(layout, center.x, center.z, box, area -> original.call(level, except, area));
 	}
 
-	@ModifyExpressionValue(
-		method = "hurtEntities",
-		at = {
-			@At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;position()Lnet/minecraft/world/phys/Vec3;"),
-			@At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getEyePosition()Lnet/minecraft/world/phys/Vec3;")
-		}
-	)
-	private Vec3 cubism$originInExplosionRegion(Vec3 origin) {
-		SeamLayout layout = SeamLayout.at(this.level, BlockPos.containing(this.center));
-		return layout == null ? origin : SeamInteraction.intoRegionOf(layout, origin, this.center.x, this.center.z);
+	@WrapOperation(method = "explode", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/Entity;distanceToSqr(Lnet/minecraft/world/phys/Vec3;)D"))
+	private double cubism$distanceAcrossSeam(Entity entity, Vec3 center, Operation<Double> original) {
+		SeamLayout layout = SeamLayout.at(this.level, BlockPos.containing(center));
+		return original.call(entity, layout == null ? center : SeamInteraction.intoRegionOf(layout, center, entity.getX(), entity.getZ()));
 	}
 
-	@WrapOperation(method = "hurtEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/ServerExplosion;getSeenPercent(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/entity/Entity;)F"))
-	private float cubism$exposureInEntityRegion(Vec3 center, Entity entity, Operation<Float> original) {
-		SeamLayout layout = SeamLayout.at(this.level, BlockPos.containing(this.center));
-		return original.call(layout == null ? center : SeamInteraction.intoRegionOf(layout, center, entity.getX(), entity.getZ()), entity);
+	@WrapOperation(method = "explode", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getX()D"))
+	private double cubism$shownX(Entity entity, Operation<Double> original) {
+		return this.cubism$shownPosition(entity).x;
 	}
 
-	// The rays from the entity to the center pass the diagonal, where the blocks are read from their owner face.
-	@WrapOperation(method = "getSeenPercent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;clip(Lnet/minecraft/world/level/ClipContext;)Lnet/minecraft/world/phys/BlockHitResult;"))
-	private static BlockHitResult cubism$exposureRayAcrossSeam(Level level, ClipContext context, Operation<BlockHitResult> original) {
-		SeamLayout layout = SeamLayout.at(level, BlockPos.containing(context.getFrom()));
-		return layout == null ? original.call(level, context) : SeamInteraction.clip(level, layout, context);
+	@WrapOperation(method = "explode", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getZ()D"))
+	private double cubism$shownZ(Entity entity, Operation<Double> original) {
+		return this.cubism$shownPosition(entity).z;
 	}
 
-	@WrapOperation(method = "hurtEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;pushFromExplosion(Lnet/minecraft/world/phys/Vec3;)V"))
-	private void cubism$pushInEntityRegion(Entity entity, Vec3 knockback, Operation<Void> original) {
-		original.call(entity, this.cubism$turnInto(entity, knockback));
+	@WrapOperation(method = "explode", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getY()D"))
+	private double cubism$shownY(Entity entity, Operation<Double> original) {
+		return this.cubism$shownPosition(entity).y;
 	}
 
-	@WrapOperation(method = "hurtEntities", at = @At(value = "INVOKE", target = "Ljava/util/Map;put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"))
-	private Object cubism$playerKnockbackInPlayerRegion(Map<Object, Object> hitPlayers, Object player, Object knockback, Operation<Object> original) {
-		return original.call(hitPlayers, player, this.cubism$turnInto((Entity) player, (Vec3) knockback));
+	@WrapOperation(method = "explode", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getEyeY()D"))
+	private double cubism$shownEyeY(Entity entity, Operation<Double> original) {
+		return this.cubism$shownPosition(entity).y + original.call(entity) - entity.getY();
 	}
 
 	@Unique
-	private Vec3 cubism$turnInto(Entity entity, Vec3 direction) {
-		SeamLayout layout = SeamLayout.at(this.level, BlockPos.containing(this.center));
-		return layout == null ? direction : SeamInteraction.turnIntoRegionOf(layout, direction, this.center.x, this.center.z, entity.getX(), entity.getZ());
+	private Vec3 cubism$shownPosition(Entity entity) {
+		Vec3 center = this.center();
+		SeamLayout layout = SeamLayout.at(this.level, BlockPos.containing(center));
+		return layout == null ? entity.position() : SeamInteraction.intoRegionOf(layout, entity.position(), center.x, center.z);
+	}
+
+	@WrapOperation(method = "getSeenPercent", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/Level;clip(Lnet/minecraft/world/level/ClipContext;)Lnet/minecraft/world/phys/BlockHitResult;"))
+	private static BlockHitResult cubism$exposureRayAcrossSeam(Level level, ClipContext context, Operation<BlockHitResult> original, @Local(argsOnly = true) Entity entity) {
+		Vec3 center = context.getTo();
+		SeamLayout layout = SeamLayout.at(level, BlockPos.containing(center));
+		if (layout == null) {
+			return original.call(level, context);
+		}
+		Vec3 origin = context.getFrom();
+		Vec3 shownCenter = SeamInteraction.intoRegionOf(layout, center, entity.getX(), entity.getZ());
+		return SeamInteraction.clip(level, layout, new ClipContext(origin, shownCenter, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity));
+	}
+
+	// Rotate before NeoForge fires its knockback event and stores the network packet's velocity.
+	@WrapOperation(method = "explode", at = @At(value = "INVOKE",
+		target = "Lnet/neoforged/neoforge/event/EventHooks;getExplosionKnockback(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/Explosion;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"))
+	private Vec3 cubism$pushInEntityRegion(Level level, Explosion explosion, Entity entity, Vec3 direction, Operation<Vec3> original) {
+		Vec3 center = explosion.center();
+		SeamLayout layout = SeamLayout.at(level, BlockPos.containing(center));
+		Vec3 knockback = layout == null ? direction
+			: SeamInteraction.turnIntoRegionOf(layout, direction, center.x, center.z, entity.getX(), entity.getZ());
+		return original.call(level, explosion, entity, knockback);
 	}
 }

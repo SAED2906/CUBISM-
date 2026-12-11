@@ -43,7 +43,7 @@ public record GravityContact(int face, BlockPos block) {
 				}
 				int[] m = layout.rotation(region);
 				Vec3 worldUp = SeamInteraction.rotate(m, new Vec3(-down.getStepX(), -down.getStepY(), -down.getStepZ()));
-				int face = SeamLayout.indexOf(Direction.getApproximateNearest(worldUp));
+				int face = SeamLayout.indexOf(Direction.getNearest(worldUp));
 				var contact = new GravityContact(face, candidate.immutable());
 				if (face == region || player.level().noBlockCollision(player, player.getBoundingBox()
 					.move(contact.feet(layout, region, player).subtract(feet)))) {

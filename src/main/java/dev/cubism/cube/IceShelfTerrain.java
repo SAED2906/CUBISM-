@@ -32,7 +32,7 @@ public record IceShelfTerrain(int plateSize, int iceThickness, int oceanDepth) {
 		int centreY = layout.offsetY(face);
 		int radius = layout.radius, rounding = layout.edgeRounding();
 		int core = radius - rounding;
-		int top = Math.min(chunk.getMaxY() - 1, layout.surfaceY + MAX_HEIGHT);
+		int top = Math.min(chunk.getMaxBuildHeight() - 1, layout.surfaceY + MAX_HEIGHT);
 		int[] cube = new int[3];
 		double[] surface = new double[3];
 		double polarScale = layout.polarScale();
@@ -53,7 +53,7 @@ public record IceShelfTerrain(int plateSize, int iceThickness, int oceanDepth) {
 					column = sample(seed, surface[0], surface[1], surface[2]);
 				}
 				int floor = layout.wedgeFloor(face, u, z);
-				for (int y = Math.max(chunk.getMinY(), floor); y <= top; y++) {
+				for (int y = Math.max(chunk.getMinBuildHeight(), floor); y <= top; y++) {
 					layout.toCube(face, x, y, z, cube);
 					double bodyY = (cube[1] - centreY) / polarScale;
 					double height = CubePlanetMath.roundedCubeDistance(cube[0], bodyY, cube[2], radius, rounding);

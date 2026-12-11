@@ -9,7 +9,6 @@ import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.CelestialTravel;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.effect.MobEffects;
@@ -48,21 +47,28 @@ public abstract class LivingEntityMixin extends Entity {
 	}
 
 	// The friction of the ground past the wedge is the friction of the block across the seam (see SeamContact).
-	@WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
+	@WrapOperation(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
 	private BlockState cubism$frictionAcrossSeam(Level level, BlockPos pos, Operation<BlockState> original) {
 		return SeamContact.acting(level, pos, original.call(level, pos));
 	}
 
 	@Unique private double cubism$coastingWeight;
-	@Unique private boolean cubism$usesSpaceGravity;
+	@Unique private boolean cubism$travelsInAir;
 
-	@Inject(method = "travelInAir", at = @At("HEAD"))
-	private void cubism$sampleAirDrag(Vec3 input, CallbackInfo ci) {
-		this.cubism$coastingWeight = CelestialTravel.coastingWeight(this);
-		this.cubism$usesSpaceGravity = CelestialTravel.coasts(this);
+	@Inject(method = "travel", at = @At("HEAD"))
+	private void cubism$resetAirDrag(Vec3 input, CallbackInfo ci) {
+		this.cubism$travelsInAir = false;
+		this.cubism$coastingWeight = 0.0;
 	}
 
-	@ModifyConstant(method = "travelInAir", constant = {@Constant(floatValue = 0.91F), @Constant(floatValue = 0.98F)})
+	@Inject(method = "travel", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/LivingEntity;getBlockPosBelowThatAffectsMyMovement()Lnet/minecraft/core/BlockPos;", ordinal = 0))
+	private void cubism$sampleAirDrag(Vec3 input, CallbackInfo ci) {
+		this.cubism$travelsInAir = true;
+		this.cubism$coastingWeight = CelestialTravel.coastingWeight(this);
+	}
+
+	@ModifyConstant(method = "travel", constant = {@Constant(floatValue = 0.91F), @Constant(floatValue = 0.98F)})
 	private float cubism$blendAirDrag(float drag) {
 		return (float) this.cubism$airDrag(drag);
 	}
@@ -72,53 +78,36 @@ public abstract class LivingEntityMixin extends Entity {
 		return drag + (1.0 - drag) * this.cubism$coastingWeight;
 	}
 
-	@WrapOperation(method = "travelInAir", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/world/entity/LivingEntity;getEffectiveGravity()D"))
-	private double cubism$useSharedGravity(LivingEntity entity, Operation<Double> original) {
-		return this.cubism$usesSpaceGravity ? 0.0 : original.call(entity);
-	}
-
-	@ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE",
+	@ModifyExpressionValue(method = "travel", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/level/Level;hasChunkAt(Lnet/minecraft/core/BlockPos;)Z"))
 	private boolean cubism$noFallbackFallInSpace(boolean loaded) {
-		return loaded || this.cubism$usesSpaceGravity || this.cubism$coastingWeight > 0.0;
+		return loaded || this.cubism$coastingWeight > 0.0;
 	}
 
 	/** A mob sees a target across a seam along the ray that the seam rendering shows, through the blocks of both faces. */
 	@Inject(
-		method = "hasLineOfSight(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/ClipContext$Block;Lnet/minecraft/world/level/ClipContext$Fluid;D)Z",
+		method = "hasLineOfSight(Lnet/minecraft/world/entity/Entity;)Z",
 		at = @At("HEAD"),
 		cancellable = true
 	)
-	private void cubism$lineOfSightAcrossSeams(Entity target, ClipContext.Block block, ClipContext.Fluid fluid, double eyeY, CallbackInfoReturnable<Boolean> cir) {
+	private void cubism$lineOfSightAcrossSeams(Entity target, CallbackInfoReturnable<Boolean> cir) {
 		SeamLayout layout = target.level() == this.level() ? SeamLayout.of(this) : null;
 		int[] m = layout == null ? null : SeamInteraction.regionMotion(layout, target.getX(), target.getZ(), this.getX(), this.getZ());
 		if (m == null) {
 			return;
 		}
 		Vec3 from = new Vec3(this.getX(), this.getEyeY(), this.getZ());
-		Vec3 to = SeamInteraction.move(m, new Vec3(target.getX(), eyeY, target.getZ()));
+		Vec3 to = SeamInteraction.move(m, new Vec3(target.getX(), target.getEyeY(), target.getZ()));
 		cir.setReturnValue(
-			to.distanceTo(from) <= 128.0 && SeamInteraction.clip(this.level(), layout, new ClipContext(from, to, block, fluid, this)).getType() == HitResult.Type.MISS
+			to.distanceTo(from) <= 128.0 && SeamInteraction.clip(this.level(), layout, new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS
 		);
 	}
 
 	// The knockback points away from where the attacker shows, also when it is stored in another face region.
-	@ModifyExpressionValue(method = "dealDefaultKnockback", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/damagesource/DamageSource;getSourcePosition()Lnet/minecraft/world/phys/Vec3;"))
+	@ModifyExpressionValue(method = "hurt", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/damagesource/DamageSource;getSourcePosition()Lnet/minecraft/world/phys/Vec3;"))
 	private @Nullable Vec3 cubism$sourceInOwnRegion(@Nullable Vec3 source) {
 		SeamLayout layout = source == null ? null : SeamLayout.of(this);
 		return layout == null ? source : SeamInteraction.intoRegionOf(layout, source, this.getX(), this.getZ());
-	}
-
-	// The extra knockback follows the look of the attacker, a direction of its own region.
-	@WrapOperation(method = "causeExtraKnockback", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;knockback(DDDLnet/minecraft/world/damagesource/DamageSource;FZ)V"))
-	private void cubism$extraKnockbackAcrossSeam(
-		LivingEntity target, double power, double xd, double zd, DamageSource source, float damage, boolean comesFromEffect, Operation<Void> original
-	) {
-		SeamLayout layout = SeamLayout.of(this);
-		Vec3 direction = layout == null ? new Vec3(xd, 0.0, zd)
-			: SeamInteraction.turnIntoRegionOf(layout, new Vec3(xd, 0.0, zd), this.getX(), this.getZ(), target.getX(), target.getZ());
-		original.call(target, power, direction.x, direction.z, source, damage, comesFromEffect);
 	}
 
 	/**
@@ -128,8 +117,11 @@ public abstract class LivingEntityMixin extends Entity {
 	 * stair. Past the diagonal, the ground of the next face lies along the pull, not straight down. A fall that stays
 	 * on the face it started from keeps the vanilla pull, also near an edge.
 	 */
-	@Inject(method = "travelInAir", at = @At("TAIL"))
+	@Inject(method = "travel", at = @At("TAIL"))
 	private void cubism$edgeGravity(Vec3 input, CallbackInfo ci) {
+		if (!this.cubism$travelsInAir) {
+			return;
+		}
 		SeamLayout layout = SeamLayout.of(this);
 		if (layout == null) {
 			return;
@@ -138,11 +130,10 @@ public abstract class LivingEntityMixin extends Entity {
 		Vec3 space = SeamCrossing.spacePull(layout, this);
 		if (space != null) {
 			if (!this.isNoGravity() && !((LivingEntity) (Object) this).hasEffect(MobEffects.LEVITATION) && !((Object) this instanceof Player player && player.getAbilities().flying)) {
-				double gravity = this.getEffectiveGravity();
+				double gravity = this.getGravity();
 				double xzDrag = this.cubism$airDrag(0.91F);
 				double yDrag = this.cubism$airDrag(0.98F);
-				double vanillaDown = this.cubism$usesSpaceGravity ? 0.0 : 1.0;
-				Vec3 acceleration = new Vec3(gravity * space.x * xzDrag, gravity * (space.y + vanillaDown) * yDrag,
+				Vec3 acceleration = new Vec3(gravity * space.x * xzDrag, gravity * (space.y + 1.0) * yDrag,
 					gravity * space.z * xzDrag);
 				this.setDeltaMovement(this.getDeltaMovement().add(acceleration));
 			}
@@ -174,7 +165,7 @@ public abstract class LivingEntityMixin extends Entity {
 		if (direction == null || !this.level().noCollision(this, this.getBoundingBox().expandTowards(direction.scale(EDGE_GRAVITY_GROUND_GAP)))) {
 			return;
 		}
-		double gravity = this.getEffectiveGravity();
+		double gravity = this.getGravity();
 		this.setDeltaMovement(this.getDeltaMovement().add(gravity * direction.x * 0.91, gravity * (direction.y + 1.0) * 0.98, gravity * direction.z * 0.91));
 	}
 }

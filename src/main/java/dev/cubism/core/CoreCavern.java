@@ -150,7 +150,7 @@ public final class CoreCavern extends Feature<NoneFeatureConfiguration> {
 	/** The lowest storage Y of a column that belongs to the wedge of the face, or above the work area if it has none. */
 	private static int columnFrom(SeamLayout layout, WorldGenLevel level, int face, int sx, int sz) {
 		int lx = sx - layout.offsetX(face);
-		return Math.max(level.getMinY(), layout.centerY + Math.max(Math.abs(lx), Math.abs(sz)));
+		return Math.max(level.getMinBuildHeight(), layout.centerY + Math.max(Math.abs(lx), Math.abs(sz)));
 	}
 
 	private static double unit(long seed, int x, int y, int z) {

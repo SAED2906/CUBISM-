@@ -116,8 +116,8 @@ public final class HollowTerrain {
 		int face = layout.faceIndexAt(minX + 8);
 		int center = layout.offsetY(face), radius = layout.radius;
 		boolean drift = DRIFT.equals(layout.gridId());
-		int low = Math.max(center, chunk.getMinY());
-		int high = Math.min(layout.surfaceY + RELIEF, chunk.getMaxY() - 1);
+		int low = Math.max(center, chunk.getMinBuildHeight());
+		int high = Math.min(layout.surfaceY + RELIEF, chunk.getMaxBuildHeight() - 1);
 		int[] cube = new int[3];
 		for (int x = minX; x < minX + 16; x++) {
 			for (int z = minZ; z < minZ + 16; z++) {

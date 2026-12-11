@@ -26,6 +26,7 @@ public final class CubismExtended implements CelestialExtension {
 
 	public static void register(IEventBus bus) {
 		PlanetMaterials.register(bus);
+		dev.cubism.cube.TerminusTerrain.register(bus);
 		bus.addListener((RegisterEvent event) ->
 			event.register(Registries.BIOME_SOURCE, helper ->
 				helper.register(ResourceLocation.fromNamespaceAndPath("cubism", "lunar_surface"), LunarBiomeSource.CODEC)));
