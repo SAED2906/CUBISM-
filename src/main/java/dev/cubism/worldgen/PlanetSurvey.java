@@ -9,6 +9,7 @@ import dev.cubism.cube.TerminusTerrain;
 import dev.cubism.cube.MarsTerrain;
 import net.minecraft.core.registries.BuiltInRegistries;
 import dev.cubism.network.CubeNetworking;
+import java.nio.ByteBuffer;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -142,7 +143,7 @@ public final class PlanetSurvey extends SavedData {
 		int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15);
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, y, z);
 		MapColor color = MapColor.NONE;
-		while (pos.getY() >= level.getMinY()) {
+		while (pos.getY() >= level.getMinBuildHeight()) {
 			color = chunk.getBlockState(pos).getMapColor(level, pos);
 			if (color != MapColor.NONE) {
 				break;
@@ -159,7 +160,7 @@ public final class PlanetSurvey extends SavedData {
 			|| (iceShelf || TerminusTerrain.isTerminus(grid)) && grid.inRoundedEdgeBand(x, z))) {
 			return;
 		}
-		boolean cold = !iceShelf && grid.hasAtmosphere() && biome.getPrecipitationAt(pos, level.getSeaLevel()) == Biome.Precipitation.SNOW;
+		boolean cold = !iceShelf && grid.hasAtmosphere() && biome.getPrecipitationAt(pos) == Biome.Precipitation.SNOW;
 		var surface = chunk.getBlockState(pos);
 		boolean lunarSurface = MoonDust.MOON.equals(grid.gridId()) && (MoonDust.isDust(surface) || surface.is(Blocks.END_STONE));
 		boolean martianSand = MarsTerrain.isMars(grid)

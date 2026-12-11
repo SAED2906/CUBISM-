@@ -3,7 +3,6 @@ package dev.cubism.mixin.structure;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import dev.cubism.CubismMod;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.StructureAudit;
 import dev.cubism.worldgen.structure.StructureMargins;
@@ -11,13 +10,11 @@ import dev.cubism.worldgen.structure.WholeRooms;
 import net.minecraft.core.Holder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
-import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
@@ -26,7 +23,6 @@ import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.StructureType;
@@ -119,18 +115,22 @@ public abstract class StructureMixin {
 	 */
 	@WrapMethod(method = "generate")
 	private StructureStart cubism$startFits(
-		Holder<Structure> selected, ResourceKey<Level> dimension, RegistryAccess registryAccess, ChunkGenerator chunkGenerator,
-		BiomeSource biomeSource, Climate.Sampler climateSampler, RandomState randomState, StructureTemplateManager templates, long seed,
+		RegistryAccess registryAccess, ChunkGenerator chunkGenerator,
+		BiomeSource biomeSource, RandomState randomState, StructureTemplateManager templates, long seed,
 		ChunkPos chunk, int references, LevelHeightAccessor heightAccessor, Predicate<Holder<Biome>> validBiome, Operation<StructureStart> original
 	) {
 		SeamLayout layout = SeamLayout.of(chunkGenerator);
-		if (layout != null && layout.nether && selected.is(BuiltinStructures.BASTION_REMNANT)) {
+		if (layout == null) {
+			return original.call(registryAccess, chunkGenerator, biomeSource, randomState, templates, seed, chunk, references, heightAccessor, validBiome);
+		}
+		Holder<Structure> selected = registryAccess.registryOrThrow(Registries.STRUCTURE).wrapAsHolder((Structure) (Object) this);
+		if (layout.nether && selected.is(BuiltinStructures.BASTION_REMNANT)) {
 			// The bastions of a finite Nether are guaranteed, and the faces of some seeds are all basalt deltas.
 			validBiome = biome -> true;
 		}
 		StructureStart start = original.call(
-			selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, chunk, references, heightAccessor, validBiome);
-		if (!start.isValid() || layout == null) {
+			registryAccess, chunkGenerator, biomeSource, randomState, templates, seed, chunk, references, heightAccessor, validBiome);
+		if (!start.isValid()) {
 			return start;
 		}
 		boolean jigsaw = !layout.nether && selected.value().type() == StructureType.JIGSAW && !selected.is(BuiltinStructures.ANCIENT_CITY);
@@ -150,14 +150,14 @@ public abstract class StructureMixin {
 					return cubism$audit(selected, shifted);
 				}
 				for (int steps = 1; steps <= StructureMargins.MAX_INWARD; steps++) {
-					ChunkPos moved = new ChunkPos(chunk.x() + dx * steps, chunk.z() + dz * steps);
+					ChunkPos moved = new ChunkPos(chunk.x + dx * steps, chunk.z + dz * steps);
 					int x = moved.getMinBlockX() - offset;
 					int z = moved.getMinBlockZ();
 					if (x >= layout.radius || x < -layout.radius || z >= layout.radius || z < -layout.radius) {
 						continue;
 					}
 					StructureStart retry = original.call(
-						selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, moved, references, heightAccessor, validBiome);
+						registryAccess, chunkGenerator, biomeSource, randomState, templates, seed, moved, references, heightAccessor, validBiome);
 					if (retry.isValid()) {
 						return cubism$audit(selected, new StructureStart(selected.value(), chunk, references, new PiecesContainer(WholeRooms.offEdge(layout, retry).getPieces())));
 					}
@@ -176,13 +176,13 @@ public abstract class StructureMixin {
 			// Vanilla can make a fortress without a blaze spawner room. A finite Nether cannot do without one, so the
 			// fortress is generated again from the seeds of nearby chunks, and moved back to the chunk of its placement.
 			for (int tries = 1; tries <= FORTRESS_TRIES; tries++) {
-				ChunkPos other = new ChunkPos(chunk.x() + tries, chunk.z());
+				ChunkPos other = new ChunkPos(chunk.x + tries, chunk.z);
 				StructureStart retry = original.call(
-					selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, other, references, heightAccessor, validBiome);
+					registryAccess, chunkGenerator, biomeSource, randomState, templates, seed, other, references, heightAccessor, validBiome);
 				if (!retry.isValid()) {
 					continue;
 				}
-				retry.getPieces().forEach(piece -> piece.move(-16 * (other.x() - chunk.x()), 0, 0));
+				retry.getPieces().forEach(piece -> piece.move(-16 * (other.x - chunk.x), 0, 0));
 				StructureStart moved = new StructureStart(selected.value(), chunk, references, new PiecesContainer(retry.getPieces()));
 				if (StructureMargins.settle(layout, selected, moved) != null) {
 					return cubism$audit(selected, moved);
@@ -199,7 +199,7 @@ public abstract class StructureMixin {
 				break;
 			}
 			StructureStart retry = original.call(
-				selected, dimension, registryAccess, chunkGenerator, biomeSource, climateSampler, randomState, templates, seed, moved, references, heightAccessor, validBiome);
+				registryAccess, chunkGenerator, biomeSource, randomState, templates, seed, moved, references, heightAccessor, validBiome);
 			StructureStart settledRetry = retry.isValid() ? StructureMargins.settle(layout, selected, retry) : null;
 			if (settledRetry != null) {
 				// The start stays in the chunk of its placement, which is where vanilla looks for it.

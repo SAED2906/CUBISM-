@@ -3,6 +3,7 @@ package dev.cubism.cube;
 import dev.cubism.CubismMod;
 import dev.cubism.extended.CubismExtended;
 import io.netty.buffer.ByteBuf;
+import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -38,9 +39,9 @@ public final class CelestialWorlds {
 				"", settings.atmosphere().isPresent(), Vec3.ZERO, 0.0, settings.orbit().period(), id, settings);
 		}
 
-		private static final StreamCodec<ByteBuf, PlanetDefinition> SETTINGS_CODEC = ByteBufCodecs.lenientJson(32_768)
-			.map(json -> PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(),
-				planet -> PlanetDefinition.CODEC.encodeStart(JsonOps.INSTANCE, planet).getOrThrow());
+		private static final StreamCodec<ByteBuf, PlanetDefinition> SETTINGS_CODEC = ByteBufCodecs.stringUtf8(32_768)
+			.map(json -> PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(json)).getOrThrow(),
+				planet -> PlanetDefinition.CODEC.encodeStart(JsonOps.INSTANCE, planet).getOrThrow().toString());
 		public static final StreamCodec<ByteBuf, Definition> STREAM_CODEC = StreamCodec.composite(
 			ResourceLocation.STREAM_CODEC, Definition::id, SETTINGS_CODEC, definition -> java.util.Objects.requireNonNull(definition.custom()),
 			Definition::custom);

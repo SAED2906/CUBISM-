@@ -5,9 +5,7 @@ import dev.cubism.cube.TerminusTerrain;
 import dev.cubism.worldgen.MoonDust;
 import dev.cubism.worldgen.GridWorldgen;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -48,7 +46,7 @@ public abstract class SpaceChunksMixin {
 	@Inject(method = "createStructures", at = @At("HEAD"), cancellable = true)
 	private void cubism$noStructuresInEmptyChunks(
 		RegistryAccess registryAccess, ChunkGeneratorStructureState state, StructureManager structureManager, ChunkAccess chunk,
-		StructureTemplateManager templates, ResourceKey<Level> level, CallbackInfo ci
+		StructureTemplateManager templates, CallbackInfo ci
 	) {
 		if (this.cubism$alternateGenerator(chunk.getPos())) {
 			ci.cancel();

@@ -119,7 +119,7 @@ public final class PlanetMap {
 						Biome biome = biomeHolder.value();
 						var body = layout.celestialDefinition();
 						surface.set(x, top, z);
-						boolean snowy = layout.hasAtmosphere() && biome.getPrecipitationAt(surface, sea) == Biome.Precipitation.SNOW;
+						boolean snowy = layout.hasAtmosphere() && biome.getPrecipitationAt(surface) == Biome.Precipitation.SNOW;
 						int rgb = MoonDust.MOON.equals(layout.gridId()) ? LunarSurface.orbitalColor(LunarSurface.light(layout, x, z))
 							: body != null && body.custom() == null ? 0xA6A39D
 							: lavaSea ? netherColor(biomeHolder, flooded) : color(biome, surface, sea, floor <= sea, sea - floor, snowy);
@@ -200,7 +200,7 @@ public final class PlanetMap {
 			: layout.deepslateDepth > 1 && !flat.top().defaultBlockState().isAir() ? 1
 			: core > layout.deepslateDepth && !flat.lower().defaultBlockState().isAir() ? layout.deepslateDepth
 			: core;
-		int low = Math.max(level.getMinY(), layout.centerY);
+		int low = Math.max(level.getMinBuildHeight(), layout.centerY);
 		int high = layout.surfaceY;
 		while (low < high) {
 			int y = low + (high - low + 1) / 2;

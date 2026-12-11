@@ -41,6 +41,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class CubeNetworking {
+	private static final StreamCodec<ByteBuf, Vec3> POSITION_CODEC = StreamCodec.composite(
+		ByteBufCodecs.DOUBLE, Vec3::x, ByteBufCodecs.DOUBLE, Vec3::y, ByteBufCodecs.DOUBLE, Vec3::z, Vec3::new
+	);
 	private CubeNetworking() {}
 
 	/** The eye of the camera for one item use, as an offset from the feet. See {@link ItemAim}. */
@@ -48,7 +51,7 @@ public final class CubeNetworking {
 		public static final Type<ItemEyePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CubismMod.MOD_ID, "item_eye"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, ItemEyePayload> CODEC = StreamCodec.composite(
 			ByteBufCodecs.VAR_INT, ItemEyePayload::sequence,
-			Vec3.STREAM_CODEC, ItemEyePayload::offset,
+			POSITION_CODEC, ItemEyePayload::offset,
 			ItemEyePayload::new
 		);
 
@@ -64,15 +67,21 @@ public final class CubeNetworking {
 	 */
 	public record SeamPayload(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, boolean cubeNether, boolean extended, List<CelestialWorlds.Definition> planets) implements CustomPacketPayload {
 		public static final Type<SeamPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CubismMod.MOD_ID, "extended_planet_catalog"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.composite(
-			ByteBufCodecs.VAR_INT, SeamPayload::diameterChunks,
-			ByteBufCodecs.VAR_INT, SeamPayload::edgeRounding,
-			ByteBufCodecs.VAR_INT, SeamPayload::deepslateDepth,
-			ByteBufCodecs.VAR_INT, SeamPayload::coreDepth,
-			ByteBufCodecs.BOOL, SeamPayload::cubeNether,
-			ByteBufCodecs.BOOL, SeamPayload::extended,
-			ByteBufCodecs.collection(ArrayList::new, CelestialWorlds.Definition.STREAM_CODEC, PlanetDefinition.MAX_PLANETS), SeamPayload::planets,
-			SeamPayload::new
+		private static final StreamCodec<ByteBuf, List<CelestialWorlds.Definition>> PLANETS_CODEC =
+			CelestialWorlds.Definition.STREAM_CODEC.apply(ByteBufCodecs.list(PlanetDefinition.MAX_PLANETS));
+
+		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.of(
+			(buffer, payload) -> {
+				buffer.writeVarInt(payload.diameterChunks());
+				buffer.writeVarInt(payload.edgeRounding());
+				buffer.writeVarInt(payload.deepslateDepth());
+				buffer.writeVarInt(payload.coreDepth());
+				buffer.writeBoolean(payload.cubeNether());
+				buffer.writeBoolean(payload.extended());
+				PLANETS_CODEC.encode(buffer, payload.planets());
+			},
+			buffer -> new SeamPayload(buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(),
+				buffer.readBoolean(), buffer.readBoolean(), PLANETS_CODEC.decode(buffer))
 		);
 
 		@Override
@@ -85,7 +94,7 @@ public final class CubeNetworking {
 	public record BodyTransferPayload(long tick, Vec3 destination) implements CustomPacketPayload {
 		public static final Type<BodyTransferPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CubismMod.MOD_ID, "body_transfer"));
 		public static final StreamCodec<ByteBuf, BodyTransferPayload> CODEC = StreamCodec.composite(
-			ByteBufCodecs.VAR_LONG, BodyTransferPayload::tick, Vec3.STREAM_CODEC, BodyTransferPayload::destination,
+			ByteBufCodecs.VAR_LONG, BodyTransferPayload::tick, POSITION_CODEC, BodyTransferPayload::destination,
 			BodyTransferPayload::new);
 
 		@Override

@@ -8,11 +8,12 @@ import net.minecraft.core.QuartPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
-import net.minecraft.world.level.levelgen.structure.placement.AbstractSpreadingStructurePlacement;
+import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement;
 import org.jspecify.annotations.Nullable;
 
@@ -56,7 +57,7 @@ public final class NetherComplexes {
 				int salt = entry.structure().is(BuiltinStructures.FORTRESS) ? FORTRESS_SALT : BASTION_SALT;
 				// Count 0 keeps vanilla from searching for ring positions that are replaced anyway.
 				ConcentricRingsStructurePlacement placement = new ConcentricRingsStructurePlacement(
-					Vec3i.ZERO, AbstractSpreadingStructurePlacement.FrequencyReductionMethod.DEFAULT, 1.0F, salt, Optional.empty(), 0, 0, 0, HolderSet.empty()
+					Vec3i.ZERO, StructurePlacement.FrequencyReductionMethod.DEFAULT, 1.0F, salt, Optional.empty(), 0, 0, 0, HolderSet.empty()
 				);
 				result.add(Holder.direct(new StructureSet(entry.structure(), placement)));
 			}
@@ -76,7 +77,7 @@ public final class NetherComplexes {
 	 * to the nearest chunk of its face that has one, then to a face that holds neither kind. Some seeds
 	 * have no such chunk, so a bastion of a cube Nether generates in every biome (see StructureMixin).
 	 */
-	public static List<ChunkPos> positions(SeamLayout nether, long seed, StructureSet set, BiomeResolver biomes) {
+	public static List<ChunkPos> positions(SeamLayout nether, long seed, StructureSet set, BiomeResolver biomes, Climate.Sampler climate) {
 		Random random = new Random(seed * 0x9E3779B97F4A7C15L + 0x4E37);
 		List<Integer> faces = new ArrayList<>();
 		for (int face = 0; face < SeamLayout.FACES.length; face++) {
@@ -92,7 +93,7 @@ public final class NetherComplexes {
 			for (int[] offset : BIOME_SAMPLES) {
 				int x = chunk.getMinBlockX() + offset[0];
 				int z = chunk.getMinBlockZ() + offset[1];
-				if (!structure.value().biomes().contains(biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(BIOME_Y), QuartPos.fromBlock(z)))) {
+				if (!structure.value().biomes().contains(biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(BIOME_Y), QuartPos.fromBlock(z), climate))) {
 					return false;
 				}
 			}
@@ -137,25 +138,25 @@ public final class NetherComplexes {
 		int maxX = faceChunk + Math.floorDiv(reach - 1, 16);
 		int minZ = Math.floorDiv(-reach, 16);
 		int maxZ = Math.floorDiv(reach - 1, 16);
-		int maxRing = Math.max(Math.max(start.x() - minX, maxX - start.x()), Math.max(start.z() - minZ, maxZ - start.z()));
+		int maxRing = Math.max(Math.max(start.x - minX, maxX - start.x), Math.max(start.z - minZ, maxZ - start.z));
 		ChunkPos best = null;
 		long bestDistance = Long.MAX_VALUE;
 		for (int ring = 0; ring <= maxRing && (long) ring * ring <= bestDistance; ring++) {
 			for (int dx = -ring; dx <= ring; dx++) {
-				int x = start.x() + dx;
+				int x = start.x + dx;
 				if (x < minX || x > maxX) {
 					continue;
 				}
 				// The rows at both ends of the ring are whole. In between, only the two end chunks lie on the ring.
 				int step = Math.abs(dx) == ring ? 1 : Math.max(1, 2 * ring);
 				for (int dz = -ring; dz <= ring; dz += step) {
-					int z = start.z() + dz;
+					int z = start.z + dz;
 					if (z < minZ || z > maxZ) {
 						continue;
 					}
 					long distance = (long) dx * dx + (long) dz * dz;
 					// Ties go to the lowest x, then the lowest z, as in the old full scan, so that old worlds keep their places.
-					boolean earlier = best != null && (x < best.x() || x == best.x() && z < best.z());
+					boolean earlier = best != null && (x < best.x || x == best.x && z < best.z);
 					if (distance < bestDistance || distance == bestDistance && earlier) {
 						ChunkPos chunk = new ChunkPos(x, z);
 						if (valid.test(chunk)) {
