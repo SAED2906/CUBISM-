@@ -778,59 +778,10 @@ public final class SeamRenderer {
 		int region = SeamInteraction.regionFace(layout, x, z);
 		if (gravity != null && region >= 0 && region != SeamLayout.SPACE) {
 			Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z).normalize();
-			Quaternionf lights = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up).mul(lightTwist(layout, region, up));
+			Quaternionf lights = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up).mul(SeamClient.lightTwist(layout, region, up));
 			poseStack.last().normal().rotateLocal(lights.conjugate());
 		}
 		poseStack.last().normal().rotateLocal(SeamClient.lightFrame);
-	}
-
-	/**
-	 * A turn about the up for the lights of entities and held items, for a frame of {@code region} whose up is
-	 * {@code up}. The frames of two faces share the up on a diagonal, but differ by a turn about it of 0, 90 or 180
-	 * degrees, as they come from other storage axes. The lights lean to the side, so at a crossing they came from
-	 * another side at once and the held item went lighter or darker. Each face turns its lights by half that difference
-	 * times the tilt toward the edge over 45 degrees. The tilt on one side is 90 degrees less the tilt on the other, so
-	 * the lights of the two faces agree over the whole turn, and over the flat part of a face they are the lights of vanilla.
-	 */
-	public static Quaternionf lightTwist(@Nullable SeamLayout layout, int region, Vector3f up) {
-		if (layout == null || region < 0 || region == SeamLayout.SPACE) {
-			return new Quaternionf();
-		}
-		float tiltX = (float) Math.atan2(up.x, up.y);
-		float tiltZ = (float) Math.atan2(up.z, up.y);
-		float twist = edgeTwist(layout, region, new Vector3f(Math.signum(tiltX), 0.0F, 0.0F)) * Math.abs(tiltX)
-			+ edgeTwist(layout, region, new Vector3f(0.0F, 0.0F, Math.signum(tiltZ))) * Math.abs(tiltZ);
-		return new Quaternionf().rotationY(-twist / Mth.HALF_PI);
-	}
-
-	/**
-	 * The turn about the up between the view frames of a region and of the face across its edge {@code edge} (a storage
-	 * direction), on the diagonal. Of a 180 degree turn either sign is right, so it comes from the face of the lower
-	 * index and the other face takes the negative: the two sides must turn half of it each in opposite ways.
-	 */
-	private static float edgeTwist(SeamLayout layout, int region, Vector3f edge) {
-		if (edge.lengthSquared() == 0.0F) {
-			return 0.0F;
-		}
-		int[] r = layout.rotation(region);
-		Direction across = Direction.getApproximateNearest(
-			r[0] * edge.x + r[1] * edge.y + r[2] * edge.z, r[3] * edge.x + r[4] * edge.y + r[5] * edge.z, r[6] * edge.x + r[7] * edge.y + r[8] * edge.z);
-		int other = SeamLayout.indexOf(across);
-		if (other < region) {
-			// The edge seen from the other face points where the up of this face goes.
-			Vector3f back = motionRotation(layout.motion(region, other)).transform(new Vector3f(0.0F, 1.0F, 0.0F));
-			return -edgeTwist(layout, other, region, back);
-		}
-		return edgeTwist(layout, region, other, edge);
-	}
-
-	private static float edgeTwist(SeamLayout layout, int region, int other, Vector3f edge) {
-		Quaternionf motion = motionRotation(layout.motion(region, other));
-		Vector3f up = new Vector3f(edge).add(0.0F, 1.0F, 0.0F).normalize();
-		Quaternionf here = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up);
-		Quaternionf there = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), motion.transform(new Vector3f(up)));
-		Vector3f side = there.conjugate().mul(motion).mul(here).transform(new Vector3f(1.0F, 0.0F, 0.0F));
-		return (float) Math.atan2(-side.z, side.x);
 	}
 
 	/** Remembers the motion into the camera frame for a block entity state that Sodium extracted from a seam section. */

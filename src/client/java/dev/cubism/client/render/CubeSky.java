@@ -378,10 +378,6 @@ public final class CubeSky {
 		hasAtmosphere = layout.hasAtmosphere();
 		orbitTicks = flightTicks;
 		cameraPose = layout.pose(orbitTicks);
-		// A shader pack reads the columns below the atmosphere even on the ground.
-		if (hasAtmosphere && SeamClient.IRIS && dev.cubism.client.compat.iris.CubeShaderPatch.packInUse()) {
-			PlanetView.prepare(layout);
-		}
 		double[] up = CubeTime.surfaceNormal(layout, body.x, body.y, body.z);
 		SURFACE_UP.set((float) up[0], (float) up[1], (float) up[2]).normalize();
 		TILT.rotation(new org.joml.Quaternionf().rotationTo(SURFACE_UP, new Vector3f(0.0F, 1.0F, 0.0F)));

@@ -1,7 +1,6 @@
 package dev.cubism.client;
 
 import dev.cubism.client.compat.BarrelRoll;
-import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.CelestialPose;
 import dev.cubism.debug.LoadTrace;
@@ -473,8 +472,8 @@ public final class CubeFlight {
 		// The server crosses a vehicle that the player does not steer, so no client crossing starts the tick lines.
 		Entity vehicle = player.getVehicle();
 		if (vehicle != null) {
-			LoadTrace.event(line + String.format(Locale.ROOT, " vehicle=%d %.3f %.3f %.3f rot=%.1f %.1f interpolating=%b",
-				vehicle.getId(), vehicle.getX(), vehicle.getY(), vehicle.getZ(), vehicle.getYRot(), vehicle.getXRot(), vehicle.isInterpolating()));
+			LoadTrace.event(line + String.format(Locale.ROOT, " vehicle=%d %.3f %.3f %.3f rot=%.1f %.1f",
+				vehicle.getId(), vehicle.getX(), vehicle.getY(), vehicle.getZ(), vehicle.getYRot(), vehicle.getXRot()));
 			return;
 		}
 		if (traceTicksLeft > 0) {
@@ -573,7 +572,7 @@ public final class CubeFlight {
 				orientation.set(sameGrid ? lastView : new Quaternionf());
 			}
 			if (sameGrid && lastRegion != region) {
-				orientation.premul(SeamRenderer.motionRotation(layout.motion(lastRegion, region)));
+				orientation.premul(SeamInteraction.motionRotation(layout.motion(lastRegion, region)));
 			}
 			orientationO.set(orientation);
 			if (free) {
@@ -621,7 +620,7 @@ public final class CubeFlight {
 		float pitch = pitch(look);
 		player.setYRot(yaw);
 		player.setXRot(pitch);
-		player.setOldPosAndRot(player.position(), yaw, pitch);
+		player.setOldPosAndRot();
 		player.yBob = player.yBobO = yaw;
 		player.xBob = player.xBobO = pitch;
 		player.yHeadRot = player.yHeadRotO = yaw;
@@ -1049,7 +1048,6 @@ public final class CubeFlight {
 		// roll and the light of entities and the held item that turns with it, then eased it out.
 		screenUpO.set(turnLook(m, screenUpO));
 		syncedLook.set(look(player.getYRot(), player.getXRot()));
-		((TurnableAvatarState) player.avatarState()).cubism$turn(m, player.getBbHeight() / 2.0);
 		if (LoadTrace.active()) {
 			RECENT_TICKS.forEach(LoadTrace::event);
 			RECENT_TICKS.clear();

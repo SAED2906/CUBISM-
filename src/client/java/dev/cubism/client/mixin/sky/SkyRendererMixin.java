@@ -3,8 +3,6 @@ package dev.cubism.client.mixin.sky;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import dev.cubism.client.CubeFlight;
-import dev.cubism.client.SeamClient;
-import dev.cubism.client.compat.iris.CubeShaderPatch;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.time.CubeTime;
@@ -51,8 +49,7 @@ public abstract class SkyRendererMixin {
 		CubeSky.extract(this.level, eye, body == null ? eye : CubeFlight.timeFocus(body, partialTick), dayTicks, orbitTicks);
 		FogType fog = camera.getFluidInCamera();
 		if (celestial == null || !CubeSky.active() || !CubeSky.customSky() || foggy || fog == FogType.LAVA
-			|| fog == FogType.POWDER_SNOW || this.doesMobEffectBlockSky(camera)
-			|| SeamClient.IRIS && CubeShaderPatch.packInUse()) {
+			|| fog == FogType.POWDER_SNOW || this.doesMobEffectBlockSky(camera)) {
 			return;
 		}
 		CubeSky.setMatrices(modelView, projection);

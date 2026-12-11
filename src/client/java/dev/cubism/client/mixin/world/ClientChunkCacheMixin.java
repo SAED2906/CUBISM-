@@ -163,9 +163,6 @@ public abstract class ClientChunkCacheMixin {
 		this.seamChunks.put(cubism$key(pos.toLong()), chunk);
 		this.level.onChunkLoaded(pos);
 		NeoForge.EVENT_BUS.post(new ChunkEvent.Load(chunk, false));
-		if (SeamClient.SODIUM) {
-			dev.cubism.client.compat.sodium.SodiumLink.blockData(this.level, chunkX, chunkZ);
-		}
 		SeamTerrainRenderer.loaded(pos);
 		SeamTerrainRenderer.markAcrossSeamsDirty(this.level, pos);
 		cir.setReturnValue(chunk);

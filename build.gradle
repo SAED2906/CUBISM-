@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
 	id 'java-library'
 	id 'net.neoforged.moddev' version '2.0.149'
@@ -12,13 +14,33 @@ dependencies {
 }
 
 group = 'dev.cubism'
-version = '0.4.0-alpha.12-neoforge-dev'
+version = '0.4.0-alpha.12-neoforge-preview.1'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+def clientSource = file('src/client/java')
+def clientMixinConfig = file('src/client/resources/cubism.client.mixins.json')
+def clientMixins = new JsonSlurper().parse(clientMixinConfig).client
+def supportedClientSources = fileTree(clientSource) {
+	include 'dev/cubism/client/*.java', 'dev/cubism/client/compat/BarrelRoll.java'
+	include 'dev/cubism/client/debug/DebugTrace.java', 'dev/cubism/client/debug/GravityHud.java',
+		'dev/cubism/client/debug/LoadTraceClient.java'
+	clientMixins.each { include "dev/cubism/client/mixin/${it.replace('.', '/')}.java" }
+	['SeamTerrainRenderer', 'CubeSky', 'CelestialMesh', 'CelestialShaders', 'PlanetView', 'PlanetRings',
+		'SolarView', 'EndCloak', 'EndPillarRenderer', 'EndOrbitClock', 'MoonDustTint'].each {
+		include "dev/cubism/client/render/${it}.java"
+	}
+}.files
 
 sourceSets.main {
 	java.srcDirs 'src/client/java', 'src/extended/java'
 	resources.srcDirs 'src/client/resources', 'src/extended/resources'
+	// Keep the upstream sources in the branch while compiling the client features migrated to 1.21.1.
+	java.exclude { element ->
+		!element.isDirectory() && (element.path.startsWith('dev/cubism/compat/') ||
+			(element.file.toPath().startsWith(clientSource.toPath()) && !supportedClientSources.contains(element.file)))
+	}
+	resources.exclude 'cubism.compat.*.mixins.json', 'assets/minecraft/shaders/**'
 }
 
 neoForge {

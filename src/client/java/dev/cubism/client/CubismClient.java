@@ -1,11 +1,10 @@
 package dev.cubism.client;
 
-import dev.cubism.client.debug.DebugLight;
 import dev.cubism.client.debug.GravityHud;
 import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.render.EndPillarRenderer;
-import dev.cubism.client.render.SeamRenderer;
+import dev.cubism.client.render.SeamTerrainRenderer;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.SeamLayout;
@@ -94,8 +93,6 @@ public class CubismClient {
 			}))));
 		if (ClientConfig.debugCommands) {
 			NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent event) -> event.getDispatcher().register(
-				Commands.literal("cubelight").executes(context -> DebugLight.print())));
-			NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent event) -> event.getDispatcher().register(
 				Commands.literal("cubevoxy").then(Commands.literal("hide").then(
 					Commands.argument("mode", IntegerArgumentType.integer(0, 2)).executes(context -> {
 						ClientConfig.voxyHide = IntegerArgumentType.getInteger(context, "mode");
@@ -112,14 +109,13 @@ public class CubismClient {
 			CubeFlight.clearGravityView();
 			HollowGravity.clearClient();
 			dev.cubism.client.render.PlanetView.clear();
-			dev.cubism.client.render.FaceLightmaps.clear();
 			EndPillarRenderer.close();
 		});
 
 		// The seam chunks of the old level are of another cube, or of none.
 		NeoForge.EVENT_BUS.addListener((LevelEvent.Load event) -> {
 			if (!(event.getLevel() instanceof ClientLevel level)) return;
-			SeamRenderer.clear();
+			SeamTerrainRenderer.clear();
 			SeamClient.layout = SeamLayout.of(level);
 			if (SeamClient.layout != null) {
 				SeamClient.layout.bindSolarLevel(level);
@@ -142,14 +138,14 @@ public class CubismClient {
 			LoadTrace.end("disconnected");
 			SeamClient.layout = null;
 			SeamLayout.setClient(null, null, Map.of());
-			SeamRenderer.clear();
+			SeamTerrainRenderer.clear();
 		});
 		// A vanilla world once opened with the cube of the world before it, so DISCONNECT alone is not enough. INIT
 		// comes before the server can send the layout of a cube world.
 		NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> {
 			SeamClient.layout = null;
 			SeamLayout.setClient(null, null, Map.of());
-			SeamRenderer.clear();
+			SeamTerrainRenderer.clear();
 			dev.cubism.client.render.PlanetView.clear();
 		});
 	}

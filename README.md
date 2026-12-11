@@ -11,13 +11,13 @@ See the original Cubism [wiki](https://github.com/CoolpickB/Cubism/wiki)!
 ## NeoForge 1.21.1 port status
 
 This development branch starts from Celestial Cubism 0.4.0-alpha.12, which includes Coolpick's Cubism 0.4.0.
-The build targets Minecraft 1.21.1, NeoForge 21.1.268 and Java 21. It compiles the base, client and
-expansion sources together and uses one mod ID. The final JAR is intended to require NeoForge alone.
-The branch is currently incomplete and does not produce an installable JAR.
+The standalone preview targets Minecraft 1.21.1, NeoForge 21.1.268 and Java 21. Build with
+`./gradlew build`, place the JAR in `mods`, and select **Cubism** under **World Type** when creating
+a world. The JAR bundles the base mod and expansion under one mod ID.
 
-An isolated dedicated-server development build created and saved a Cubism world. The default preset
-completed generation of 20,184 chunk columns. The full build still needs the 1.21.1 client rendering
-and optional integrations. The features below describe the source release that this branch is porting.
+The preview uses the vanilla world creation interface. The Cubism customization screens, folded entity
+rendering, per-face lighting, and shader and LOD integrations still need porting. The features below
+describe the source release that this branch is porting.
 
 ## Client options
 

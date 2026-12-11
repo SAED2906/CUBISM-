@@ -1,8 +1,10 @@
 package dev.cubism.client.mixin.player;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.client.CubeFlight;
+import dev.cubism.client.SeamClient;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.end.EndCrystalTargeting;
 import dev.cubism.seam.SeamInteraction;
@@ -21,6 +23,13 @@ import java.util.function.Predicate;
 
 @Mixin(GameRenderer.class)
 public abstract class GameRendererPickMixin {
+	// Find the nearest hit in the shown frame before converting it to the position used by interaction.
+	@ModifyExpressionValue(method = "pick(F)V", at = @At(value = "INVOKE", target =
+		"Lnet/minecraft/client/renderer/GameRenderer;pick(Lnet/minecraft/world/entity/Entity;DDF)Lnet/minecraft/world/phys/HitResult;"))
+	private HitResult cubism$targetOwner(HitResult hit) {
+		return SeamClient.layout == null ? hit : SeamInteraction.toOwner(SeamClient.layout, hit);
+	}
+
 	// The pick starts at the eye that the camera shows, which stands along the air frame in flight.
 	@WrapOperation(
 		method = "pick(Lnet/minecraft/world/entity/Entity;DDF)Lnet/minecraft/world/phys/HitResult;",
