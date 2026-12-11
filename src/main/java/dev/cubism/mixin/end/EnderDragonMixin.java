@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+import net.minecraft.world.entity.boss.EnderDragonPart;
 import org.joml.Vector3f;
 import net.minecraft.world.entity.boss.enderdragon.phases.DragonPhaseInstance;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
@@ -37,7 +37,7 @@ public abstract class EnderDragonMixin {
 		this.cubism$orbitTarget = null;
 		EnderDragon dragon = (EnderDragon) (Object) this;
 		if (this.fightOrigin.equals(BlockPos.ZERO) && dragon.level() instanceof ServerLevel level
-			&& level.getDragonFight() != null && dragon.getUUID().equals(level.getDragonFight().dragonUUID())) {
+			&& level.getDragonFight() != null && dragon.getUUID().equals(level.getDragonFight().getDragonUUID())) {
 			BlockPos origin = EndPlanet.fightOrigin(level);
 			if (origin != null) {
 				dragon.setFightOrigin(origin);
@@ -105,13 +105,13 @@ public abstract class EnderDragonMixin {
 	}
 
 	@WrapOperation(method = "tickPart", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/world/entity/boss/enderdragon/EnderDragonPart;setPos(DDD)V"))
+		target = "Lnet/minecraft/world/entity/boss/EnderDragonPart;setPos(DDD)V"))
 	private void cubism$keepHitboxesWithDragon(EnderDragonPart part, double x, double y, double z, Operation<Void> original) {
 		EnderDragon dragon = (EnderDragon) (Object) this;
 		var layout = EndDragonOrientation.planet(dragon);
 		if (layout != null) {
-			var history = dragon.flightHistory;
-			var attitude = EndDragonOrientation.attitude(history.get(7).yRot(), (float) (history.get(5).y() - history.get(10).y()) * 10);
+			var attitude = EndDragonOrientation.attitude((float) dragon.getLatencyPos(7, 1.0F)[0],
+				(float) (dragon.getLatencyPos(5, 1.0F)[1] - dragon.getLatencyPos(10, 1.0F)[1]) * 10);
 			float roll = EndDragonOrientation.roll(layout, dragon.position(), attitude);
 			var offset = new Vector3f((float) (x - dragon.getX()), (float) (y - dragon.getY()), (float) (z - dragon.getZ()));
 			attitude.transformInverse(offset);

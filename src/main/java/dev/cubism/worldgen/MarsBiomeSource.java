@@ -11,7 +11,6 @@ import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 
@@ -38,12 +37,10 @@ final class MarsBiomeSource extends BiomeSource {
 	}
 
 	@Override
-	public BiomeResolver createResolver(Climate.Sampler ignored) {
-		return (qx, qy, qz) -> {
-			int x = QuartPos.toBlock(qx) + 2;
-			int face = this.layout.faceIndexAt(x);
-			int rgb = MarsTerrain.color(face, x - this.layout.offsetX(face), QuartPos.toBlock(qz) + 2, this.layout.radius);
-			return this.biomes.get(MarsTerrain.region(rgb));
-		};
+	public Holder<Biome> getNoiseBiome(int qx, int qy, int qz, Climate.Sampler ignored) {
+		int x = QuartPos.toBlock(qx) + 2;
+		int face = this.layout.faceIndexAt(x);
+		int rgb = MarsTerrain.color(face, x - this.layout.offsetX(face), QuartPos.toBlock(qz) + 2, this.layout.radius);
+		return this.biomes.get(MarsTerrain.region(rgb));
 	}
 }

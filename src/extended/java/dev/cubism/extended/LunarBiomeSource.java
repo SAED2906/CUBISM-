@@ -10,7 +10,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 
@@ -49,15 +48,13 @@ final class LunarBiomeSource extends BiomeSource {
 	}
 
 	@Override
-	public BiomeResolver createResolver(Climate.Sampler ignored) {
-		return (quartX, quartY, quartZ) -> {
-			int x = QuartPos.toBlock(quartX) + 2 - this.firstFaceX;
-			int face = Math.floorDiv(x + this.spacing / 2, this.spacing);
-			if (face < 0 || face >= SeamLayout.FACES.length) {
-				return this.highlands;
-			}
-			int light = LunarSurface.light(face, x - face * this.spacing, QuartPos.toBlock(quartZ) + 2, this.radius);
-			return light < 157 ? this.maria : this.highlands;
-		};
+	public Holder<Biome> getNoiseBiome(int quartX, int quartY, int quartZ, Climate.Sampler ignored) {
+		int x = QuartPos.toBlock(quartX) + 2 - this.firstFaceX;
+		int face = Math.floorDiv(x + this.spacing / 2, this.spacing);
+		if (face < 0 || face >= SeamLayout.FACES.length) {
+			return this.highlands;
+		}
+		int light = LunarSurface.light(face, x - face * this.spacing, QuartPos.toBlock(quartZ) + 2, this.radius);
+		return light < 157 ? this.maria : this.highlands;
 	}
 }

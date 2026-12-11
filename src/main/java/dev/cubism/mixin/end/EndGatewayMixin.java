@@ -8,8 +8,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.EndGatewayBlock;
 import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.feature.EndGatewayFeature;
-import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.level.levelgen.feature.configurations.EndGatewayConfiguration;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(EndGatewayBlock.class)
 public abstract class EndGatewayMixin {
 	@Inject(method = "getPortalDestination", at = @At("HEAD"), cancellable = true)
-	private void cubism$outerEndConnection(ServerLevel source, Entity entity, BlockPos pos, CallbackInfoReturnable<TeleportTransition> cir) {
+	private void cubism$outerEndConnection(ServerLevel source, Entity entity, BlockPos pos, CallbackInfoReturnable<DimensionTransition> cir) {
 		ServerLevel overworld = source.getServer().overworld();
 		var grid = EndPlanet.grid(overworld);
 		if (grid == null || !(source.getBlockEntity(pos) instanceof TheEndGatewayBlockEntity gateway)) {
@@ -35,7 +35,7 @@ public abstract class EndGatewayMixin {
 			}
 			if (exit == null) {
 				exit = EndGatewayAccess.cubism$outerIsland(end, pos.subtract(origin)).above(10);
-				EndGatewayAccess.cubism$spawnGateway(end, exit, EndGatewayFeature.knownExit(pos, false));
+				EndGatewayAccess.cubism$spawnGateway(end, exit, EndGatewayConfiguration.knownExit(pos, false));
 				gateway.setExitPosition(exit, false);
 			}
 			Vec3 destination = gateway.getPortalPosition(end, pos.subtract(origin));
@@ -49,8 +49,8 @@ public abstract class EndGatewayMixin {
 		}
 	}
 
-	private static TeleportTransition transition(Entity entity, ServerLevel target, Vec3 destination) {
-		return new TeleportTransition(target, destination, Vec3.ZERO, entity.getYRot(), entity.getXRot(),
-			TeleportTransition.PLACE_PORTAL_TICKET);
+	private static DimensionTransition transition(Entity entity, ServerLevel target, Vec3 destination) {
+		return new DimensionTransition(target, destination, Vec3.ZERO, entity.getYRot(), entity.getXRot(),
+			DimensionTransition.PLACE_PORTAL_TICKET);
 	}
 }

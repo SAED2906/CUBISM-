@@ -30,7 +30,6 @@ import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Aquifer;
@@ -41,10 +40,8 @@ import net.minecraft.world.level.levelgen.NoiseChunk;
 import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.SpawnTargetPoint;
 import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.densityfunction.DensitySamplerSet;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
@@ -59,13 +56,12 @@ import org.apache.commons.lang3.mutable.MutableObject;
 import org.jspecify.annotations.Nullable;
 
 import java.util.EnumSet;
-import java.util.Set;
 import net.minecraft.core.Holder;
-import net.minecraft.world.level.StructureManager;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.levelgen.blending.Blender;
-import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
@@ -137,7 +133,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	 * dimension type of its layers sets. The cube keeps its noise settings, by which the mod finds the cube.
 	 */
 	@ModifyExpressionValue(
-		method = {"iterateNoiseColumn", "buildTerrain", "getGenDepth", "getMinY"},
+		method = {"iterateNoiseColumn", "fillFromNoise", "getGenDepth", "getMinY"},
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseGeneratorSettings;noiseSettings()Lnet/minecraft/world/level/levelgen/NoiseSettings;")
 	)
 	private NoiseSettings cubism$deepColumn(NoiseSettings original) {
@@ -147,43 +143,10 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			int minY = settings == null || !((NoiseBasedChunkGenerator) (Object) this).generatorSettings().is(CubismMod.SEAM_SETTINGS)
 				? original.minY()
 				: Math.min(original.minY(), settings.columnMinY());
-			column = minY == original.minY() ? original : NoiseSettings.create(minY, original.height() + original.minY() - minY);
+			column = minY == original.minY() ? original : NoiseSettings.create(minY, original.height() + original.minY() - minY, original.noiseSizeHorizontal(), original.noiseSizeVertical());
 			this.cubism$column = column;
 		}
 		return column;
-	}
-
-	/** A chunk fills its terrain from its {@link SeamLayout#generationFloor}. The noise under it was wasted work. */
-	@ModifyExpressionValue(
-		method = "buildTerrain",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseSettings;clampToHeightAccessor(Lnet/minecraft/world/level/LevelHeightAccessor;)Lnet/minecraft/world/level/levelgen/NoiseSettings;")
-	)
-	private NoiseSettings cubism$fromWedgeFloor(NoiseSettings column, @Local(argsOnly = true) ChunkAccess chunk) {
-		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		int minY = layout == null ? Integer.MIN_VALUE : layout.generationFloor(chunk.getPos());
-		if (minY <= column.minY()) {
-			return column;
-		}
-		return new NoiseSettings(minY, Math.max(0, column.minY() + column.height() - minY));
-	}
-
-	/**
-	 * Caves are carved with the aquifer of the terrain step, which holds only the part of the column that
-	 * {@link #cubism$fromWedgeFloor} fills. A cave under it would read past the aquifer, and that part is cleared anyway.
-	 */
-	@WrapOperation(
-		method = "applyCarvingMask",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/CarvingMask;visit(Lnet/minecraft/world/level/chunk/CarvingMask$Visitor;)V")
-	)
-	private void cubism$noCaveUnderColumn(
-		CarvingMask mask, CarvingMask.Visitor visitor, Operation<Void> original, @Local(argsOnly = true) NoiseChunk noiseChunk
-	) {
-		int minY = noiseChunk.volume().minBlockY();
-		original.call(mask, (CarvingMask.Visitor) (x, z, bottomY, topY) -> {
-			if (topY >= minY) {
-				visitor.visitColumn(x, z, Math.max(bottomY, minY), topY);
-			}
-		});
 	}
 
 	@Override
@@ -225,12 +188,12 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			BlockState fluid = generator.generatorSettings().value().defaultFluid();
 			return (x, y, z) -> {
 				Aquifer.FluidStatus status = picker.computeFluid(x, y, z);
-				if (status.fluidType().is(Blocks.LAVA)) {
+				if (status.fluidType.is(Blocks.LAVA)) {
 					if (layout.nether) {
 						return status;
 					}
 					if (cubism$inLavaSea(layout, x, y, z)) {
-						return new Aquifer.FluidStatus(layout.centerY + layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP + CoreCavern.LAVA_SEA_HEIGHT + 1, status.fluidType());
+						return new Aquifer.FluidStatus(layout.centerY + layout.innerBedrockRadius + CoreCavern.BEDROCK_TOP + CoreCavern.LAVA_SEA_HEIGHT + 1, status.fluidType);
 					}
 				}
 				return new Aquifer.FluidStatus(layout.seaLevelAt(x, z, seaLevel), fluid);
@@ -290,7 +253,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		int top = Math.max(a, Math.max(b, c));
 		int across = a + b + c - top - Math.min(a, Math.min(b, c));
 		double k = (double) half / Math.max(1, top) / LAVA_SHORE_WAVELENGTH;
-		float wobble = LAVA_SHORE_NOISE.get(cube[0] * k, (cube[1] - centerY) * k, cube[2] * k) * LAVA_SHORE_WOBBLE;
+		float wobble = (float) LAVA_SHORE_NOISE.getValue(cube[0] * k, (cube[1] - centerY) * k, cube[2] * k) * LAVA_SHORE_WOBBLE;
 		return across - (half - CoreCavern.LAVA_SEA_EDGE_MARGIN) + wobble;
 	}
 
@@ -333,13 +296,12 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	 */
 	@WrapOperation(
 		method = "doFill",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/Aquifer;computeSubstance(IIID)Lnet/minecraft/world/level/block/state/BlockState;")
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseChunk;getInterpolatedState()Lnet/minecraft/world/level/block/state/BlockState;")
 	)
-	private @Nullable BlockState cubism$seaInsteadOfBarrier(Aquifer aquifer, int x, int y, int z, double density, Operation<BlockState> original) {
-		BlockState state = original.call(aquifer, x, y, z, density);
-		if (density > 0.0) {
-			return state;
-		}
+	private @Nullable BlockState cubism$seaInsteadOfBarrier(NoiseChunk sample, Operation<BlockState> original) {
+		BlockState state = original.call(sample);
+		if (state == null || (!state.isAir() && state.getFluidState().isEmpty())) return state;
+		int x = sample.blockX(), y = sample.blockY(), z = sample.blockZ();
 		NoiseBasedChunkGenerator generator = (NoiseBasedChunkGenerator) (Object) this;
 		SeamLayout layout = SeamLayout.of(generator);
 		if (layout == null) {
@@ -354,55 +316,14 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		if (state != null && state.is(Blocks.LAVA)) {
 			return state;
 		}
-		if (state == null) {
-			if (!layout.nearEdge(x, z, layout.edgeRounding() + AQUIFER_CELL_WIDTH)) {
-				return state;
-			}
-			Aquifer.FluidStatus sea = this.globalFluidPicker.get().computeFluid(x, y, z);
-			return Math.abs(y - sea.fluidLevel()) <= SEA_BARRIER_RANGE ? sea.at(y) : state;
-		}
+
 		// The aquifer cell at the edge reaches one cell in from the band, and its low level left air under the sea there.
 		if (!layout.nearEdge(x, z, layout.edgeRounding() + AQUIFER_CELL_WIDTH)) {
 			return state;
 		}
 		Aquifer.FluidStatus sea = this.globalFluidPicker.get().computeFluid(x, y, z);
 		// Above the flat sea level and deeper than the surface layer, the aquifer keeps its own water and dry caves.
-		return y >= sea.fluidLevel() - SEA_SURFACE_DEPTH && y < generator.generatorSettings().value().seaLevel() ? sea.at(y) : state;
-	}
-
-	/**
-	 * Vanilla searches up to 2048 blocks from the origin for land, which leads into other face regions and the space
-	 * between wedges. Here the search stays near the center of the spawn face, away from the mountain rims of the
-	 * edges. The fitness is the vanilla one.
-	 */
-	@WrapOperation(
-		method = "getOrigin",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseSpawnFinder;findSpawnPosition(Ljava/util/List;Lnet/minecraft/world/level/levelgen/densityfunction/DensitySamplerSet;)Lnet/minecraft/core/BlockPos;")
-	)
-	private BlockPos cubism$spawnOnTopFace(List<SpawnTargetPoint> targets, DensitySamplerSet samplers, Operation<BlockPos> original) {
-		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout == null) {
-			return original.call(targets, samplers);
-		}
-		// Past Huge, the search stays near the face center: a Planetary face has a billion candidate columns.
-		int limit = Math.min(layout.radius / 2, 1024);
-		int offset = layout.offsetX(CubeSettings.of((ChunkGenerator) (Object) this).spawnFaceIndex());
-		BlockPos best = new BlockPos(offset, 0, 0);
-		long bestFitness = Long.MAX_VALUE;
-		for (int x = -limit; x <= limit; x += 16) {
-			for (int z = -limit; z <= limit; z += 16) {
-				long fitness = Long.MAX_VALUE;
-				for (SpawnTargetPoint target : targets) {
-					fitness = Math.min(fitness, target.sampleFitness(samplers, offset + x, 0, z));
-				}
-				fitness = fitness * 2048L * 2048L + (long) x * x + (long) z * z;
-				if (fitness < bestFitness) {
-					bestFitness = fitness;
-					best = new BlockPos(offset + x, 0, z);
-				}
-			}
-		}
-		return best;
+		return y >= sea.fluidLevel - SEA_SURFACE_DEPTH && y < generator.generatorSettings().value().seaLevel() ? sea.at(y) : state;
 	}
 
 	/**
@@ -412,14 +333,14 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 	 */
 	@WrapOperation(
 		method = "iterateNoiseColumn",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/Aquifer;computeSubstance(IIID)Lnet/minecraft/world/level/block/state/BlockState;")
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/NoiseChunk;getInterpolatedState()Lnet/minecraft/world/level/block/state/BlockState;")
 	)
-	private @Nullable BlockState cubism$airOutsideWedge(Aquifer aquifer, int x, int y, int z, double density, Operation<BlockState> original) {
+	private @Nullable BlockState cubism$airOutsideWedge(NoiseChunk sample, Operation<BlockState> original) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && !layout.insideWedge(x, y, z)) {
+		if (layout != null && !layout.insideWedge(sample.blockX(), sample.blockY(), sample.blockZ())) {
 			return Blocks.AIR.defaultBlockState();
 		}
-		return original.call(aquifer, x, y, z, density);
+		return original.call(sample);
 	}
 
 	/**
@@ -441,11 +362,34 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		return original.call(heights, randomState, x, z, column, tester);
 	}
 
+	@Inject(method = "createBiomes", at = @At("HEAD"), cancellable = true)
+	private void cubism$voidInEmptyChunks(
+		RandomState randomState, Blender blender, StructureManager structureManager, ChunkAccess chunk, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
+	) {
+		SeamLayout root = SeamLayout.of((ChunkGenerator) (Object) this);
+		if (root == null) {
+			return;
+		}
+		int x = chunk.getPos().getMiddleBlockX();
+		int z = chunk.getPos().getMiddleBlockZ();
+		SeamLayout grid = root.gridAt(x, z);
+		if (grid.emptyChunk(chunk.getPos())) {
+			Holder<Biome> nothing = structureManager.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.THE_VOID);
+			chunk.fillBiomesFromNoise((bx, by, bz, sampler) -> nothing, randomState.sampler());
+			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
+		} else {
+			GridWorldgen binding = grid == root ? null : GridWorldgen.of(grid);
+			if (binding != null) {
+				cir.setReturnValue(binding.generator().createBiomes(binding.randomState(), blender, structureManager, chunk));
+			}
+		}
+	}
+
 	/** Space and the chunks past every face region have no terrain, see {@code SpaceChunksMixin}. */
-	@Inject(method = "buildTerrain", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "fillFromNoise", at = @At("HEAD"), cancellable = true)
 	private void cubism$noTerrainInEmptyChunks(
-		ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager, BiomeManager biomeManager,
-		@Nullable WorldGenRegion carverRegion, Set<Holder<Biome>> possibleBiomes, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
+		Blender blender, RandomState randomState, StructureManager structureManager, ChunkAccess chunk,
+		CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
 	) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
 		if (layout == null) {
@@ -461,7 +405,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		PlanetTerrain terrain = grid.planetTerrain();
 		if (terrain != null && grid.inRegion(x, z)) {
 			GridWorldgen binding = GridWorldgen.of(grid);
-			long seed = carverRegion != null ? carverRegion.getSeed() : binding == null ? 0 : binding.seed();
+			long seed = binding == null ? 0 : binding.seed();
 			var shelf = terrain.iceShelf().orElse(null);
 			if (HollowTerrain.hasMass(grid)) {
 				HollowTerrain.fill(chunk, grid);
@@ -477,10 +421,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		}
 		GridWorldgen binding = grid == layout ? null : GridWorldgen.of(grid);
 		if (binding != null) {
-			boolean custom = java.util.Objects.requireNonNull(grid.celestialDefinition()).custom() != null;
-			cir.setReturnValue(binding.generator().buildTerrain(chunk, blender, binding.randomState(), structureManager,
-				biomeManager.withDifferentSource(binding.biomeResolver()), custom ? carverRegion : null,
-				binding.generator().getBiomeSource().possibleBiomes()));
+			cir.setReturnValue(binding.generator().fillFromNoise(blender, binding.randomState(), structureManager, chunk));
 		}
 	}
 
@@ -493,7 +434,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		}
 	}
 
-	@ModifyReturnValue(method = "buildTerrain", at = @At("RETURN"))
+	@ModifyReturnValue(method = "fillFromNoise", at = @At("RETURN"))
 	private CompletableFuture<ChunkAccess> cubism$clearOutsideWedge(CompletableFuture<ChunkAccess> future) {
 		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
 		if (layout == null) {
@@ -513,12 +454,43 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		});
 	}
 
-	/** A flat cube skips the surface rules and the caves: {@link #fillFlat} sets every block. */
-	@Inject(method = {"buildSurface", "generateCarvers"}, at = @At("HEAD"), cancellable = true)
-	private void cubism$flatSkips(CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
-		if (layout != null && layout.flat() != null) {
+	@Inject(method = "buildSurface(Lnet/minecraft/server/level/WorldGenRegion;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/chunk/ChunkAccess;)V",
+		at = @At("HEAD"), cancellable = true)
+	private void cubism$surfaceForGrid(WorldGenRegion region, StructureManager structures, RandomState random,
+		ChunkAccess chunk, CallbackInfo ci) {
+		SeamLayout root = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
+		if (root == null) return;
+		var pos = chunk.getPos();
+		SeamLayout grid = root.gridAt(pos.getMiddleBlockX(), pos.getMiddleBlockZ());
+		if (grid.emptyChunk(pos) || grid.flat() != null || grid.planetTerrain() != null) {
 			ci.cancel();
+		} else if (grid != root) {
+			GridWorldgen binding = GridWorldgen.of(grid);
+			if (binding != null) {
+				binding.generator().buildSurface(region, structures, binding.randomState(), chunk);
+				ci.cancel();
+			}
+		}
+	}
+
+	@Inject(method = "applyCarvers", at = @At("HEAD"), cancellable = true)
+	private void cubism$carversForGrid(WorldGenRegion region, long seed, RandomState random,
+		net.minecraft.world.level.biome.BiomeManager biomes, StructureManager structures, ChunkAccess chunk,
+		net.minecraft.world.level.levelgen.GenerationStep.Carving step, CallbackInfo ci) {
+		SeamLayout root = SeamLayout.of((NoiseBasedChunkGenerator) (Object) this);
+		if (root == null) return;
+		var pos = chunk.getPos();
+		SeamLayout grid = root.gridAt(pos.getMiddleBlockX(), pos.getMiddleBlockZ());
+		if (grid.emptyChunk(pos) || grid.flat() != null || grid.planetTerrain() != null || MoonDust.MOON.equals(grid.gridId())) {
+			ci.cancel();
+		} else if (grid != root) {
+			GridWorldgen binding = GridWorldgen.of(grid);
+			if (binding != null) {
+				binding.generator().applyCarvers(region, seed, binding.randomState(),
+					biomes.withDifferentSource((x, y, z) -> binding.generator().getBiomeSource()
+						.getNoiseBiome(x, y, z, binding.randomState().sampler())), structures, chunk, step);
+				ci.cancel();
+			}
 		}
 	}
 
@@ -536,7 +508,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 					grid.toCube(face, x, y, z, cube);
 					if (grid.ownerFace(cube[0], cube[1], cube[2]) == face
 						&& MarsTerrain.cave(seed + 529, cube[0], cube[1] - grid.centerY, cube[2], top - y + 1, false)) {
-						chunk.setBlockState(pos.set(x, y, z), Blocks.AIR.defaultBlockState(), 0);
+						chunk.setBlockState(pos.set(x, y, z), Blocks.AIR.defaultBlockState(), false);
 					}
 				}
 			}
@@ -550,8 +522,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		var position = new BlockPos.MutableBlockPos();
 		var noise = terrain.noise().orElse(null);
 		boolean mars = MarsTerrain.isMars(layout);
-		var basalt = mars ? BuiltInRegistries.BLOCK.getValue(ResourceLocation.fromNamespaceAndPath("cubism", "martian_basalt")) : terrain.foundation();
-		var hematite = mars ? BuiltInRegistries.BLOCK.getValue(ResourceLocation.fromNamespaceAndPath("cubism", "hematite_ore")) : null;
+		var basalt = mars ? BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("cubism", "martian_basalt")) : terrain.foundation();
+		var hematite = mars ? BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("cubism", "hematite_ore")) : null;
 		double relief = mars ? 25 : noise == null ? 0 : noise.amplitude();
 		int[] body = new int[3];
 		double polarScale = layout.polarScale();
@@ -579,8 +551,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 					CubePlanetMath.roundedCubeSurfacePoint(body[0], body[1] - centreY, body[2], layout.radius, rounding, surface);
 					columnRelief = MarsTerrain.relief(seed, surface);
 				}
-				int top = Math.min(chunk.getMaxY() - 1, layout.surfaceY + elevation + (int) Math.ceil(flatMars ? columnRelief : relief));
-				for (int y = Math.max(chunk.getMinY(), centreY); y <= top; y++) {
+				int top = Math.min(chunk.getMaxBuildHeight() - 1, layout.surfaceY + elevation + (int) Math.ceil(flatMars ? columnRelief : relief));
+				for (int y = Math.max(chunk.getMinBuildHeight(), centreY); y <= top; y++) {
 					layout.toCube(face, sx, y, sz, body);
 					if (layout.ownerFace(body[0], body[1], body[2]) != face) {
 						continue;
@@ -599,7 +571,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 					if (hematite != null && MarsTerrain.hematite(seed, body[0], body[1] - centreY, body[2], depth)) {
 						block = hematite;
 					}
-					chunk.setBlockState(position.set(sx, y, sz), block.defaultBlockState(), 0);
+					chunk.setBlockState(position.set(sx, y, sz), block.defaultBlockState(), false);
 				}
 			}
 		}
@@ -615,7 +587,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 				if (!layout.inRegion(minX + x, minZ + z)) {
 					continue;
 				}
-				for (int y = chunk.getMinY(); y < chunk.getMaxY(); y++) {
+				for (int y = chunk.getMinBuildHeight(); y < chunk.getMaxBuildHeight(); y++) {
 					BlockState state = flat.at(layout.depthAt(minX + x, y, minZ + z), layout.deepslateDepth, layout.coreDepth - CoreCavern.BEDROCK_TOP);
 					LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
 					if (section.getBlockState(x, y & 15, z) != state) {
@@ -639,8 +611,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		boolean changed = false;
 		for (int x = 0; x < 16; x++) {
 			for (int z = 0; z < 16; z++) {
-				int end = Math.min(chunk.getMaxY() + 1, layout.wedgeFloor(minX + x, minZ + z));
-				for (int y = chunk.getMinY(); y < end;) {
+				int end = Math.min(chunk.getMaxBuildHeight(), layout.wedgeFloor(minX + x, minZ + z));
+				for (int y = chunk.getMinBuildHeight(); y < end;) {
 					LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));
 					int next = Math.min(end, (y & ~15) + 16);
 					if (!section.hasOnlyAir()) {

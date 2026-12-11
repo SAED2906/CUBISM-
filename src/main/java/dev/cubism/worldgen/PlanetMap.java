@@ -29,7 +29,6 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 
 /**
  * A coarse picture of the surface of the cube for the view from space: for each face a grid of {@link #CELLS} cells,
@@ -96,7 +95,7 @@ public final class PlanetMap {
 		GridWorldgen binding = GridWorldgen.of(layout);
 		ChunkGenerator generator = binding == null ? level.getChunkSource().getGenerator() : binding.generator();
 		RandomState random = binding == null ? level.getChunkSource().randomState() : binding.randomState();
-		BiomeResolver biomes = generator.getBiomeSource().createResolver(random.createClimateSampler(SamplerContext.builder().enableCaches().build()));
+		var biomes = generator.getBiomeSource();
 		int sea = generator.getSeaLevel();
 		boolean lavaSea = generator instanceof NoiseBasedChunkGenerator noise
 			&& noise.generatorSettings().value().defaultFluid().is(Blocks.LAVA);
@@ -116,7 +115,7 @@ public final class PlanetMap {
 						int floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
 						boolean flooded = floor < sea;
 						int top = flooded ? sea : floor;
-						var biomeHolder = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2);
+						var biomeHolder = biomes.getNoiseBiome(x >> 2, top >> 2, z >> 2, random.sampler());
 						Biome biome = biomeHolder.value();
 						var body = layout.celestialDefinition();
 						surface.set(x, top, z);

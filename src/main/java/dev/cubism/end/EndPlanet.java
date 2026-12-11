@@ -7,25 +7,29 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.dimension.end.EnderDragonFight;
+import net.minecraft.world.level.dimension.end.EndDragonFight;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.portal.TeleportTransition;
-import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 public final class EndPlanet {
 	public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("cubism", "end");
 	private static final String VISITED = "cubism.end_planet_visited";
-	private static final SavedDataType<EnderDragonFight> FIGHT = new SavedDataType<>(
-		ResourceLocation.fromNamespaceAndPath("cubism", "end_planet_fight"), EnderDragonFight::createDefault,
-		EnderDragonFight.CODEC, DataFixTypes.SAVED_DATA_ENDER_DRAGON_FIGHT);
+	private static final String FIGHT_FILE = "cubism_end_planet_fight";
+	private static final SavedData.Factory<FightState> FIGHT = new SavedData.Factory<>(
+		FightState::new, (tag, registries) -> new FightState(
+			EndDragonFight.Data.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow()),
+		null);
 
 	/** The encounter entities remain in the north chart while flying through the other wedges. */
 	public static boolean isFightEntity(SeamLayout layout, Entity entity) {
@@ -42,9 +46,8 @@ public final class EndPlanet {
 			ServerLevel level = server.overworld();
 			SeamLayout grid = grid(level);
 			if (grid != null) {
-				EnderDragonFight fight = level.getDataStorage().computeIfAbsent(FIGHT);
-				fight.init(level, level.getSeed(), origin(grid));
-				level.setDragonFight(fight);
+				FightState state = level.getDataStorage().computeIfAbsent(FIGHT, FIGHT_FILE);
+				level.setDragonFight(new EndDragonFight(level, level.getSeed(), state.data, origin(grid)));
 			}
 		});
 		NeoForge.EVENT_BUS.addListener((LevelTickEvent.Post event) -> {
@@ -91,24 +94,43 @@ public final class EndPlanet {
 			&& Math.abs(pos.getX() - grid.offsetX(0)) < 128 && Math.abs(pos.getZ() - grid.offsetZ(0)) < 128;
 	}
 
-	public static TeleportTransition arrive(ServerLevel level, SeamLayout grid) {
+	public static DimensionTransition arrive(ServerLevel level, SeamLayout grid) {
 		BlockPos platform = origin(grid).offset(0, grid.surfaceY, 22);
 		level.getChunkAt(platform);
 		BlockPos feet = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, platform);
-		return new TeleportTransition(level, Vec3.atBottomCenterOf(feet), Vec3.ZERO, Direction.NORTH.toYRot(), 0,
-			TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET));
+		return new DimensionTransition(level, Vec3.atBottomCenterOf(feet), Vec3.ZERO, Direction.NORTH.toYRot(), 0,
+			DimensionTransition.PLAY_PORTAL_SOUND.then(DimensionTransition.PLACE_PORTAL_TICKET));
 	}
 
-	public static TeleportTransition leave(ServerLevel level, Entity entity) {
+	public static DimensionTransition leave(ServerLevel level, Entity entity) {
 		if (entity instanceof ServerPlayer player) {
-			return player.findRespawnPositionAndUseSpawnBlock(false, TeleportTransition.PLAY_PORTAL_SOUND);
+			return player.findRespawnPositionAndUseSpawnBlock(false, DimensionTransition.PLAY_PORTAL_SOUND);
 		}
-		var spawn = level.getRespawnData();
-		ServerLevel target = level.getServer().getLevel(spawn.dimension());
-		if (target == null) {
-			target = level;
+		BlockPos spawn = entity.adjustSpawnLocation(level, level.getSharedSpawnPos());
+		return new DimensionTransition(level, Vec3.atBottomCenterOf(spawn), Vec3.ZERO,
+			level.getSharedSpawnAngle(), 0, DimensionTransition.PLACE_PORTAL_TICKET);
+	}
+
+	public static void saveFight(ServerLevel level, EndDragonFight.Data data) {
+		FightState state = level.getDataStorage().computeIfAbsent(FIGHT, FIGHT_FILE);
+		state.data = data;
+		state.setDirty();
+	}
+
+	private static final class FightState extends SavedData {
+		private EndDragonFight.Data data;
+
+		private FightState() {
+			this(EndDragonFight.Data.DEFAULT);
 		}
-		return new TeleportTransition(target, Vec3.atBottomCenterOf(entity.adjustSpawnLocation(target, spawn.pos())),
-			Vec3.ZERO, spawn.yaw(), spawn.pitch(), TeleportTransition.PLACE_PORTAL_TICKET);
+
+		private FightState(EndDragonFight.Data data) {
+			this.data = data;
+		}
+
+		@Override
+		public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+			return (CompoundTag) EndDragonFight.Data.CODEC.encodeStart(NbtOps.INSTANCE, this.data).getOrThrow();
+		}
 	}
 }

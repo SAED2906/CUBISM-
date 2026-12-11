@@ -3,8 +3,6 @@ package dev.cubism.mixin.end;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.cubism.end.EndCrystalTargeting;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
@@ -29,22 +27,30 @@ public abstract class ProjectileUtilMixin {
 			return normal;
 		}
 		EntityHitResult hit = hits.getFirst();
-		return normal == null || hit.getLocation().distanceToSqr(from) < normal.getLocation().distanceToSqr(from) ? hit : normal;
+		if (normal == null || EndCrystalTargeting.isOrbital(normal.getEntity()) && hit.getEntity() == normal.getEntity()) {
+			return hit;
+		}
+		// This overload returns the entity centre in 1.21.1. Compare against the vanilla box intersection.
+		double normalDistance = normal.getEntity().getBoundingBox().inflate(margin).clip(from, to)
+			.map(from::distanceToSqr).orElse(Double.POSITIVE_INFINITY);
+		return hit.getLocation().distanceToSqr(from) < normalDistance ? hit : normal;
 	}
 
-	@ModifyReturnValue(method = "getManyEntityHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;FLnet/minecraft/world/level/ClipContext$Block;ZZ)Ljava/util/Collection;",
+	@ModifyReturnValue(method = "getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;D)Lnet/minecraft/world/phys/EntityHitResult;",
 		at = @At("RETURN"))
-	private static Collection<EntityHitResult> cubism$hitOrbitalCrystals(Collection<EntityHitResult> normal,
-		@Local(argsOnly = true) Level level, @Local(argsOnly = true) Entity source, @Local(argsOnly = true, ordinal = 0) Vec3 from,
-		@Local(argsOnly = true, ordinal = 1) Vec3 to, @Local(argsOnly = true) Predicate<Entity> accepts, @Local(argsOnly = true) float margin,
-		@Local(argsOnly = true) ClipContext.Block blocks, @Local(argsOnly = true, ordinal = 0) boolean allowInside) {
-		List<EntityHitResult> hits = EndCrystalTargeting.hits(level, source, from, to, accepts, margin, allowInside, blocks);
+	private static @Nullable EntityHitResult cubism$pickOrbitalCrystal(@Nullable EntityHitResult normal,
+		@Local(argsOnly = true) Entity source, @Local(argsOnly = true, ordinal = 0) Vec3 from,
+		@Local(argsOnly = true, ordinal = 1) Vec3 to, @Local(argsOnly = true) Predicate<Entity> accepts, @Local(argsOnly = true) double limit) {
+		List<EntityHitResult> hits = EndCrystalTargeting.hits(source.level(), source, from, to, accepts, 0.0, true, ClipContext.Block.OUTLINE);
 		if (hits.isEmpty()) {
 			return normal;
 		}
-		List<EntityHitResult> combined = new ArrayList<>(normal);
-		combined.removeIf(hit -> hits.stream().anyMatch(other -> other.getEntity() == hit.getEntity()));
-		combined.addAll(hits);
-		return combined;
+		EntityHitResult hit = hits.getFirst();
+		double distance = hit.getLocation().distanceToSqr(from);
+		if (distance < limit && (normal == null || distance < normal.getLocation().distanceToSqr(from)
+			|| hit.getEntity() == normal.getEntity())) {
+			return hit;
+		}
+		return normal;
 	}
 }

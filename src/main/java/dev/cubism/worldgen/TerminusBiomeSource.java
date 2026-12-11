@@ -10,7 +10,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.QuartPos;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 
@@ -38,18 +37,16 @@ final class TerminusBiomeSource extends BiomeSource {
 	}
 
 	@Override
-	public BiomeResolver createResolver(Climate.Sampler ignored) {
+	public Holder<Biome> getNoiseBiome(int quartX, int quartY, int quartZ, Climate.Sampler ignored) {
 		int radius = layout.radius;
-		return (quartX, quartY, quartZ) -> {
-			int x = QuartPos.toBlock(quartX) + 2;
-			int z = QuartPos.toBlock(quartZ) + 2;
-			int face = layout.faceIndexAt(x);
-			int[] cube = new int[3];
-			double[] projected = new double[3];
-			layout.toCube(face, x, layout.surfaceY, z, cube);
-			CubePlanetMath.roundedCubeSurfacePoint(cube[0], cube[1] - layout.centerY, cube[2],
-				radius, layout.edgeRounding(), projected);
-			return biomes.get(TerminusTerrain.zoneAt(radius, projected[0], projected[1], projected[2], seed));
-		};
+		int x = QuartPos.toBlock(quartX) + 2;
+		int z = QuartPos.toBlock(quartZ) + 2;
+		int face = layout.faceIndexAt(x);
+		int[] cube = new int[3];
+		double[] projected = new double[3];
+		layout.toCube(face, x, layout.surfaceY, z, cube);
+		CubePlanetMath.roundedCubeSurfacePoint(cube[0], cube[1] - layout.centerY, cube[2],
+			radius, layout.edgeRounding(), projected);
+		return biomes.get(TerminusTerrain.zoneAt(radius, projected[0], projected[1], projected[2], seed));
 	}
 }

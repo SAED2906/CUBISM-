@@ -1,17 +1,15 @@
 package dev.cubism.end;
 
-import com.mojang.serialization.Codec;
 import dev.cubism.cube.SeamLayout;
 import java.util.List;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -20,15 +18,14 @@ public final class OrbitalPillars {
 	private static final String TAG = "cubism.end_orbit";
 	private static final String[] SLOTS = IntStream.range(0, EndPillarGrids.COUNT)
 		.mapToObj(i -> TAG + "." + i).toArray(String[]::new);
-	private static final SavedDataType<State> STATE = new SavedDataType<>(
-		ResourceLocation.fromNamespaceAndPath("cubism", "equatorial_end_pillars"),
-		() -> new State(false), Codec.BOOL.fieldOf("initialized").codec().xmap(State::new, state -> state.initialized),
-		DataFixTypes.SAVED_DATA_ENDER_DRAGON_FIGHT);
+	private static final String STATE_FILE = "cubism_equatorial_end_pillars";
+	private static final SavedData.Factory<State> STATE = new SavedData.Factory<>(
+		() -> new State(false), (tag, registries) -> new State(tag.getBoolean("initialized")), null);
 
 	private OrbitalPillars() {}
 
 	public static void initialize(ServerLevel level, BlockPos origin) {
-		if (!level.getDataStorage().computeIfAbsent(STATE).initialized) {
+		if (!level.getDataStorage().computeIfAbsent(STATE, STATE_FILE).initialized) {
 			rebuild(level, origin);
 		}
 	}
@@ -54,7 +51,7 @@ public final class OrbitalPillars {
 			((OrbitalCrystal) crystal).cubism$orbitalSlot(i);
 			level.addFreshEntity(crystal);
 		}
-		State saved = level.getDataStorage().computeIfAbsent(STATE);
+		State saved = level.getDataStorage().computeIfAbsent(STATE, STATE_FILE);
 		saved.initialized = true;
 		saved.setDirty();
 	}
@@ -65,7 +62,7 @@ public final class OrbitalPillars {
 			((OrbitalCrystal) crystal).cubism$orbitalSlot(slot);
 			Vec3 top = position(grid, slot, level.getGameTime());
 			crystal.setPos(top);
-			crystal.needsSync = true;
+			crystal.hasImpulse = true;
 		}
 	}
 
@@ -75,7 +72,7 @@ public final class OrbitalPillars {
 	}
 
 	public static boolean isOrbital(Entity entity) {
-		return entity.entityTags().contains(TAG);
+		return entity.getTags().contains(TAG);
 	}
 
 	public static List<EndCrystal> crystals(ServerLevel level, BlockPos origin) {
@@ -86,7 +83,7 @@ public final class OrbitalPillars {
 
 	private static int slot(EndCrystal crystal) {
 		for (int i = 0; i < SLOTS.length; i++) {
-			if (crystal.entityTags().contains(SLOTS[i])) {
+			if (crystal.getTags().contains(SLOTS[i])) {
 				return i;
 			}
 		}
@@ -98,6 +95,12 @@ public final class OrbitalPillars {
 
 		private State(boolean initialized) {
 			this.initialized = initialized;
+		}
+
+		@Override
+		public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+			tag.putBoolean("initialized", this.initialized);
+			return tag;
 		}
 	}
 }

@@ -4,29 +4,21 @@ import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.TerminusTerrain;
 import dev.cubism.worldgen.MoonDust;
 import dev.cubism.worldgen.GridWorldgen;
-import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
-import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
-import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.concurrent.CompletableFuture;
 
 /**
  * The chunks of the space region, and the chunks past every face region, stay empty: the void biome, no structures,
@@ -34,28 +26,6 @@ import java.util.concurrent.CompletableFuture;
  */
 @Mixin(ChunkGenerator.class)
 public abstract class SpaceChunksMixin {
-	@Inject(method = "createBiomes", at = @At("HEAD"), cancellable = true)
-	private void cubism$voidInEmptyChunks(
-		RandomState randomState, Blender blender, StructureManager structureManager, ChunkAccess chunk, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
-	) {
-		SeamLayout root = SeamLayout.of((ChunkGenerator) (Object) this);
-		if (root == null) {
-			return;
-		}
-		int x = chunk.getPos().getMiddleBlockX();
-		int z = chunk.getPos().getMiddleBlockZ();
-		SeamLayout grid = root.gridAt(x, z);
-		if (grid.emptyChunk(chunk.getPos())) {
-			Holder<Biome> nothing = structureManager.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.THE_VOID);
-			chunk.fillBiomesFromNoise((bx, by, bz) -> nothing);
-			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
-		} else {
-			GridWorldgen binding = grid == root ? null : GridWorldgen.of(grid);
-			if (binding != null) {
-				cir.setReturnValue(binding.generator().createBiomes(binding.randomState(), blender, structureManager, chunk));
-			}
-		}
-	}
 
 	@Inject(method = "applyBiomeDecoration", at = @At("HEAD"), cancellable = true)
 	private void cubism$noFeaturesInSpace(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager, CallbackInfo ci) {

@@ -1,12 +1,12 @@
 package dev.cubism.mixin.end;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.end.EndPlanet;
 import dev.cubism.end.OrbitalPillars;
 import java.util.List;
 import java.util.function.Predicate;
+import org.spongepowered.asm.mixin.Final;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.core.BlockPos;
@@ -17,8 +17,8 @@ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.dimension.end.DragonRespawnStage;
-import net.minecraft.world.level.dimension.end.EnderDragonFight;
+import net.minecraft.world.level.dimension.end.DragonRespawnAnimation;
+import net.minecraft.world.level.dimension.end.EndDragonFight;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -30,40 +30,47 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
-@Mixin(EnderDragonFight.class)
+@Mixin(EndDragonFight.class)
 public abstract class EnderDragonFightMixin {
-	@Shadow private ServerLevel level;
-	@Shadow private BlockPos origin;
-	@Shadow private ServerBossEvent dragonEvent;
-	@Shadow private int aliveCrystals;
+	@Shadow @Final private ServerLevel level;
+	@Shadow @Final private BlockPos origin;
+	@Shadow @Final private ServerBossEvent dragonEvent;
+	@Shadow private int crystalsAlive;
 	@Shadow private int ticksSinceCrystalsScanned;
-	@Shadow protected abstract void setRespawnStage(DragonRespawnStage stage);
+	@Shadow protected abstract void setRespawnStage(DragonRespawnAnimation stage);
 
 	@Unique
 	private boolean cubism$planetFight() {
 		return this.level.dimension() == Level.OVERWORLD && !this.origin.equals(BlockPos.ZERO);
 	}
 
-	@Inject(method = "init", at = @At("RETURN"))
-	private void cubism$keepSpaceSky(ServerLevel level, long seed, BlockPos origin, CallbackInfo ci) {
+	@Inject(method = "<init>(Lnet/minecraft/server/level/ServerLevel;JLnet/minecraft/world/level/dimension/end/EndDragonFight$Data;Lnet/minecraft/core/BlockPos;)V", at = @At("RETURN"))
+	private void cubism$keepSpaceSky(ServerLevel level, long seed, EndDragonFight.Data data, BlockPos origin, CallbackInfo ci) {
 		if (this.cubism$planetFight()) {
 			// Vanilla's dragon fog disables the entire sky pass, including Cubism's sky.
 			this.dragonEvent.setCreateWorldFog(false);
 		}
 	}
 
-	@ModifyExpressionValue(method = "tick", at = @At(value = "NEW", target = "(II)Lnet/minecraft/world/level/ChunkPos;"), require = 2)
-	private ChunkPos cubism$arenaTicket(ChunkPos original) {
-		return this.cubism$planetFight() ? ChunkPos.containing(this.origin) : original;
+	@ModifyArg(method = "tick", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/server/level/ServerChunkCache;addRegionTicket(Lnet/minecraft/server/level/TicketType;Lnet/minecraft/world/level/ChunkPos;ILjava/lang/Object;)V"), index = 1)
+	private ChunkPos cubism$addArenaTicket(ChunkPos original) {
+		return this.cubism$planetFight() ? new ChunkPos(this.origin) : original;
+	}
+
+	@ModifyArg(method = "tick", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/server/level/ServerChunkCache;removeRegionTicket(Lnet/minecraft/server/level/TicketType;Lnet/minecraft/world/level/ChunkPos;ILjava/lang/Object;)V"), index = 1)
+	private ChunkPos cubism$removeArenaTicket(ChunkPos original) {
+		return this.cubism$planetFight() ? new ChunkPos(this.origin) : original;
 	}
 
 	@ModifyArgs(method = "hasActiveExitPortal",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;getChunk(II)Lnet/minecraft/world/level/chunk/LevelChunk;"))
 	private void cubism$scanArena(Args args) {
 		if (this.cubism$planetFight()) {
-			ChunkPos centre = ChunkPos.containing(this.origin);
-			args.set(0, (int) args.get(0) + centre.x());
-			args.set(1, (int) args.get(1) + centre.z());
+			ChunkPos centre = new ChunkPos(this.origin);
+			args.set(0, (int) args.get(0) + centre.x);
+			args.set(1, (int) args.get(1) + centre.z);
 		}
 	}
 
@@ -104,7 +111,7 @@ public abstract class EnderDragonFightMixin {
 	private void cubism$countOrbitingCrystals(CallbackInfo ci) {
 		if (this.cubism$planetFight()) {
 			this.ticksSinceCrystalsScanned = 0;
-			this.aliveCrystals = OrbitalPillars.crystals(this.level, this.origin).size();
+			this.crystalsAlive = OrbitalPillars.crystals(this.level, this.origin).size();
 			ci.cancel();
 		}
 	}
@@ -124,44 +131,44 @@ public abstract class EnderDragonFightMixin {
 		if (this.cubism$planetFight()) {
 			for (EndCrystal crystal : OrbitalPillars.crystals(this.level, this.origin)) {
 				crystal.setBeamTarget(null);
-				crystal.setPermanentlyInvulnerable(false);
+				crystal.setInvulnerable(false);
 			}
 			ci.cancel();
 		}
 	}
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/world/level/dimension/end/DragonRespawnStage;tick(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/dimension/end/EnderDragonFight;Ljava/util/List;I)V"))
-	private void cubism$orbitalRespawn(DragonRespawnStage stage, ServerLevel level, EnderDragonFight fight,
-		List<EndCrystal> crystals, int ticks, Operation<Void> original) {
+		target = "Lnet/minecraft/world/level/dimension/end/DragonRespawnAnimation;tick(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/dimension/end/EndDragonFight;Ljava/util/List;ILnet/minecraft/core/BlockPos;)V"))
+	private void cubism$orbitalRespawn(DragonRespawnAnimation stage, ServerLevel level, EndDragonFight fight,
+		List<EndCrystal> crystals, int ticks, BlockPos portal, Operation<Void> original) {
 		if (!this.cubism$planetFight()) {
-			original.call(stage, level, fight, crystals, ticks);
+			original.call(stage, level, fight, crystals, ticks, portal);
 			return;
 		}
-		BlockPos beam = this.origin.above(EnderDragonFight.DRAGON_SPAWN_Y);
-		if (stage == DragonRespawnStage.START) {
+		BlockPos beam = this.origin.above(EndDragonFight.DRAGON_SPAWN_Y);
+		if (stage == DragonRespawnAnimation.START) {
 			crystals.forEach(crystal -> crystal.setBeamTarget(beam));
-			this.setRespawnStage(DragonRespawnStage.PREPARING_TO_SUMMON_PILLARS);
-		} else if (stage == DragonRespawnStage.PREPARING_TO_SUMMON_PILLARS) {
+			this.setRespawnStage(DragonRespawnAnimation.PREPARING_TO_SUMMON_PILLARS);
+		} else if (stage == DragonRespawnAnimation.PREPARING_TO_SUMMON_PILLARS) {
 			if (ticks >= 100) {
-				this.setRespawnStage(DragonRespawnStage.SUMMONING_PILLARS);
+				this.setRespawnStage(DragonRespawnAnimation.SUMMONING_PILLARS);
 			} else if (ticks % 20 == 0) {
 				level.levelEvent(3001, beam, 0);
 			}
-		} else if (stage == DragonRespawnStage.SUMMONING_PILLARS) {
+		} else if (stage == DragonRespawnAnimation.SUMMONING_PILLARS) {
 			OrbitalPillars.rebuild(level, this.origin);
-			this.setRespawnStage(DragonRespawnStage.SUMMONING_DRAGON);
-		} else if (stage == DragonRespawnStage.SUMMONING_DRAGON && ticks < 100) {
+			this.setRespawnStage(DragonRespawnAnimation.SUMMONING_DRAGON);
+		} else if (stage == DragonRespawnAnimation.SUMMONING_DRAGON && ticks < 100) {
 			if (ticks % 20 == 0) {
 				level.levelEvent(3001, beam, 0);
 			}
 		} else {
-			original.call(stage, level, fight, crystals, ticks);
+			original.call(stage, level, fight, crystals, ticks, portal);
 		}
 	}
 
 	@ModifyArg(method = "spawnNewGateway()V",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/dimension/end/EnderDragonFight;spawnNewGateway(Lnet/minecraft/core/BlockPos;)V"))
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/dimension/end/EndDragonFight;spawnNewGateway(Lnet/minecraft/core/BlockPos;)V"))
 	private BlockPos cubism$gatewayOnPlanet(BlockPos pos) {
 		var grid = this.cubism$planetFight() ? EndPlanet.grid(this.level) : null;
 		if (grid == null) {

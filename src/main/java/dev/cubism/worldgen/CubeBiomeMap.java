@@ -9,8 +9,8 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.jspecify.annotations.Nullable;
 
@@ -66,22 +66,16 @@ public final class CubeBiomeMap {
 		private final @Nullable CubeClimate rules;
 
 		public Sampler(
-			HolderGetter<NormalNoise> noises, NoiseGeneratorSettings settings, MultiNoiseBiomeSource biomes, CubeSettings cube, long seed
+			HolderGetter<NormalNoise.NoiseParameters> noises, NoiseGeneratorSettings settings, MultiNoiseBiomeSource biomes, CubeSettings cube, long seed
 		) {
 			this.biomes = biomes;
 			this.seed = seed;
 			this.layout = SeamLayout.of(cube);
 			this.edgeRounding = cube.edgeRounding();
 			this.rules = CubeClimate.of(cube, ((CubeClimate.Source) biomes).cubism$parameters(), this.layout);
-			RandomState state = RandomState.create(
-				noises, seed, settings.useLegacyRandomSource(), settings.defaultBlock(), settings.seaLevel(),
-				CubeDensityFunctions.rewriteRouter(
-					CubeDensityFunctions.withClimateShift(settings.noiseRouter(), cube.temperature(), cube.humidity()),
-					this.layout.centerY, this.layout.radius, CubePlanetMath.TOP_SURFACE_Y, this.layout.innerBedrockRadius, this.layout.deepslateDepth, this.edgeRounding, this.layout.land()
-				)
-			);
-			this.randomState = state;
-			this.climate = state.createClimateSampler(SamplerContext.EMPTY_UNCACHED);
+			this.randomState = RandomState.create(settings, noises, seed);
+			this.climate = CubeDensityFunctions.sampler(this.randomState.sampler(), this.layout, false,
+				cube.temperature(), cube.humidity());
 		}
 
 		public RandomState randomState() {
@@ -116,7 +110,7 @@ public final class CubeBiomeMap {
 				if (stop.getAsBoolean()) {
 					return null;
 				}
-				Vec3i n = SeamLayout.FACES[face].getUnitVec3i();
+				Vec3i n = SeamLayout.FACES[face].getNormal();
 				Vec3i[] axes = axes(face);
 				Set<Holder<Biome>> onFace = new HashSet<>();
 				presentOnFace.add(onFace);
@@ -173,13 +167,14 @@ public final class CubeBiomeMap {
 
 		private Holder<Biome> surfaceBiome(int[] p) {
 			Climate.Sampler c = this.climate;
+			var position = new DensityFunction.SinglePointContext(p[0], p[1], p[2]);
 			Climate.TargetPoint target = Climate.target(
-				c.temperature().sampleValue(p[0], p[1], p[2]),
-				c.humidity().sampleValue(p[0], p[1], p[2]),
-				c.continentalness().sampleValue(p[0], p[1], p[2]),
-				c.erosion().sampleValue(p[0], p[1], p[2]),
+				(float) c.temperature().compute(position),
+				(float) c.humidity().compute(position),
+				(float) c.continentalness().compute(position),
+				(float) c.erosion().compute(position),
 				0.0F,
-				c.weirdness().sampleValue(p[0], p[1], p[2])
+				(float) c.weirdness().compute(position)
 			);
 			return this.rules == null ? this.biomes.getNoiseBiome(target) : this.rules.atCube(p[0], p[1], p[2], target);
 		}

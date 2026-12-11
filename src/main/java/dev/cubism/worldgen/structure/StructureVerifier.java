@@ -57,7 +57,7 @@ public final class StructureVerifier {
 	private volatile boolean failed;
 
 	public StructureVerifier(
-		RegistryAccess registries, Holder<NoiseGeneratorSettings> settings, HolderGetter<NormalNoise> noises, MultiNoiseBiomeSource biomes,
+		RegistryAccess registries, Holder<NoiseGeneratorSettings> settings, HolderGetter<NormalNoise.NoiseParameters> noises, MultiNoiseBiomeSource biomes,
 		HolderLookup<StructureSet> sets, CubeSettings cube, long seed, StructureTemplateManager templates, LevelHeightAccessor heights
 	) {
 		this.layout = SeamLayout.of(cube);
@@ -67,7 +67,7 @@ public final class StructureVerifier {
 		// The generator is new because it keeps the sea level of the first layout that it sees.
 		this.generator = new NoiseBasedChunkGenerator(biomes, settings);
 		CubePlanetMath.setEdgeRounding(cube.edgeRounding());
-		RandomState random = RandomState.create(noises, seed, settings.value());
+		RandomState random = RandomState.create(settings.value(), noises, seed);
 		SeamRandomState.setUp(random, cube, this.layout, settings.value(), biomes);
 		this.state = ChunkGeneratorStructureState.createForNormal(random, seed, ChunkPos.ZERO, biomes, sets);
 		StructureMargins.register(this.state, this.layout);

@@ -170,7 +170,7 @@ public final class EndPillarGrids {
 				}
 				continue;
 			}
-			net.minecraft.core.Direction.Axis axis = net.minecraft.core.Direction.getApproximateNearest(drift.x, drift.y, drift.z).getAxis();
+			net.minecraft.core.Direction.Axis axis = net.minecraft.core.Direction.getNearest(drift).getAxis();
 			double speed = drift.get(axis);
 			double push = 0;
 			for (Collider collider : after.near(shifted)) {

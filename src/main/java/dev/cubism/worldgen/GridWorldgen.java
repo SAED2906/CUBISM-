@@ -8,9 +8,7 @@ import dev.cubism.cube.MarsTerrain;
 import dev.cubism.cube.TerminusTerrain;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
-import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.jspecify.annotations.Nullable;
@@ -36,16 +34,13 @@ public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState rando
 				: BiomeSource.CODEC.parse(RegistryOps.create(JsonOps.INSTANCE, registries), definition.custom().biomeSource())
 					.getOrThrow(message -> new IllegalArgumentException("Invalid biome_source for " + definition.id() + ": " + message));
 			var generator = new NoiseBasedChunkGenerator(biomes, noise);
-			var state = RandomState.create(registries.lookupOrThrow(Registries.NOISE), level.getSeed(), noise.value());
+			var state = RandomState.create(noise.value(), registries.lookupOrThrow(Registries.NOISE), level.getSeed());
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(grid);
 			((SeamRandomState) (Object) state).cubism$enableSeams(grid);
 			GENERATORS.put(grid, new GridWorldgen(generator, state, level.getSeed()));
 		}
 	}
 
-	public BiomeResolver biomeResolver() {
-		return this.generator.getBiomeSource().createResolver(this.randomState.createClimateSampler(SamplerContext.builder().enableCaches().build()));
-	}
 
 	public static @Nullable GridWorldgen of(SeamLayout grid) {
 		return GENERATORS.get(grid);
