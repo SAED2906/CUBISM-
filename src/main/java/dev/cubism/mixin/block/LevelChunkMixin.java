@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(LevelChunk.class)
 public abstract class LevelChunkMixin {
 	@Inject(method = "setBlockState", at = @At("RETURN"))
-	private void cubism$surveyChange(BlockPos pos, BlockState state, int flags, CallbackInfoReturnable<BlockState> cir) {
+	private void cubism$surveyChange(BlockPos pos, BlockState state, boolean moved, CallbackInfoReturnable<BlockState> cir) {
 		LevelChunk chunk = (LevelChunk) (Object) this;
 		if (cir.getReturnValue() != null && chunk.getLevel() instanceof ServerLevel level && level.getServer().isSameThread()) {
 			PlanetSurvey.blockChanged(level, chunk, pos);

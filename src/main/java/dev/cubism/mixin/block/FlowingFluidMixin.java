@@ -9,6 +9,7 @@ import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
@@ -30,16 +31,20 @@ public abstract class FlowingFluidMixin {
 	private static final Direction[] WAIT_DIRECTIONS = {Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
 
 	@Shadow
-	protected abstract FluidState getNewLiquid(ServerLevel level, BlockPos pos, BlockState state);
+	protected abstract FluidState getNewLiquid(Level level, BlockPos pos, BlockState state);
 
 	@Shadow
 	protected abstract int getDropOff(LevelReader level);
 
 	@Shadow
-	protected abstract void spreadToSides(ServerLevel level, BlockPos pos, FluidState fluidState, BlockState state);
+	private void spreadToSides(Level level, BlockPos pos, FluidState fluidState, BlockState state) {
+		throw new AssertionError();
+	}
 
 	@Shadow
-	protected abstract boolean canMaybePassThrough(BlockGetter level, BlockPos sourcePos, BlockState sourceState, Direction direction, BlockPos testPos, BlockState testState, FluidState testFluidState);
+	private boolean canPassThrough(BlockGetter level, Fluid fluid, BlockPos sourcePos, BlockState sourceState, Direction direction, BlockPos testPos, BlockState testState, FluidState testFluidState) {
+		throw new AssertionError();
+	}
 
 	@Shadow
 	protected abstract void spreadTo(LevelAccessor level, BlockPos pos, BlockState state, Direction direction, FluidState target);
@@ -49,12 +54,23 @@ public abstract class FlowingFluidMixin {
 	 * diagonal finds the ground of that face below it.
 	 */
 	@WrapOperation(
-		method = {"spread", "spreadToSides", "getNewLiquid", "getSpread"},
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;")
+		method = {"spread", "spreadToSides", "getNewLiquid", "lambda$getSpread$4"},
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;")
 	)
-	private BlockState cubism$readAcrossSeam(ServerLevel level, BlockPos pos, Operation<BlockState> original) {
-		SeamLayout layout = SeamLayout.at(level, pos);
-		return layout == null ? original.call(level, pos) : SeamInteraction.stateAcrossSeam(level, layout, pos);
+	private BlockState cubism$readAcrossSeam(Level level, BlockPos pos, Operation<BlockState> original) {
+		return cubism$fluidBlockState(level, pos, original);
+	}
+
+	@WrapOperation(method = "lambda$getSpread$3", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
+	private static BlockState cubism$readSpreadCacheAcrossSeam(Level level, BlockPos pos, Operation<BlockState> original) {
+		return cubism$fluidBlockState(level, pos, original);
+	}
+
+	@Unique
+	private static BlockState cubism$fluidBlockState(Level level, BlockPos pos, Operation<BlockState> original) {
+		SeamLayout layout = level instanceof ServerLevel server ? SeamLayout.at(server, pos) : null;
+		return layout == null ? original.call(level, pos) : SeamInteraction.stateAcrossSeam((ServerLevel) level, layout, pos);
 	}
 
 	/**
@@ -93,7 +109,7 @@ public abstract class FlowingFluidMixin {
 	 * flow then goes down in altitude, or goes sideways and loses a level, so all flows drain.
 	 */
 	@ModifyReturnValue(method = "getNewLiquid", at = @At("RETURN"))
-	private FluidState cubism$pouredAcrossSeam(FluidState fluid, ServerLevel level, BlockPos pos, BlockState state) {
+	private FluidState cubism$pouredAcrossSeam(FluidState fluid, Level level, BlockPos pos, BlockState state) {
 		if (fluid.isSource() || fluid.getAmount() == 8) {
 			return fluid;
 		}
@@ -125,21 +141,20 @@ public abstract class FlowingFluidMixin {
 
 	@Inject(method = "spread", at = @At("HEAD"), cancellable = true)
 	private void cubism$containSideAndBottomFaceFluids(
-		ServerLevel level,
+		Level level,
 		BlockPos pos,
-		BlockState blockState,
 		FluidState fluidState,
 		CallbackInfo ci
 	) {
 		// Each seam region is a whole world in the frame of its face, so fluids flow there as in vanilla. Only the
 		// cleared storage outside the wedge stays dry.
 		SeamLayout layout = SeamLayout.at(level, pos);
-		if (layout != null) {
+		if (layout != null && level instanceof ServerLevel server) {
 			if (!layout.insideWedge(pos.getX(), pos.getY(), pos.getZ())) {
 				ci.cancel();
-			} else if (this.cubism$waitForNeighborFace(level, layout, pos, fluidState)) {
+			} else if (this.cubism$waitForNeighborFace(server, layout, pos, fluidState)) {
 				ci.cancel();
-			} else if (this.cubism$spreadOnDiagonal(level, layout, pos, blockState, fluidState)) {
+			} else if (this.cubism$spreadOnDiagonal(server, layout, pos, level.getBlockState(pos), fluidState)) {
 				ci.cancel();
 			}
 		}
@@ -174,7 +189,7 @@ public abstract class FlowingFluidMixin {
 		this.spreadToSides(level, pos, fluidState, state);
 		int amount = fluidState.getValue(FlowingFluid.FALLING) ? 7 : fluidState.getAmount() - this.getDropOff(level);
 		BlockState belowState = SeamInteraction.stateAcrossSeam(level, layout, below);
-		if (amount > 0 && this.canMaybePassThrough(level, pos, state, Direction.DOWN, below, belowState, belowState.getFluidState())) {
+		if (amount > 0 && this.canPassThrough(level, fluidState.getType(), pos, state, Direction.DOWN, below, belowState, belowState.getFluidState())) {
 			this.spreadTo(level, below, belowState, Direction.DOWN, fluidState);
 		}
 		return true;
@@ -182,7 +197,7 @@ public abstract class FlowingFluidMixin {
 
 	/** A block is a hole only when the block below it is lower in altitude. Below a diagonal block, it is not. */
 	@Inject(method = "isWaterHole", at = @At("HEAD"), cancellable = true)
-	private void cubism$holeByAltitude(BlockGetter level, BlockPos topPos, BlockState topState, BlockPos bottomPos, BlockState bottomState, CallbackInfoReturnable<Boolean> cir) {
+	private void cubism$holeByAltitude(BlockGetter level, Fluid fluid, BlockPos topPos, BlockState topState, BlockPos bottomPos, BlockState bottomState, CallbackInfoReturnable<Boolean> cir) {
 		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.at(serverLevel, topPos) : null;
 		if (layout != null && SeamInteraction.owner(layout, bottomPos).getY() >= SeamInteraction.owner(layout, topPos).getY()) {
 			cir.setReturnValue(false);
@@ -194,15 +209,7 @@ public abstract class FlowingFluidMixin {
 	 * such a step and then send the fluid nowhere, so these steps are left out before vanilla chooses. Steps at the
 	 * same altitude stay, so a fluid on a side face can flow onto the diagonal of the next face.
 	 */
-	@WrapOperation(method = "getSpread", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FlowingFluid;canMaybePassThrough(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)Z"))
-	private boolean cubism$spreadInFace(
-		FlowingFluid self, BlockGetter level, BlockPos from, BlockState fromState, Direction direction, BlockPos to, BlockState toState, FluidState toFluid,
-		Operation<Boolean> original
-	) {
-		return original.call(self, level, from, fromState, direction, to, toState, toFluid) && !this.cubism$climbs(level, from, to);
-	}
-
-	@WrapOperation(method = "getSlopeDistance", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FlowingFluid;canPassThrough(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)Z"))
+	@WrapOperation(method = {"getSpread", "getSlopeDistance"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FlowingFluid;canPassThrough(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)Z"))
 	private boolean cubism$searchInFace(
 		FlowingFluid self, BlockGetter level, Fluid fluid, BlockPos from, BlockState fromState, Direction direction, BlockPos to, BlockState toState, FluidState toFluid,
 		Operation<Boolean> original

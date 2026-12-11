@@ -96,7 +96,6 @@
 		"tracking.ServerGamePacketListenerImplMixin",
 		"worldgen.AboveBottomAnchorMixin",
 		"worldgen.BelowTopAnchorMixin",
-		"worldgen.StretchedAnchorMixin",
 		"worldgen.TrapezoidHeightAccessor",
 		"worldgen.UniformHeightAccessor",
 		"worldgen.ChunkGeneratorAccessor",
