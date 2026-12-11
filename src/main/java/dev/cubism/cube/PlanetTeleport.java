@@ -17,7 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -78,8 +78,12 @@ public final class PlanetTeleport {
 			source.sendFailure(Component.literal("No clear landing spot near the top-face centre of " + destination.gridId()));
 			return 0;
 		}
-		if (player.teleport(new TeleportTransition(level, landing, Vec3.ZERO, player.getYRot(), 0.0F,
-			TeleportTransition.PLACE_PORTAL_TICKET)) == null) {
+		if (player.changeDimension(new DimensionTransition(level, landing, Vec3.ZERO, player.getYRot(), 0.0F,
+			moved -> {
+				moved.setDeltaMovement(Vec3.ZERO);
+				player.setKnownMovement(Vec3.ZERO);
+				DimensionTransition.PLACE_PORTAL_TICKET.onTransition(moved);
+			})) == null) {
 			source.sendFailure(Component.literal("Could not teleport to " + destination.gridId()));
 			return 0;
 		}
@@ -118,7 +122,7 @@ public final class PlanetTeleport {
 		// Explicitly load the chunk before querying the heightmap.
 		level.getChunkAt(new BlockPos(x, grid.surfaceY, dz));
 		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, dz);
-		if (y <= level.getMinY() || y + 2 > level.getMaxY()) {
+		if (y <= level.getMinBuildHeight() || y + 2 >= level.getMaxBuildHeight()) {
 			return null;
 		}
 		BlockPos feet = new BlockPos(x, y, dz);

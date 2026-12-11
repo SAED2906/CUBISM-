@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -42,7 +42,7 @@ public final class CelestialTravel {
 			if (source != home) {
 				if (boxLevel(local) >= source.radius + DEPARTURE_ALTITUDE) {
 					ServerLevel destination = level.getServer().overworld();
-					if (entity.canTeleport(level, destination)) {
+					if (entity.canChangeDimensions(level, destination)) {
 						transfers.add(new Transfer(entity, destination, source, home, local));
 					}
 				}
@@ -125,8 +125,15 @@ public final class CelestialTravel {
 			if (this.entity instanceof ServerPlayer player && CubeNetworking.canSend(player, CubeNetworking.BodyTransferPayload.TYPE)) {
 				PacketDistributor.sendToPlayer(player, new CubeNetworking.BodyTransferPayload((long) ticks, destination));
 			}
-			this.entity.teleport(new TeleportTransition(this.level, destination, velocity, yaw, pitch,
-				TeleportTransition.PLACE_PORTAL_TICKET));
+			this.entity.changeDimension(new DimensionTransition(this.level, destination, velocity, yaw, pitch, moved -> {
+				// The 1.21.1 player transition sends the destination but does not apply the transition velocity.
+				moved.setDeltaMovement(velocity);
+				moved.setXRot(pitch);
+				if (moved instanceof ServerPlayer player) {
+					player.setKnownMovement(velocity);
+				}
+				DimensionTransition.PLACE_PORTAL_TICKET.onTransition(moved);
+			}));
 		}
 	}
 }
