@@ -39,7 +39,6 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
@@ -748,14 +747,7 @@ public final class SeamRenderer {
 	 * the frame of their own face, because the seam terrain keeps the shading that its own face gives it.
 	 */
 	public static Quaternionf motionRotation(int[] m) {
-		return new Quaternionf().setFromNormalized(new Matrix3f(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]));
-	}
-
-	/** Subtract the camera before passing the offset to the float pose matrix. */
-	public static void applyBlockMotion(PoseStack poseStack, int[] motion, BlockPos pos, Vec3 camera) {
-		Vec3 offset = SeamInteraction.move(motion, Vec3.atLowerCornerOf(pos)).subtract(camera);
-		poseStack.translate(offset.x, offset.y, offset.z);
-		poseStack.rotate(motionRotation(motion));
+		return SeamInteraction.motionRotation(m);
 	}
 
 	public static void applyMotion(PoseStack poseStack, int[] m, Vec3 camera, boolean faceShading) {

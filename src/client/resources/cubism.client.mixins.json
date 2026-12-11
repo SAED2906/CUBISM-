@@ -2,6 +2,9 @@
 	"required": true,
 	"package": "dev.cubism.client.mixin",
 	"compatibilityLevel": "JAVA_21",
+	"mixinextras": {
+		"minVersion": "0.5.5"
+	},
 	"client": [
 		"debug.LevelLoadTrackerMixin",
 		"gui.AccessibilityOptionsScreenMixin",

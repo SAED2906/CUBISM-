@@ -1,6 +1,5 @@
 package dev.cubism.client.mixin.render;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -74,18 +73,6 @@ public abstract class LevelExtractorMixin {
 		SeamRenderer.markAcrossSeamDirty(sectionX, sectionY, sectionZ, playerEdit);
 	}
 
-	@ModifyExpressionValue(method = "extractBlockOutline", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/world/phys/BlockHitResult;getBlockPos()Lnet/minecraft/core/BlockPos;"))
-	private BlockPos cubism$outlineOwner(BlockPos hit) {
-		var layout = SeamClient.layout;
-		if (layout == null) {
-			return hit;
-		}
-		int[] owner = new int[3];
-		return layout.spaceOwnerStorage(hit.getX(), hit.getY(), hit.getZ(), owner)
-			? new BlockPos(owner[0], owner[1], owner[2]) : SeamInteraction.owner(layout, hit);
-	}
-
 	/**
 	 * The frame of the cube that shader effects read, set before the sky. Vanilla makes no sky renderer in a level
 	 * without a sky, such as a Nether that the game started in, so the sky extract cannot set it there.
@@ -148,12 +135,5 @@ public abstract class LevelExtractorMixin {
 			this.level, this.levelRenderer.entityRenderDispatcher(), camera.position(), deltaTracker.getGameTimeDeltaPartialTick(true), output.entityRenderStates
 		);
 		output.lastEntityRenderStateCount = output.entityRenderStates.size();
-	}
-
-	// The crack of a block across a seam shows next to the camera, not where the block is stored.
-	@WrapOperation(method = "extractBlockDestroyAnimation", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;distToCenterSqr(DDD)D"))
-	private double cubism$crackDistanceAcrossSeam(BlockPos pos, double x, double y, double z, Operation<Double> original) {
-		BlockPos shown = SeamClient.layout == null ? null : SeamInteraction.inRegionOf(SeamClient.layout, pos, (int) Math.floor(x));
-		return original.call(shown == null ? pos : shown, x, y, z);
 	}
 }

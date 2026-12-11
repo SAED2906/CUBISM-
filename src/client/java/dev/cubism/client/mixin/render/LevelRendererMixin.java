@@ -25,7 +25,6 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.state.level.BlockBreakingRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
@@ -43,40 +42,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
 	@Shadow @Final private LevelRenderState levelRenderState;
-
-	/** A targeted block across a seam is stored in another face region. Its outline goes where the block shows. */
-	@WrapOperation(method = "submitBlockOutline", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V"))
-	private void cubism$outlineAcrossSeam(
-		PoseStack poseStack, double x, double y, double z, Operation<Void> original, @Local(argsOnly = true) LevelRenderState levelRenderState
-	) {
-		SeamLayout layout = SeamClient.layout;
-		Vec3 camera = levelRenderState.cameraRenderState.pos;
-		BlockPos pos = levelRenderState.blockOutlineRenderState.pos();
-		int cameraFace = layout == null ? -1 : SeamInteraction.regionFace(layout, camera.x, camera.z);
-		int blockFace = layout == null ? -1 : SeamInteraction.regionFace(layout, pos.getX(), pos.getZ());
-		if (cameraFace < 0 || blockFace < 0 || cameraFace == blockFace) {
-			original.call(poseStack, x, y, z);
-		} else {
-			SeamRenderer.applyBlockMotion(poseStack, layout.motion(blockFace, cameraFace), pos, camera);
-		}
-	}
-
-	@WrapOperation(method = "submitBlockDestroyAnimation", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V"))
-	private void cubism$crackAcrossSeam(
-		PoseStack poseStack, double x, double y, double z, Operation<Void> original,
-		@Local(argsOnly = true) LevelRenderState levelRenderState, @Local BlockBreakingRenderState state
-	) {
-		SeamLayout layout = SeamClient.layout;
-		Vec3 camera = levelRenderState.cameraRenderState.pos;
-		BlockPos pos = state.blockPos();
-		int cameraFace = layout == null ? -1 : SeamInteraction.regionFace(layout, camera.x, camera.z);
-		int blockFace = layout == null ? -1 : SeamInteraction.regionFace(layout, pos.getX(), pos.getZ());
-		if (cameraFace < 0 || blockFace < 0 || cameraFace == blockFace) {
-			original.call(poseStack, x, y, z);
-		} else {
-			SeamRenderer.applyBlockMotion(poseStack, layout.motion(blockFace, cameraFace), pos, camera);
-		}
-	}
 
 	@WrapOperation(method = "submitBlockEntities", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V"))
 	private void cubism$blockEntityAcrossSeam(

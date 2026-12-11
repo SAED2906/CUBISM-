@@ -20,6 +20,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -103,6 +105,10 @@ public final class SeamInteraction {
 
 	public static Vec3 move(int[] m, Vec3 v) {
 		return rotate(m, v).add(m[9], m[10], m[11]);
+	}
+
+	public static Quaternionf motionRotation(int[] m) {
+		return new Quaternionf().setFromNormalized(new Matrix3f(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]));
 	}
 
 	/** Moves a block hit outside its wedge to the owner position, with the same rigid motion as the rendering. */
