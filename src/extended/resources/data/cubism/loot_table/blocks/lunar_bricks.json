@@ -9,9 +9,9 @@
           "name": "cubism:lunar_bricks"
         }
       ],
-      "condition": {
-        "type": "minecraft:survives_explosion"
-      }
+      "conditions": [
+        { "condition": "minecraft:survives_explosion" }
+      ]
     }
   ]
 }

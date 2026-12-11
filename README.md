@@ -15,9 +15,9 @@ The build targets Minecraft 1.21.1, NeoForge 21.1.268 and Java 21. It compiles t
 expansion sources together and uses one mod ID. The final JAR is intended to require NeoForge alone.
 The branch is currently incomplete and does not produce an installable JAR.
 
-The remaining engine work includes the noise and material pipelines, dimension data packs, server ticketing,
-seam and planet rendering, the End fight, and optional mod integrations. The features below describe
-the source release that the branch is porting. Verify new worlds and multiplayer before distributing a build.
+An isolated dedicated-server development build created and saved a Cubism world. The default preset
+completed generation of 20,184 chunk columns. The full build still needs the 1.21.1 client rendering
+and optional integrations. The features below describe the source release that this branch is porting.
 
 ## Client options
 

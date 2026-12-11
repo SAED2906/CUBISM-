@@ -27,6 +27,8 @@ import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -34,6 +36,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.minecraft.world.item.SmithingTemplateItem;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -77,6 +80,10 @@ public final class GravityLock {
 	public static void register(IEventBus bus) {
 		EFFECTS.register(bus);
 		POTIONS.register(bus);
+		NeoForge.EVENT_BUS.addListener((RegisterBrewingRecipesEvent event) -> {
+			event.getBuilder().addMix(Potions.AWKWARD, Items.SHULKER_SHELL, STEADFAST_POTION);
+			event.getBuilder().addMix(STEADFAST_POTION, Items.REDSTONE, LONG_STEADFAST_POTION);
+		});
 		ARMOR.register(bus);
 		ITEMS.register(bus);
 		bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
