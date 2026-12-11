@@ -16,7 +16,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
-import net.minecraft.world.level.BlockAndLightGetter;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.SignalGetter;
@@ -38,12 +38,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Level.class)
-public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, SignalGetter {
+public abstract class LevelMixin implements CubeTimeLevel, BlockAndTintGetter, SignalGetter {
 	@Shadow
 	private int skyDarken;
 
 	@Unique
 	private CubeTime.@Nullable State cubism$cubeTime;
+
+	@Inject(method = "<init>", at = @At("RETURN"))
+	private void cubism$initLocalClock(CallbackInfo ci) {
+		Level level = (Level) (Object) this;
+		if (dev.cubism.CubismMod.isCubeOverworld(level.dimensionTypeRegistration())) {
+			this.cubism$cubeTime = new CubeTime.State(level);
+		}
+	}
+
+	@ModifyReturnValue(method = "getDayTime", at = @At("RETURN"))
+	private long cubism$dayTimeInScope(long vanilla) {
+		return this.cubism$cubeTime == null ? vanilla : this.cubism$cubeTime.dayTime(vanilla);
+	}
 
 	@Override
 	public CubeTime.@Nullable State cubism$cubeTime() {
@@ -79,7 +92,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 		// The body of SignalGetter.getSignal.
 		BlockState state = this.getBlockState(pos);
 		int signal = state.getSignal(this, pos, direction);
-		return state.isRedstoneConductor(this, pos) ? Math.max(signal, this.getDirectSignalTo(pos)) : signal;
+		return state.shouldCheckWeakPower(this, pos, direction) ? Math.max(signal, this.getDirectSignalTo(pos)) : signal;
 	}
 
 	@Override
@@ -265,7 +278,7 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 			BlockState state = this.getBlockState(nearReal);
 			if (state.is(Blocks.COMPARATOR)) {
 				if (nearOwner != null) {
-					level.neighborChanged(state, nearReal, changedBlock, null, false);
+					level.neighborChanged(state, nearReal, changedBlock, cubism$sourceOf(layout, near, nearReal, pos), false);
 				}
 			} else if (state.isRedstoneConductor(level, nearReal)) {
 				BlockPos far = near.relative(direction);
@@ -276,10 +289,19 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndLightGetter, 
 				BlockPos farReal = farOwner == null ? far : farOwner;
 				BlockState farState = this.getBlockState(farReal);
 				if (farState.is(Blocks.COMPARATOR)) {
-					level.neighborChanged(farState, farReal, changedBlock, null, false);
+					level.neighborChanged(farState, farReal, changedBlock, cubism$sourceOf(layout, far, farReal, pos), false);
 				}
 			}
 		}
+	}
+
+	@Unique
+	private static BlockPos cubism$sourceOf(SeamLayout layout, BlockPos target, BlockPos owner, BlockPos source) {
+		int from = layout.faceIndexAt(target.getX());
+		int to = layout.faceIndexAt(owner.getX());
+		var offset = SeamInteraction.rotate(layout.motion(from, to),
+			new net.minecraft.world.phys.Vec3(source.getX() - target.getX(), source.getY() - target.getY(), source.getZ() - target.getZ()));
+		return owner.offset((int) offset.x, (int) offset.y, (int) offset.z);
 	}
 
 	/**

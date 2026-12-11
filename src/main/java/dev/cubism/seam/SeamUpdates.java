@@ -9,8 +9,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.redstone.Orientation;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Neighbor updates that reach a position outside its wedge go to the block of the face that owns it, in the frame
@@ -21,29 +19,33 @@ public final class SeamUpdates {
 	private SeamUpdates() {}
 
 	public static void neighborChanged(
-		Level level, BlockState state, BlockPos pos, Block changed, @Nullable Orientation orientation, boolean movedByPiston,
+		Level level, BlockState state, BlockPos pos, Block changed, BlockPos sourcePos, boolean movedByPiston,
 		Operation<Void> original
 	) {
 		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.at(serverLevel, pos) : null;
 		BlockPos owner = layout == null ? pos : SeamInteraction.owner(layout, pos);
 		if (owner == pos) {
-			original.call(level, state, pos, changed, orientation, movedByPiston);
+			original.call(level, state, pos, changed, sourcePos, movedByPiston);
 			return;
 		}
 		if (SeamInteraction.loadedOwner((ServerLevel) level, layout, pos) != null) {
-			// The orientation of experimental redstone is in the frame of the source face, so the owner gets none.
-			original.call(level, level.getBlockState(owner), owner, changed, null, movedByPiston);
+			int from = layout.faceIndexAt(pos.getX());
+			int to = layout.faceIndexAt(owner.getX());
+			var offset = SeamInteraction.rotate(layout.motion(from, to),
+				new net.minecraft.world.phys.Vec3(sourcePos.getX() - pos.getX(), sourcePos.getY() - pos.getY(), sourcePos.getZ() - pos.getZ()));
+			BlockPos source = owner.offset((int) offset.x, (int) offset.y, (int) offset.z);
+			original.call(level, level.getBlockState(owner), owner, changed, source, movedByPiston);
 		}
 	}
 
 	public static void shapeUpdate(
-		LevelAccessor level, Direction direction, BlockPos pos, BlockPos neighborPos, BlockState neighborState, int flags, int limit,
+		LevelAccessor level, Direction direction, BlockState neighborState, BlockPos pos, BlockPos neighborPos, int flags, int limit,
 		Operation<Void> original
 	) {
 		SeamLayout layout = level instanceof ServerLevel serverLevel ? SeamLayout.at(serverLevel, pos) : null;
 		BlockPos owner = layout == null ? pos : SeamInteraction.owner(layout, pos);
 		if (owner == pos) {
-			original.call(level, direction, pos, neighborPos, neighborState, flags, limit);
+			original.call(level, direction, neighborState, pos, neighborPos, flags, limit);
 			return;
 		}
 		if (SeamInteraction.loadedOwner((ServerLevel) level, layout, pos) == null) {
@@ -52,6 +54,6 @@ public final class SeamUpdates {
 		int from = layout.faceIndexAt(pos.getX());
 		int to = layout.faceIndexAt(owner.getX());
 		Direction turned = SeamInteraction.rotate(layout.motion(from, to), direction);
-		original.call(level, turned, owner, owner.relative(turned), SeamStates.turn(layout, neighborState, from, to), flags, limit);
+		original.call(level, turned, SeamStates.turn(layout, neighborState, from, to), owner, owner.relative(turned), flags, limit);
 	}
 }
