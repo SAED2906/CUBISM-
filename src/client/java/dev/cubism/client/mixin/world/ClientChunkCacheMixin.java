@@ -3,7 +3,7 @@ package dev.cubism.client.mixin.world;
 import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.SeamChunkStorageAccess;
 import dev.cubism.client.SeamClient;
-import dev.cubism.client.render.SeamRenderer;
+import dev.cubism.client.render.SeamTerrainRenderer;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -88,8 +88,9 @@ public abstract class ClientChunkCacheMixin {
 		SeamClient.viewCenterZ = z;
 		var grid = SeamLayout.at(this.level, (x << 4) + 8, (z << 4) + 8);
 		if (grid != SeamClient.layout) {
-			SeamRenderer.clear();
+			SeamTerrainRenderer.clear();
 			SeamClient.layout = grid;
+			this.seamChunks.values().forEach(chunk -> SeamTerrainRenderer.loaded(chunk.getPos()));
 		}
 		if (grid == null) {
 			return;
@@ -106,8 +107,7 @@ public abstract class ClientChunkCacheMixin {
 			if (chunk != null) {
 				LoadTraceClient.count("chunk.toSeam");
 				this.seamChunks.put(cubism$key(chunk.getPos().toLong()), chunk);
-				SeamRenderer.onChunkMovedToSeam(chunk.getPos());
-				SeamRenderer.onChunkLoaded(chunk.getPos());
+				SeamTerrainRenderer.loaded(chunk.getPos());
 			}
 		}
 	}
@@ -121,7 +121,7 @@ public abstract class ClientChunkCacheMixin {
 			if (!this.cubism$isSeamChunk(pos.x, pos.z)) {
 				iterator.remove();
 				LoadTraceClient.count("chunk.toVanilla");
-				SeamRenderer.onChunkMovedToVanilla(pos);
+				SeamTerrainRenderer.unloaded(pos);
 				access.cubism$attach(chunk);
 				this.level.onChunkLoaded(pos);
 			}
@@ -166,15 +166,15 @@ public abstract class ClientChunkCacheMixin {
 		if (SeamClient.SODIUM) {
 			dev.cubism.client.compat.sodium.SodiumLink.blockData(this.level, chunkX, chunkZ);
 		}
-		SeamRenderer.onChunkLoaded(pos);
-		SeamRenderer.markAcrossSeamsDirty(pos);
+		SeamTerrainRenderer.loaded(pos);
+		SeamTerrainRenderer.markAcrossSeamsDirty(this.level, pos);
 		cir.setReturnValue(chunk);
 	}
 
 	@Inject(method = "replaceWithPacketData", at = @At("RETURN"))
 	private void cubism$remeshAcrossSeams(int chunkX, int chunkZ, FriendlyByteBuf buffer, CompoundTag heightmaps,
 		Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> blockEntities, CallbackInfoReturnable<LevelChunk> cir) {
-		SeamRenderer.markAcrossSeamsDirty(new ChunkPos(chunkX, chunkZ));
+		SeamTerrainRenderer.markAcrossSeamsDirty(this.level, new ChunkPos(chunkX, chunkZ));
 	}
 
 	@Inject(method = "replaceBiomes", at = @At("HEAD"), cancellable = true)
@@ -206,7 +206,7 @@ public abstract class ClientChunkCacheMixin {
 		if (chunk != null) {
 			NeoForge.EVENT_BUS.post(new ChunkEvent.Unload(chunk));
 			this.level.unload(chunk);
-			SeamRenderer.onChunkUnloaded(pos);
+			SeamTerrainRenderer.unloaded(pos);
 		}
 	}
 }

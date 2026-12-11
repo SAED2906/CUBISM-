@@ -48,6 +48,8 @@
 		"render.RenderSectionMixin",
 		"render.RenderSectionRegionMixin",
 		"render.SectionCompilerMixin",
+		"render.SeamTerrainMixin",
+		"render.SeamTerrainSectionMixin",
 		"sky.AtmosphericFogEnvironmentMixin",
 		"sky.CloudRendererAccessor",
 		"sky.CloudRendererMixin",

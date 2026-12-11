@@ -3,7 +3,6 @@ package dev.cubism.client.mixin.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -11,7 +10,6 @@ import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeClouds;
 import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.client.render.EndPillarRenderer;
-import dev.cubism.client.render.EndCloak;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.CloudStatus;
@@ -21,8 +19,6 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import org.joml.Vector4f;
 import net.minecraft.client.renderer.CloudRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
-import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.oit.OitRenderPassProvider;
 import net.minecraft.client.renderer.oit.OitStage;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -47,65 +43,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
 	@Shadow @Final private LevelRenderState levelRenderState;
-
-	@WrapOperation(
-		method = "render",
-		at = {
-			@At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;prepareChunkRenders(Lorg/joml/Matrix4fc;Z)Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;"),
-			@At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;prepareChunkRendersIndirect(Lorg/joml/Matrix4fc;Z)Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;")
-		}
-	)
-	private ChunkSectionsToRender cubism$prepareSeams(
-		LevelRenderer self, Matrix4fc modelView, boolean respectTranslucentOrder, Operation<ChunkSectionsToRender> original
-	) {
-		if (SeamClient.SODIUM) {
-			return original.call(self, modelView, respectTranslucentOrder);
-		}
-		Vec3 camera = this.levelRenderState.cameraRenderState.pos;
-		SeamRenderer.hideOtherFacesFromVanilla(self, camera);
-		ChunkSectionsToRender vanilla = original.call(self, modelView, respectTranslucentOrder);
-		SeamRenderer.prepareFrame(self, modelView, BlockPos.containing(camera), camera, this.levelRenderState.cameraRenderState.cullFrustum, matrix -> original.call(self, matrix, respectTranslucentOrder));
-		return vanilla;
-	}
-
-	@WrapOperation(
-		method = {"executeSolid", "executeClassicTransparency"},
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderGroup(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Z)V")
-	)
-	private void cubism$renderSeamGroup(
-		ChunkSectionsToRender draws, ChunkSectionLayerGroup group, RenderPass pass, GpuSampler sampler, GpuTextureView atlas, boolean wireframe,
-		Operation<Void> original
-	) {
-		if (EndCloak.useSkyMesh(this.levelRenderState.cameraRenderState.pos)) {
-			return;
-		}
-		original.call(draws, group, pass, sampler, atlas, wireframe);
-		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
-			original.call(seam, group, pass, sampler, atlas, wireframe);
-		}
-	}
-
-	@WrapOperation(
-		method = "executeOit",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderOit(Lcom/mojang/renderpearl/api/textures/GpuSampler;Lnet/minecraft/client/renderer/oit/OitStage;Lnet/minecraft/client/renderer/oit/OitRenderPassProvider$Parameters;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuTextureView;)V")
-	)
-	private void cubism$renderSeamOit(
-		ChunkSectionsToRender draws, GpuSampler sampler, OitStage stage, OitRenderPassProvider.Parameters params, GpuTextureView atlas,
-		GpuTextureView lightmap, Operation<Void> original
-	) {
-		if (EndCloak.useSkyMesh(this.levelRenderState.cameraRenderState.pos)) {
-			return;
-		}
-		original.call(draws, sampler, stage, params, atlas, lightmap);
-		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
-			original.call(seam, sampler, stage, params, atlas, lightmap);
-		}
-	}
-
-	@Inject(method = "resetLevelRenderData", at = @At("HEAD"))
-	private void cubism$resetSeams(CallbackInfo ci) {
-		SeamRenderer.reset();
-	}
 
 	/** A targeted block across a seam is stored in another face region. Its outline goes where the block shows. */
 	@WrapOperation(method = "submitBlockOutline", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V"))
