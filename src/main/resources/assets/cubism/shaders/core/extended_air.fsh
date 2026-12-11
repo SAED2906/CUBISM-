@@ -1,21 +1,25 @@
-#version 330
-#extension GL_ARB_separate_shader_objects : require
+#version 150
 
-#include <minecraft:fog.glsl>
-#include <minecraft:dynamictransforms.glsl>
+uniform mat4 CubismFrame;
+uniform vec4 CubismParameters;
+uniform vec3 CubismSun;
+uniform float FogEnd;
+uniform vec4 FogColor;
+uniform int CubismAirPass;
+
 
 // Inputs, packed into the transform uniforms by CubeSky:
-//   TextureMat: columns 0-2 turn the camera face frame into the cube frame. Column 3 is the camera position in the
+//   CubismFrame: columns 0-2 turn the camera face frame into the cube frame. Column 3 is the camera position in the
 //               cube frame, and in w the local time at the camera.
-//   ColorModulator: x the cube radius, y the edge rounding, z how far the camera is into orbit, 0 to 1, w the sky fog distance of the planet.
-//   ModelOffset: the solar direction scaled by the brightest stars.
+//   CubismParameters: x the cube radius, y the edge rounding, z how far the camera is into orbit, 0 to 1, w the sky fog distance of the planet.
+//   CubismSun: the solar direction scaled by the brightest stars.
 // Sampler0 holds the vanilla colors over one day: row 0 the sky color with the star brightness in alpha, row 1 the
 // fog color, row 2 the sunrise and sunset glow with its strength in alpha.
 uniform sampler2D Sampler0;
 
-layout(location = 0) in vec3 faceDirection;
+in vec3 faceDirection;
 
-layout(location = 0) out vec4 fragColor;
+out vec4 fragColor;
 
 const float DAY = 24000.0;
 const float PI = 3.14159265;
@@ -40,28 +44,31 @@ vec2 atmosphereInterval(vec3 camera, vec3 direction, float halfExtent) {
 }
 
 void main() {
-#ifdef SPACE
-    fragColor = vec4(0.0, 0.0, 0.0, 1.0);
-#elif defined(SUN_GLOW)
-    vec3 ray = normalize(faceDirection);
-    float spread = 0.012 + 1.35 * ColorModulator.x;
-    float separation = max(0.0, 1.0 - dot(ray, normalize(ModelOffset)));
-    float angle = separation / (spread * spread);
-    float exposure = ColorModulator.y;
-    float light = (0.58 + 0.65 * exposure) * exp(-angle) + 0.12 * exp(-0.22 * angle);
-    light = max(light, 0.20 * exposure) * ColorModulator.z;
-    fragColor = vec4(vec3(1.0, 0.77, 0.38) * light, 0.0);
-#else
+    if (CubismAirPass == 0) {
+        fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    if (CubismAirPass == 2) {
+        vec3 ray = normalize(faceDirection);
+        float spread = 0.012 + 1.35 * CubismParameters.x;
+        float separation = max(0.0, 1.0 - dot(ray, normalize(CubismSun)));
+        float angle = separation / (spread * spread);
+        float exposure = CubismParameters.y;
+        float light = (0.58 + 0.65 * exposure) * exp(-angle) + 0.12 * exp(-0.22 * angle);
+    light = max(light, 0.20 * exposure) * CubismParameters.z;
+        fragColor = vec4(vec3(1.0, 0.77, 0.38) * light, 0.0);
+        return;
+    }
     vec3 view = normalize(faceDirection);
-    vec3 direction = mat3(TextureMat) * view;
-    vec3 camera = TextureMat[3].xyz;
-    float edge = ColorModulator.y;
-    float TOP = TextureMat[2].w;
+    vec3 direction = mat3(CubismFrame) * view;
+    vec3 camera = CubismFrame[3].xyz;
+    float edge = CubismParameters.y;
+    float TOP = CubismFrame[2].w;
     float SCALE_HEIGHT = TOP * (48.0 / 256.0);
-    uint rgb = uint(TextureMat[0].w);
+    uint rgb = uint(CubismFrame[0].w);
     vec3 tint = vec3((rgb >> 16u) & 255u, (rgb >> 8u) & 255u, rgb & 255u) / 255.0;
-    float inner = ColorModulator.x - edge;
-    vec2 interval = atmosphereInterval(camera, direction, ColorModulator.x + TOP);
+    float inner = CubismParameters.x - edge;
+    vec2 interval = atmosphereInterval(camera, direction, CubismParameters.x + TOP);
     vec2 core = atmosphereInterval(camera, direction, inner);
     if (core.x > interval.x && core.y > core.x) {
         interval.y = min(interval.y, core.x);
@@ -71,18 +78,18 @@ void main() {
         fragColor = vec4(0.0);
         return;
     }
-    float starMax = length(ModelOffset);
-    vec3 sun = ModelOffset / max(starMax, 0.01);
+    float starMax = length(CubismSun);
+    vec3 sun = CubismSun / max(starMax, 0.01);
     // The fog values of vanilla belong to the camera and change with the face under it, so they turn into the same
     // value for the whole planet as the camera rises.
-    float skyEnd = mix(FogSkyEnd, ColorModulator.w, ColorModulator.z);
-    float fogAlpha = mix(FogColor.a, 1.0, ColorModulator.z);
+    float skyEnd = mix(FogEnd, CubismParameters.w, CubismParameters.z);
+    float fogAlpha = mix(FogColor.a, 1.0, CubismParameters.z);
     vec3 sunMotion = cross(AXIS, sun);
 
     // The fog color of vanilla at the camera has extra tints, such as the blend toward the sky at a short render
     // distance, which also go onto the fog of the other times.
     // From orbit it goes away: the fog of vanilla then belongs to one face and would tint the whole planet with it.
-    vec3 fogTint = (FogColor.rgb - texture(Sampler0, vec2(TextureMat[3].w / DAY, 0.5)).rgb) * (1.0 - ColorModulator.z);
+    vec3 fogTint = (FogColor.rgb - texture(Sampler0, vec2(CubismFrame[3].w / DAY, 0.5)).rgb) * (1.0 - CubismParameters.z);
 
     vec3 q0 = camera - clamp(camera, -inner, inner);
     float ground = min(-48.0, length(q0) - edge - 16.0);
@@ -113,7 +120,7 @@ void main() {
         if (height >= ground) {
             // The density goes to zero at the top, so the end of the air has no edge.
             float density = (exp(-max(height, 0.0) / SCALE_HEIGHT) - topDensity) / (1.0 - topDensity);
-            opacity = 1.0 - exp(-DENSITY * TextureMat[1].w * density * step);
+            opacity = 1.0 - exp(-DENSITY * CubismFrame[1].w * density * step);
         }
         vec3 normal = r > 0.0 ? q / r : vec3(0.0, 1.0, 0.0);
 
@@ -147,5 +154,4 @@ void main() {
     // The stars under the air were drawn at the brightest of the day. The alpha dims them to the vanilla brightness of
     // the air they shine through, and leaves them full in space.
     fragColor = vec4(color, 1.0 - transmittance - starlight);
-#endif
 }

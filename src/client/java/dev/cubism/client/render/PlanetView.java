@@ -1,15 +1,10 @@
 package dev.cubism.client.render;
 
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.cube.SeamLayout;
 import java.nio.ByteBuffer;
@@ -22,7 +17,6 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -36,16 +30,6 @@ import org.slf4j.LoggerFactory;
  */
 public final class PlanetView {
 	/** In the sky pass, drawn after the stars and before the air. */
-	static final RenderPipeline PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/planet"))
-			.withVertexShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/extended_planet"))
-			.withFragmentShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/extended_planet"))
-			.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-			.build()
-	);
 
 	/** Blocks that each column top sits under the lowest of its nodes. */
 	private static final int SINK = 6;
@@ -77,7 +61,7 @@ public final class PlanetView {
 	private static @Nullable MeshUpload upload;
 	private static int uploadBytesLeft;
 
-	record Mesh(SeamLayout layout, byte[] source, GpuBuffer buffer, MeshRange[][] faces,
+	record Mesh(SeamLayout layout, byte[] source, CelestialMesh buffer, MeshRange[][] faces,
 		int[][] top, boolean[][] cold) {}
 
 	/** Consecutive vertices in the original face draw order. */
@@ -116,15 +100,14 @@ public final class PlanetView {
 	/** Keeps the previous complete mesh visible until every byte of its replacement reaches the GPU. */
 	private static final class MeshUpload {
 		private final PreparedMesh mesh;
-		private final GpuBuffer buffer;
+		private final CelestialMesh buffer;
 		private final ByteBuffer payload;
 		private int copied;
 
 		MeshUpload(PreparedMesh mesh) {
 			this.mesh = mesh;
 			this.payload = mesh.vertices().vertexBuffer().slice();
-			this.buffer = RenderSystem.getDevice().createBuffer(() -> "Cube planet " + mesh.layout().gridId(),
-				GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, (long) this.payload.remaining());
+			this.buffer = new CelestialMesh(DefaultVertexFormat.POSITION_COLOR, this.payload.remaining());
 		}
 
 		void cancel() {
@@ -149,7 +132,7 @@ public final class PlanetView {
 		try {
 			int count = Math.min(uploadBytesLeft, pending.payload.capacity() - pending.copied);
 			ByteBuffer data = pending.payload.slice(pending.copied, count);
-			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(pending.buffer.slice(pending.copied, count), data);
+			pending.buffer.write(pending.copied, data);
 			pending.copied += count;
 			uploadBytesLeft -= count;
 		} catch (RuntimeException | Error error) {
@@ -361,7 +344,7 @@ public final class PlanetView {
 		}
 		ByteBufferBuilder buffer = new ByteBufferBuilder(1 << 20);
 		try {
-			BufferBuilder builder = new BufferBuilder(buffer, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+			BufferBuilder builder = new BufferBuilder(buffer, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
 			int total = 0;
 			float[] t00 = new float[3], t01 = new float[3], t10 = new float[3], t11 = new float[3];
 			float[] wallA = new float[3], wallB = new float[3];
@@ -445,7 +428,7 @@ public final class PlanetView {
 		int cells = PlanetMap.CELLS;
 		DynamicTexture target = texture;
 		if (target == null) {
-			target = new DynamicTexture(() -> "Cube planet columns", cells * SeamLayout.FACES.length, cells + 1, false);
+			target = new DynamicTexture(cells * SeamLayout.FACES.length, cells + 1, false);
 			Minecraft.getInstance().getTextureManager().register(TEXTURE, target);
 			texture = target;
 		}
@@ -463,12 +446,12 @@ public final class PlanetView {
 					int y = texel(c[axis == 2 ? 1 : 2], radius);
 					int height = top[face][i * cells + j];
 					highest = Math.max(highest, height);
-					target.getPixels().setPixel(x, y, packed(height, nodeCold[face][i * (cells + 1) + j]));
+					target.getPixels().setPixelRGBA(x, y, packed(height, nodeCold[face][i * (cells + 1) + j]));
 				}
 			}
 		}
-		target.getPixels().setPixel(0, cells, packed(layout.edgeRounding(), false));
-		target.getPixels().setPixel(1, cells, packed(highest, false));
+		target.getPixels().setPixelRGBA(0, cells, packed(layout.edgeRounding(), false));
+		target.getPixels().setPixelRGBA(1, cells, packed(highest, false));
 		target.upload();
 
 	}
@@ -479,7 +462,7 @@ public final class PlanetView {
 
 	private static int packed(int value, boolean cold) {
 		int stored = Mth.clamp(value + TEXTURE_OFFSET, 0, 0xFFFF);
-		return 0xFF000000 | (stored & 0xFF) << 16 | (stored >> 8) << 8 | (cold ? 0xFF : 0);
+		return 0xFF000000 | (cold ? 0xFF0000 : 0) | stored;
 	}
 
 	private record EdgeKey(int ax, int ay, int az, int bx, int by, int bz) {}

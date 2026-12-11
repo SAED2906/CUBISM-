@@ -1,10 +1,9 @@
-#version 330
-#extension GL_ARB_separate_shader_objects : require
+#version 150
 
 uniform sampler2D Sampler0;
-layout(location = 0) in vec2 uv;
-layout(location = 1) in vec4 vertexColor;
-layout(location = 0) out vec4 fragColor;
+in vec2 uv;
+in vec4 vertexColor;
+out vec4 fragColor;
 
 const int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
 

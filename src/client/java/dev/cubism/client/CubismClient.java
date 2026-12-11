@@ -26,6 +26,8 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -33,6 +35,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import dev.cubism.client.render.MoonDustTint;
+import dev.cubism.client.render.CelestialShaders;
 import dev.cubism.worldgen.MoonDust;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
@@ -52,6 +55,13 @@ public class CubismClient {
 
 	public CubismClient(IEventBus bus) {
 		GravityHud.register(bus);
+		bus.addListener((RegisterShadersEvent event) -> {
+			try {
+				CelestialShaders.register(event);
+			} catch (java.io.IOException e) {
+				throw new java.io.UncheckedIOException("Failed to load Cubism sky shaders", e);
+			}
+		});
 		bus.addListener((RegisterColorHandlersEvent.Block event) -> {
 			BuiltInRegistries.BLOCK.getOptional(MoonDust.ID).ifPresent(block -> event.register(LUNAR_TINT, block));
 			BuiltInRegistries.BLOCK.getOptional(MARTIAN_SAND).ifPresent(block -> event.register(MARS_TINT, block));
@@ -65,7 +75,13 @@ public class CubismClient {
 	private void onInitializeClient() {
 		LoadTrace.enabled |= ClientConfig.traceLoads;
 		CubeSky.init();
-		EndPillarRenderer.init();
+		NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
+			if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS) {
+				var camera = event.getCamera().getPosition();
+				EndPillarRenderer.prepare(camera);
+				EndPillarRenderer.draw(event.getModelViewMatrix(), event.getProjectionMatrix(), camera);
+			}
+		});
 		NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> GravityHud.tick(Minecraft.getInstance()));
 		// Debug: writes a trace of the next seconds to logs/cubism-load-<time>.log, with the lines of DebugTrace.
 		NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent event) -> event.getDispatcher().register(
@@ -97,6 +113,7 @@ public class CubismClient {
 			HollowGravity.clearClient();
 			dev.cubism.client.render.PlanetView.clear();
 			dev.cubism.client.render.FaceLightmaps.clear();
+			EndPillarRenderer.close();
 		});
 
 		// The seam chunks of the old level are of another cube, or of none.

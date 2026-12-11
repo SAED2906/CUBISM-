@@ -4,16 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
@@ -22,19 +14,8 @@ import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
 final class SolarView {
-	private static final ResourceLocation TEXTURE = ResourceLocation.withDefaultNamespace("textures/environment/celestial/sun.png");
-	private static final RenderPipeline PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/solar_cube"))
-			.withVertexShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/solar_cube"))
-			.withFragmentShader(ResourceLocation.fromNamespaceAndPath("cubism", "core/solar_cube"))
-			.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
-			.build()
-	);
-	private static @Nullable GpuBuffer mesh;
+	private static final ResourceLocation TEXTURE = ResourceLocation.withDefaultNamespace("textures/environment/sun.png");
+	private static @Nullable CelestialMesh mesh;
 	private static @Nullable AbstractTexture texture;
 
 	private SolarView() {}
@@ -46,27 +27,27 @@ final class SolarView {
 		}
 	}
 
-	static void draw(RenderPass pass, Matrix4f frame, float exposure, float visibility) {
-		GpuBuffer vertices = mesh;
+	static void draw(Matrix4f modelView, Matrix4f projection, Matrix4f frame, float exposure, float visibility) {
+		CelestialMesh vertices = mesh;
 		AbstractTexture sunTexture = texture;
 		if (vertices == null || sunTexture == null) {
 			return;
 		}
-		var transforms = RenderSystem.getDynamicUniforms().writeTransform(
-			RenderSystem.getModelViewMatrixCopy(), new Vector4f(exposure, visibility, 0, 0), new Vector3f(), frame);
-		pass.pushDebugGroup(() -> "Solar cube");
-		pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
-		RenderSystem.bindDefaultUniforms(pass);
-		pass.setUniform("DynamicTransforms", transforms);
-		pass.setUniform("Sampler0", sunTexture.getTextureView(), RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
-		pass.setVertexBuffer(0, vertices.slice());
-		pass.draw(36, 1, 0, 0);
-		pass.popDebugGroup();
+		var program = CelestialShaders.SUN.bind(modelView, projection, frame, new Vector4f(exposure, visibility, 0, 0), null, sunTexture);
+		RenderSystem.enableCull();
+		try {
+			vertices.bind();
+			vertices.draw(0, 36);
+		} finally {
+			CelestialMesh.unbind();
+			program.clear();
+			RenderSystem.disableCull();
+		}
 	}
 
-	private static GpuBuffer build(float radius) {
-		try (var bytes = ByteBufferBuilder.exactlySized(36 * DefaultVertexFormat.POSITION_TEX.getVertexSize())) {
-			var buffer = new BufferBuilder(bytes, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEX);
+	private static CelestialMesh build(float radius) {
+		try (var bytes = new ByteBufferBuilder(36 * DefaultVertexFormat.POSITION_TEX.getVertexSize())) {
+			var buffer = new BufferBuilder(bytes, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX);
 			for (int axis = 0; axis < 3; axis++) {
 				for (int sign : new int[] {-1, 1}) {
 					int[] order = sign > 0 ? new int[] {0, 1, 3, 3, 2, 0} : new int[] {0, 2, 3, 3, 1, 0};
@@ -81,7 +62,7 @@ final class SolarView {
 				}
 			}
 			try (var data = buffer.buildOrThrow()) {
-				return RenderSystem.getDevice().createBuffer(() -> "Solar cube", 32, data.vertexBuffer());
+				return CelestialMesh.upload(DefaultVertexFormat.POSITION_TEX, data.vertexBuffer());
 			}
 		}
 	}

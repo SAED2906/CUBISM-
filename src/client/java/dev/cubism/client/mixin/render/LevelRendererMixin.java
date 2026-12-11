@@ -48,19 +48,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LevelRendererMixin {
 	@Shadow @Final private LevelRenderState levelRenderState;
 
-	@Inject(method = "render", at = @At("HEAD"))
-	private void cubism$prepareEndPillars(GraphicsResourceAllocator allocator, boolean outline,
-		CameraRenderState camera, GpuBufferSlice fog, Vector4f fogColor, boolean sky, boolean clouds, CallbackInfo ci) {
-		EndPillarRenderer.prepare(camera.pos);
-	}
-
-	@Inject(method = "executeSolid", at = @At("TAIL"))
-	private void cubism$drawEndPillars(ChunkSectionsToRender sections,
-		FeatureRenderDispatcher.PreparedFrame features, RenderPass pass, CallbackInfo ci) {
-		CameraRenderState camera = this.levelRenderState.cameraRenderState;
-		EndPillarRenderer.draw(pass, camera.viewRotationMatrix, camera.pos);
-	}
-
 	@WrapOperation(
 		method = "render",
 		at = {

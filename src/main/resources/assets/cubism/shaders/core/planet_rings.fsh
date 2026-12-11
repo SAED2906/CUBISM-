@@ -1,11 +1,13 @@
-#version 330
-#extension GL_ARB_separate_shader_objects : require
+#version 150
 
-#include <minecraft:dynamictransforms.glsl>
+uniform mat4 CubismFrame;
+uniform vec4 CubismParameters;
+uniform vec3 CubismSun;
 
-layout(location = 0) in vec3 bodyPosition;
-layout(location = 1) in vec2 ringPosition;
-layout(location = 0) out vec4 fragColor;
+
+in vec3 bodyPosition;
+in vec2 ringPosition;
+out vec4 fragColor;
 
 // Smooth radial gaps with antialiasing when the rings become narrow on screen.
 float gap(float radius, float center, float width, float pixel) {
@@ -14,13 +16,13 @@ float gap(float radius, float center, float width, float pixel) {
 
 void main() {
     float radius = length(ringPosition);
-    float radial = (radius - TextureMat[0].w) / (TextureMat[1].w - TextureMat[0].w);
+    float radial = (radius - CubismFrame[0].w) / (CubismFrame[1].w - CubismFrame[0].w);
     float pixel = clamp(fwidth(radial), 0.002, 0.20);
 
     // Draw the portion beyond the closest point of the viewing ray before the planet.
     // Draw the near portion after it. The sky pass has no depth buffer.
-    bool foreground = dot(bodyPosition, TextureMat[3].xyz - bodyPosition) > 0.0;
-    if (foreground != (ColorModulator.a > 0.0)) {
+    bool foreground = dot(bodyPosition, CubismFrame[3].xyz - bodyPosition) > 0.0;
+    if (foreground != (CubismParameters.a > 0.0)) {
         discard;
     }
 
@@ -31,10 +33,10 @@ void main() {
     float opacity = edge * divisions * (0.27 + 0.32 * broad + 0.17 * fine);
 
     // Dim the bands where the central body blocks the direct light.
-    float towardSun = dot(bodyPosition, ModelOffset);
-    float shadowRadius = TextureMat[3].w;
+    float towardSun = dot(bodyPosition, CubismSun);
+    float shadowRadius = CubismFrame[3].w;
     float light = towardSun >= 0.0 ? 1.0 : mix(0.28, 1.0,
-        smoothstep(0.90, 1.07, length(bodyPosition - towardSun * ModelOffset) / shadowRadius));
-    vec3 color = mix(ColorModulator.rgb * vec3(0.61, 0.49, 0.39), ColorModulator.rgb, 0.45 + 0.55 * broad);
+        smoothstep(0.90, 1.07, length(bodyPosition - towardSun * CubismSun) / shadowRadius));
+    vec3 color = mix(CubismParameters.rgb * vec3(0.61, 0.49, 0.39), CubismParameters.rgb, 0.45 + 0.55 * broad);
     fragColor = vec4(color * light * opacity, opacity);
 }

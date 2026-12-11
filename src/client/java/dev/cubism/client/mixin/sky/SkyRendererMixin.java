@@ -1,181 +1,89 @@
 package dev.cubism.client.mixin.sky;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
-import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import dev.cubism.client.CubeFlight;
 import dev.cubism.client.SeamClient;
-import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.compat.iris.CubeShaderPatch;
-import dev.cubism.time.CubeTime;
+import dev.cubism.client.render.CubeSky;
 import dev.cubism.cube.SeamLayout;
-import dev.cubism.cube.CelestialWorlds;
+import dev.cubism.time.CubeTime;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.SkyRenderer;
-import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.client.renderer.DimensionSpecialEffects;
+import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.clock.ClockInstance;
-import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraft.world.level.MoonPhase;
-import org.joml.Matrix3f;
+import net.minecraft.world.level.material.FogType;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
-import org.joml.Vector3fc;
-import org.joml.Vector4fc;
-import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Places the sun, moon and stars where the one sun of the cube stands in the sky of the camera face. Vanilla turns them
- * about one fixed axis; on the cube the axis is tilted and differs per face. Sky colors come from the local time.
- */
-@Mixin(SkyRenderer.class)
+@Mixin(LevelRenderer.class)
 public abstract class SkyRendererMixin {
-	/** The sky frame in the camera face, from the last extract. Null when the level is not the cube. Render thread only. */
-	@Unique
-	private static @Nullable Matrix3f cubism$celestial;
+	@Shadow private ClientLevel level;
+	@Shadow private VertexBuffer starBuffer;
+	@Shadow private boolean doesMobEffectBlockSky(Camera camera) { throw new AssertionError(); }
 
-	@Inject(method = "extractRenderState", at = @At("TAIL"))
-	private void cubism$extractCelestial(ClientLevel level, float partialTicks, Camera camera, SkyRenderState state, CallbackInfo ci) {
-		SeamLayout layout = SeamLayout.at(level, Mth.floor(camera.position().x), Mth.floor(camera.position().z));
-		cubism$celestial = null;
-		CubeSky.setCelestial(null);
-		if (layout == null || state.skybox != DimensionType.Skybox.OVERWORLD) {
+	@Inject(method = "renderSky", at = @At(value = "INVOKE", target = "Ljava/lang/Runnable;run()V", shift = At.Shift.AFTER), cancellable = true)
+	private void cubism$drawSky(Matrix4f modelView, Matrix4f projection, float partialTick, Camera camera,
+		boolean foggy, Runnable setupFog, CallbackInfo ci) {
+		Vec3 eye = camera.getPosition();
+		SeamLayout layout = SeamLayout.at(this.level, Mth.floor(eye.x), Mth.floor(eye.z));
+		if (layout == null || this.level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL) {
+			CubeSky.setCelestial(null);
 			return;
 		}
-		if (!layout.hasAtmosphere()) {
-			state.skyColor = new org.joml.Vector3f();
-		}
-		level.dimensionType().defaultClock().ifPresent(clock -> {
-			ClockInstance instance = level.clockManager().getInstance(clock);
-			double ticks = instance.totalTicks() + (instance.isPaused() ? 0.0F : partialTicks * instance.rate());
-			double orbitTicks = level.getGameTime() + partialTicks;
-			cubism$celestial = CubeTime.celestial(layout, layout.regionOfX(Mth.floor(camera.position().x)), orbitTicks);
-			CubeSky.setCelestial(cubism$celestial);
-			net.minecraft.world.entity.Entity body = camera.entity();
-			CubeSky.extract(level, camera.position(), body == null ? camera.position() : dev.cubism.client.CubeFlight.timeFocus(body, partialTicks), ticks, orbitTicks);
-			// The air already covers the sky below the horizon.
-			state.shouldRenderDarkDisc = false;
-		});
-	}
-
-	@Inject(method = "render", at = @At("HEAD"))
-	private void cubism$prepareSkyResources(com.mojang.renderpearl.api.buffers.GpuBufferSlice fog, SkyRenderState state, CallbackInfo ci) {
-		if (state.skybox == DimensionType.Skybox.OVERWORLD && cubism$celestial != null && CubeSky.active()) {
-			CubeSky.prepareRender();
-		}
-	}
-
-	@Shadow
-	private void renderStars(RenderPass renderPass, float starBrightness, PoseStack poseStack) {}
-
-	/** In place of the flat sky color of vanilla: space, then the stars, then the air over them. */
-	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V"))
-	private void cubism$renderAir(SkyRenderer renderer, RenderPass renderPass, Vector3fc skyColor, Operation<Void> original) {
-		Matrix3f celestial = cubism$celestial;
-		// A shader pack draws its own sky, and Iris has no program for the pipelines of the cube sky.
-		if (celestial == null || !CubeSky.active() || !CubeSky.customSky() || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
-			original.call(renderer, renderPass, skyColor);
+		double orbitTicks = this.level.getGameTime() + (double) partialTick;
+		var celestial = CubeTime.celestial(layout, layout.regionOfX(Mth.floor(eye.x)), orbitTicks);
+		CubeSky.setCelestial(celestial);
+		if (!CubeSky.shadersReady()) {
 			return;
 		}
-		CubeSky.renderSpace(renderPass);
-		PoseStack poseStack = new PoseStack();
-		poseStack.rotate(new Quaternionf().setFromNormalized(celestial));
-		this.renderStars(renderPass, CubeSky.starMax(), poseStack);
-		CubeSky.renderAir(renderPass);
-	}
-
-	/**
-	 * Draw shared-space bodies over the vanilla backdrop. Iris keeps the mod's programs for these sky pipelines.
-	 */
-	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V"))
-	private void cubism$renderCelestialBodies(
-		SkyRenderer renderer, RenderPass renderPass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle, MoonPhase moonPhase,
-		float rainBrightness, float starBrightness, Operation<Void> original
-	) {
-		original.call(renderer, renderPass, poseStack, sunAngle, moonAngle, starAngle, moonPhase, rainBrightness, starBrightness);
-		if (cubism$celestial != null && CubeSky.active()) {
-			if (SeamClient.IRIS && CubeShaderPatch.packInUse() && !CubeSky.hasAtmosphere()) {
-				CubeSky.renderAir(renderPass);
-			}
-			CubeSky.renderCelestialBodies(renderPass, rainBrightness);
-		}
-	}
-
-	@WrapOperation(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderStars(Lcom/mojang/renderpearl/api/commands/RenderPass;FLcom/mojang/blaze3d/vertex/PoseStack;)V"))
-	private void cubism$skipLateStars(SkyRenderer renderer, RenderPass renderPass, float starBrightness, PoseStack poseStack, Operation<Void> original) {
-		if (cubism$celestial == null || !CubeSky.active() || !CubeSky.customSky()
+		var body = camera.getEntity();
+		double dayTicks = this.level.getLevelData().getDayTime() + (double) partialTick;
+		CubeSky.extract(this.level, eye, body == null ? eye : CubeFlight.timeFocus(body, partialTick), dayTicks, orbitTicks);
+		FogType fog = camera.getFluidInCamera();
+		if (celestial == null || !CubeSky.active() || !CubeSky.customSky() || foggy || fog == FogType.LAVA
+			|| fog == FogType.POWDER_SNOW || this.doesMobEffectBlockSky(camera)
 			|| SeamClient.IRIS && CubeShaderPatch.packInUse()) {
-			original.call(renderer, renderPass, starBrightness, poseStack);
+			return;
 		}
-	}
-
-	@WrapOperation(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSun(Lcom/mojang/renderpearl/api/commands/RenderPass;FLcom/mojang/blaze3d/vertex/PoseStack;)V"))
-	private void cubism$replaceSun(SkyRenderer renderer, RenderPass renderPass, float brightness, PoseStack poseStack, Operation<Void> original) {
-		if (cubism$celestial == null || !CubeSky.active() || CelestialWorlds.SUN == null) {
-			original.call(renderer, renderPass, brightness, poseStack);
+		CubeSky.setMatrices(modelView, projection);
+		CubeSky.prepareRender();
+		FogRenderer.levelFogColor();
+		RenderSystem.depthMask(false);
+		RenderSystem.disableCull();
+		RenderSystem.enableBlend();
+		CubeSky.premultipliedBlend();
+		try {
+			CubeSky.renderSpace();
+			float stars = CubeSky.starMax() * (1.0F - this.level.getRainLevel(partialTick));
+			if (stars > 0.0F) {
+				RenderSystem.setShaderColor(stars, stars, stars, stars);
+				FogRenderer.setupNoFog();
+				this.starBuffer.bind();
+				this.starBuffer.drawWithShader(new Matrix4f(modelView).rotate(new Quaternionf().setFromNormalized(celestial)),
+					projection, GameRenderer.getPositionShader());
+				VertexBuffer.unbind();
+				setupFog.run();
+				RenderSystem.setShaderColor(1, 1, 1, 1);
+			}
+			CubeSky.renderAir();
+			CubeSky.renderCelestialBodies(1.0F - this.level.getRainLevel(partialTick));
+		} finally {
+			RenderSystem.setShaderColor(1, 1, 1, 1);
+			RenderSystem.depthMask(true);
+			RenderSystem.enableCull();
+			RenderSystem.disableBlend();
+			RenderSystem.defaultBlendFunc();
 		}
-	}
-
-	/** The shared-space companion takes the place of the decorative moon on the cube overworld. */
-	@WrapOperation(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderMoon(Lcom/mojang/renderpearl/api/commands/RenderPass;Lnet/minecraft/world/level/MoonPhase;FLcom/mojang/blaze3d/vertex/PoseStack;)V"))
-	private void cubism$renderMoon(SkyRenderer renderer, RenderPass renderPass, MoonPhase phase, float brightness,
-		PoseStack poseStack, Operation<Void> original) {
-		SeamLayout layout = SeamClient.layout;
-		if (cubism$celestial == null || !CubeSky.active() || layout == null || !layout.hasSpace() || CelestialWorlds.COMPANIONS.isEmpty()) {
-			original.call(renderer, renderPass, phase, brightness, poseStack);
-		}
-	}
-
-	@WrapOperation(method = "renderSunMoonAndStars", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotateDegrees(Lcom/mojang/math/Axis;F)V"))
-	private void cubism$skipVanillaTurn(PoseStack poseStack, Axis axis, float degrees, Operation<Void> original) {
-		if (cubism$celestial == null) {
-			original.call(poseStack, axis, degrees);
-		}
-	}
-
-	@WrapOperation(
-		method = "renderSunMoonAndStars",
-		at = {
-			@At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotate(Lcom/mojang/math/Axis;F)V", ordinal = 0),
-			@At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotate(Lcom/mojang/math/Axis;F)V", ordinal = 2)
-		}
-	)
-	private void cubism$sunAndStars(PoseStack poseStack, Axis axis, float angle, Operation<Void> original) {
-		if (cubism$celestial == null) {
-			original.call(poseStack, axis, angle);
-		} else {
-			poseStack.rotate(new Quaternionf().setFromNormalized(cubism$celestial));
-		}
-	}
-
-	@WrapOperation(
-		method = "renderSunMoonAndStars",
-		at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotate(Lcom/mojang/math/Axis;F)V", ordinal = 1)
-	)
-	private void cubism$moon(PoseStack poseStack, Axis axis, float angle, Operation<Void> original) {
-		if (cubism$celestial == null) {
-			original.call(poseStack, axis, angle);
-		} else {
-			poseStack.rotate(new Quaternionf().setFromNormalized(cubism$celestial));
-			poseStack.rotate(Axis.XP, Mth.PI);
-		}
-	}
-
-	/**
-	 * Vanilla draws the glow of sunrise and sunset as a fan on the horizon of the camera face, which jumps to the next
-	 * face at a crossing. The air of {@link CubeSky} draws the glow over each part of the air.
-	 */
-	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunriseAndSunset(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FLorg/joml/Vector4fc;)V"))
-	private void cubism$skipGlowFan(SkyRenderer renderer, RenderPass renderPass, PoseStack poseStack, float sunAngle, Vector4fc color, Operation<Void> original) {
-		if (cubism$celestial == null || !CubeSky.active() || !CubeSky.customSky()) {
-			original.call(renderer, renderPass, poseStack, sunAngle, color);
-		}
+		ci.cancel();
 	}
 }

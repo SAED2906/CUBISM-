@@ -4,12 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.end.EndPillarGrids;
 import dev.cubism.end.EndPillarGrids.Material;
@@ -20,8 +15,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
@@ -30,23 +23,9 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
-import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 public final class EndPillarRenderer {
-	private static final ResourceLocation SHADER = ResourceLocation.fromNamespaceAndPath("cubism", "core/end_pillar");
-	private static final RenderPipeline PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/end_pillar"))
-			.withVertexShader(SHADER).withFragmentShader(SHADER)
-			.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withDepthStencilState(DepthStencilState.DEFAULT)
-			.withColorTargetState(ColorTargetState.DEFAULT)
-			.withCull(false)
-			.build()
-	);
 	private static final int[][] FACES = {
 		{0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4},
 		{2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}
@@ -56,7 +35,6 @@ public final class EndPillarRenderer {
 	private static final Map<Material, Mesh> MESHES = new EnumMap<>(Material.class);
 
 	private EndPillarRenderer() {}
-	public static void init() {}
 
 	public static void prepare(Vec3 camera) {
 		SeamLayout layout = cameraLayout(camera);
@@ -67,9 +45,9 @@ public final class EndPillarRenderer {
 		}
 	}
 
-	public static void draw(RenderPass pass, Matrix4fc modelView, Vec3 camera) {
+	public static void draw(Matrix4fc modelView, Matrix4f projection, Vec3 camera) {
 		SeamLayout layout = cameraLayout(camera);
-		if (layout == null || modelView == null || MESHES.isEmpty()) {
+		if (layout == null || modelView == null || MESHES.isEmpty() || !CelestialShaders.PILLARS.ready()) {
 			return;
 		}
 		int face = SeamInteraction.regionFace(layout, camera.x, camera.z);
@@ -91,14 +69,23 @@ public final class EndPillarRenderer {
 				r[6], r[7], r[8], 0,
 				0, 0, 0, 1))
 			.rotateY((float) EndPillarGrids.angle(time));
-		var transforms = RenderSystem.getDynamicUniforms().writeTransform(frame, new Vector4f(1, 1, 1, visibility), new Vector3f(), new Matrix4f());
-		pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
-		RenderSystem.bindDefaultUniforms(pass);
-		pass.setUniform("DynamicTransforms", transforms);
-		for (Mesh mesh : MESHES.values()) {
-			pass.setUniform("Sampler0", mesh.texture.getTextureView(), mesh.texture.getSampler());
-			pass.setVertexBuffer(0, mesh.vertices.slice());
-			pass.draw(mesh.count, 1, 0, 0);
+		RenderSystem.enableDepthTest();
+		RenderSystem.depthMask(true);
+		RenderSystem.disableCull();
+		try {
+			for (Mesh mesh : MESHES.values()) {
+				var program = CelestialShaders.PILLARS.bind(frame, projection, new Matrix4f(),
+					new Vector4f(1, 1, 1, visibility), null, mesh.texture);
+				try {
+					mesh.vertices.bind();
+					mesh.vertices.draw(0, mesh.count);
+				} finally {
+					CelestialMesh.unbind();
+					program.clear();
+				}
+			}
+		} finally {
+			RenderSystem.enableCull();
 		}
 	}
 
@@ -116,11 +103,11 @@ public final class EndPillarRenderer {
 		MESHES.clear();
 	}
 
-	private record Mesh(AbstractTexture texture, GpuBuffer vertices, int count) {}
+	private record Mesh(AbstractTexture texture, CelestialMesh vertices, int count) {}
 
 	private static Mesh build(Material material) {
 		try (var allocation = new ByteBufferBuilder(1024 * 1024)) {
-			var vertices = new BufferBuilder(allocation, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR);
+			var vertices = new BufferBuilder(allocation, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR);
 			for (var grid : EndPillarGrids.GRIDS) {
 				for (var pillar : grid.pillars()) {
 					Set<BlockPos> columns = new HashSet<>();
@@ -151,7 +138,7 @@ public final class EndPillarRenderer {
 				String name = material.name().toLowerCase(java.util.Locale.ROOT);
 				var texture = Minecraft.getInstance().getTextureManager().getTexture(
 					ResourceLocation.withDefaultNamespace("textures/block/" + name + ".png"));
-				return new Mesh(texture, RenderSystem.getDevice().createBuffer(() -> "End pillars " + name, GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer()),
+				return new Mesh(texture, CelestialMesh.upload(DefaultVertexFormat.POSITION_TEX_COLOR, mesh.vertexBuffer()),
 					mesh.drawState().vertexCount());
 			}
 		}

@@ -1,20 +1,12 @@
 package dev.cubism.client.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.cubism.cube.PlanetDefinition;
 import dev.cubism.cube.SeamLayout;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.ARGB;
+import net.minecraft.util.FastColor.ARGB32;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -24,19 +16,7 @@ import org.jspecify.annotations.Nullable;
 final class PlanetRings {
 	private static final int SIDES = 128;
 	private static final int VERTICES = SIDES * 6;
-	private static final ResourceLocation SHADER = ResourceLocation.fromNamespaceAndPath("cubism", "core/planet_rings");
-	private static final RenderPipeline PIPELINE = RenderPipelines.register(
-		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-			.withLocation(ResourceLocation.fromNamespaceAndPath("cubism", "pipeline/planet_rings"))
-			.withVertexShader(SHADER)
-			.withFragmentShader(SHADER)
-			.withVertexBinding(0, DefaultVertexFormat.POSITION)
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withCull(false)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
-			.build()
-	);
-	private static @Nullable GpuBuffer mesh;
+	private static @Nullable CelestialMesh mesh;
 
 	private PlanetRings() {}
 
@@ -44,8 +24,8 @@ final class PlanetRings {
 		if (mesh != null && !mesh.isClosed()) {
 			return;
 		}
-		try (var bytes = ByteBufferBuilder.exactlySized(VERTICES * DefaultVertexFormat.POSITION.getVertexSize())) {
-			var builder = new BufferBuilder(bytes, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION);
+		try (var bytes = new ByteBufferBuilder(VERTICES * DefaultVertexFormat.POSITION.getVertexSize())) {
+			var builder = new BufferBuilder(bytes, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
 			float x = 1.0F, z = 0.0F;
 			for (int i = 1; i <= SIDES; i++) {
 				double angle = 2.0 * Math.PI * i / SIDES;
@@ -60,27 +40,27 @@ final class PlanetRings {
 				z = nextZ;
 			}
 			try (var vertices = builder.buildOrThrow()) {
-				mesh = RenderSystem.getDevice().createBuffer(() -> "Planet rings", GpuBuffer.USAGE_VERTEX, vertices.vertexBuffer());
+				mesh = CelestialMesh.upload(DefaultVertexFormat.POSITION, vertices.vertexBuffer());
 			}
 		}
 	}
 
-	static void draw(RenderPass pass, Matrix4f frame, Vector3f sun, SeamLayout layout, PlanetDefinition.Rings rings, boolean foreground) {
-		GpuBuffer vertices = mesh;
+	static void draw(Matrix4f modelView, Matrix4f projection, Matrix4f frame, Vector3f sun, SeamLayout layout, PlanetDefinition.Rings rings, boolean foreground) {
+		CelestialMesh vertices = mesh;
 		if (vertices == null || vertices.isClosed()) {
 			return;
 		}
 		var ringFrame = new Matrix4f(frame).m03(rings.innerRadius() * layout.radius).m13(rings.outerRadius() * layout.radius)
 			.m23((float) Math.toRadians(rings.tiltDegrees())).m33((float) (layout.radius * layout.polarScale()));
 		int color = rings.color();
-		var tint = new Vector4f(ARGB.redFloat(color), ARGB.greenFloat(color), ARGB.blueFloat(color), foreground ? 1.0F : -1.0F);
-		var transforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy(), tint, sun, ringFrame);
-		pass.pushDebugGroup(() -> "Planet rings");
-		pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
-		RenderSystem.bindDefaultUniforms(pass);
-		pass.setUniform("DynamicTransforms", transforms);
-		pass.setVertexBuffer(0, vertices.slice());
-		pass.draw(VERTICES, 1, 0, 0);
-		pass.popDebugGroup();
+		var tint = new Vector4f((ARGB32.red(color) / 255.0F), (ARGB32.green(color) / 255.0F), (ARGB32.blue(color) / 255.0F), foreground ? 1.0F : -1.0F);
+		var program = CelestialShaders.RINGS.bind(modelView, projection, ringFrame, tint, sun, null);
+		try {
+			vertices.bind();
+			vertices.draw(0, VERTICES);
+		} finally {
+			CelestialMesh.unbind();
+			program.clear();
+		}
 	}
 }
