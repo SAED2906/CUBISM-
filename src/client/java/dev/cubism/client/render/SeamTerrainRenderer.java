@@ -21,6 +21,7 @@ import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -293,6 +294,23 @@ public final class SeamTerrainRenderer {
 		}
 	}
 
+	public static List<Section> blockEntitySections() {
+		var result = new ArrayList<Section>();
+		for (Visible draw : visible) {
+			var section = draw.section();
+			if (!section.getCompiled().getRenderableBlockEntities().isEmpty() || !section.globalBlockEntities().isEmpty()) {
+				result.add(section);
+			}
+		}
+		// Beacons and other globally visible renderers can extend outside the bounds of their section.
+		for (Section section : sections.values()) {
+			if (!section.globalBlockEntities().isEmpty() && !result.contains(section)) {
+				result.add(section);
+			}
+		}
+		return result;
+	}
+
 	public static void draw(RenderType layer, Vec3 camera, Matrix4f modelView) {
 		if (visible.isEmpty()) {
 			return;
@@ -342,6 +360,7 @@ public final class SeamTerrainRenderer {
 	public static final class Section extends SectionRenderDispatcher.RenderSection {
 		private final long column;
 		private volatile Vec3 camera = Vec3.ZERO;
+		private volatile List<BlockEntity> globalBlockEntities = List.of();
 		private double distance;
 		private int @Nullable [] cachedMotion;
 		private @Nullable AABB cachedBox;
@@ -349,6 +368,14 @@ public final class SeamTerrainRenderer {
 		private Section(SectionRenderDispatcher owner, BlockPos origin, long column) {
 			owner.super(-1, origin.getX(), origin.getY(), origin.getZ());
 			this.column = column;
+		}
+
+		public List<BlockEntity> globalBlockEntities() {
+			return this.globalBlockEntities;
+		}
+
+		public void setGlobalBlockEntities(java.util.Collection<BlockEntity> entities) {
+			this.globalBlockEntities = List.copyOf(entities);
 		}
 
 		private AABB shownBox(int[] motion) {

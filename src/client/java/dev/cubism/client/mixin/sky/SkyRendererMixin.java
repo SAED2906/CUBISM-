@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.render.CubeClouds;
+import dev.cubism.client.render.EndOrbitClock;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.time.CubeTime;
@@ -51,6 +52,7 @@ public abstract class SkyRendererMixin {
 	@Inject(method = "renderLevel", at = @At("HEAD"))
 	private void cubism$sampleSky(DeltaTracker time, boolean outline, Camera camera, GameRenderer renderer,
 		LightTexture light, Matrix4f modelView, Matrix4f projection, CallbackInfo ci) {
+		EndOrbitClock.capture(this.level);
 		float partialTick = time.getGameTimeDeltaPartialTick(false);
 		Vec3 eye = camera.getPosition();
 		SeamLayout layout = SeamLayout.at(this.level, Mth.floor(eye.x), Mth.floor(eye.z));

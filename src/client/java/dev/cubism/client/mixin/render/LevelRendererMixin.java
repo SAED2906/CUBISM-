@@ -2,139 +2,142 @@ package dev.cubism.client.mixin.render;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.cubism.client.SeamClient;
-import dev.cubism.client.render.CubeClouds;
-import dev.cubism.client.render.SeamRenderer;
-import dev.cubism.client.render.EndPillarRenderer;
-import dev.cubism.seam.SeamInteraction;
+import dev.cubism.client.render.SeamTerrainRenderer;
+import dev.cubism.client.render.EndOrbitClock;
+import dev.cubism.client.render.SeamRenderFrustum;
 import dev.cubism.cube.SeamLayout;
-import net.minecraft.client.CloudStatus;
-import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
-import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import org.joml.Vector4f;
-import net.minecraft.client.renderer.CloudRenderer;
+import dev.cubism.seam.SeamInteraction;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectListIterator;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.oit.OitRenderPassProvider;
-import net.minecraft.client.renderer.oit.OitStage;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.Slice;
 
-/** Builds the seam terrain draws next to the vanilla terrain draw, and runs them wherever vanilla runs its own. */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
-	@Shadow @Final private LevelRenderState levelRenderState;
-
-	@WrapOperation(method = "submitBlockEntities", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V"))
-	private void cubism$blockEntityAcrossSeam(
-		PoseStack poseStack, double x, double y, double z, Operation<Void> original,
-		@Local(argsOnly = true) LevelRenderState levelRenderState, @Local BlockEntityRenderState renderState
-	) {
-		int[] motion = SeamRenderer.blockEntityMotion(renderState);
-		BlockPos pos = renderState.blockPos;
-		if (motion == null) {
-			original.call(poseStack, x, y, z);
-		} else {
-			SeamRenderer.applyMotion(poseStack, motion, levelRenderState.cameraRenderState.pos, true);
-			original.call(poseStack, (double) pos.getX(), (double) pos.getY(), (double) pos.getZ());
-		}
-		SeamRenderer.keepOwnLight(poseStack, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target =
+		"Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
+	private boolean cubism$testEntityInShownFrame(EntityRenderDispatcher dispatcher, Entity entity, Frustum frustum,
+		double x, double y, double z, Operation<Boolean> original) {
+		SeamLayout layout = SeamClient.layout;
+		if (layout == null) return original.call(dispatcher, entity, frustum, x, y, z);
+		int face = SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
+		int here = SeamInteraction.regionFace(layout, x, z);
+		if (face < 0 || here < 0 || face == here) return original.call(dispatcher, entity, frustum, x, y, z);
+		Vec3 camera = new Vec3(x, y, z);
+		if (SeamClient.faceHidden(layout, camera, face) || SeamClient.motionToCamera(entity.getX(), entity.getZ()) == null) return false;
+		Vec3 eye = SeamInteraction.move(layout.motion(here, face), camera);
+		return original.call(dispatcher, entity, new SeamRenderFrustum(frustum, layout.motion(face, here)), eye.x, eye.y, eye.z);
 	}
 
-	@WrapOperation(method = "submitEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;DDDLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V"))
-	private void cubism$entityAcrossSeam(
-		EntityRenderDispatcher dispatcher, EntityRenderState state, CameraRenderState camera, double x, double y, double z, PoseStack poseStack,
-		SubmitNodeCollector output, Operation<Void> original
-	) {
-		int[] motion = SeamRenderer.entityMotion(state);
+	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target =
+		"Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiled(Lnet/minecraft/core/BlockPos;)Z"))
+	private boolean cubism$allowDetachedEntity(LevelRenderer renderer, BlockPos pos, Operation<Boolean> original) {
+		return original.call(renderer, pos) || SeamClient.motionToCamera(pos.getX() + 0.5, pos.getZ() + 0.5) != null;
+	}
+
+	@WrapOperation(method = "renderEntity", at = @At(value = "INVOKE", target =
+		"Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;render(Lnet/minecraft/world/entity/Entity;DDDFFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
+	private void cubism$drawEntityInShownFrame(EntityRenderDispatcher dispatcher, Entity entity, double x, double y, double z,
+		float yaw, float partialTick, PoseStack pose, MultiBufferSource buffer, int light, Operation<Void> original,
+		@Local(argsOnly = true, ordinal = 0) double cameraX, @Local(argsOnly = true, ordinal = 1) double cameraY,
+		@Local(argsOnly = true, ordinal = 2) double cameraZ) {
+		Vec3 camera = new Vec3(cameraX, cameraY, cameraZ);
+		Vec3 storage = camera.add(x, y, z);
+		boolean orbital = entity instanceof EndCrystal crystal && EndOrbitClock.crystalSlot(crystal) >= 0;
+		if (orbital) storage = EndOrbitClock.crystalPosition((EndCrystal) entity, partialTick);
+		int[] motion = SeamClient.motionToCamera(orbital ? storage.x : entity.getX(), orbital ? storage.z : entity.getZ());
 		if (motion == null) {
-			poseStack.pushPose();
-			SeamRenderer.keepOwnLight(poseStack, state.x, state.y + state.boundingBoxHeight / 2.0, state.z);
-			original.call(dispatcher, state, camera, x, y, z, poseStack, output);
-			poseStack.popPose();
+			Vec3 offset = orbital ? storage.subtract(camera) : new Vec3(x, y, z);
+			original.call(dispatcher, entity, offset.x, offset.y, offset.z, yaw, partialTick, pose, buffer, light);
 			return;
 		}
-		poseStack.pushPose();
-		Vec3 relative = SeamInteraction.move(motion, new Vec3(state.x, state.y, state.z)).subtract(camera.pos);
-		Quaternionf rotation = SeamRenderer.motionRotation(motion);
-		// Resolve the remote chart and subtract the camera in double precision before entering the pose stack.
-		poseStack.translate(relative.x, relative.y, relative.z);
-		poseStack.rotate(rotation);
-		Quaternionf inverse = rotation.conjugate(new Quaternionf());
-		poseStack.last().normal().rotate(inverse);
-		SeamRenderer.keepOwnLight(poseStack, state.x, state.y + state.boundingBoxHeight / 2.0, state.z);
-		Quaternionf orientation = new Quaternionf(camera.orientation);
-		camera.orientation.set(inverse.mul(orientation));
+		if (!orbital && storage.distanceToSqr(entity.position()) > 64.0 * 64.0) storage = entity.position();
+		Vec3 offset = SeamInteraction.move(motion, storage).subtract(camera);
+		Quaternionf rotation = SeamInteraction.motionRotation(motion);
+		Quaternionf orientation = dispatcher.cameraOrientation();
+		pose.pushPose();
 		try {
-			original.call(dispatcher, state, camera, 0.0, 0.0, 0.0, poseStack, output);
+			pose.translate(offset.x, offset.y, offset.z);
+			pose.mulPose(rotation);
+			Quaternionf inverse = new Quaternionf(rotation).conjugate();
+			pose.last().normal().rotate(inverse);
+			dispatcher.overrideCameraOrientation(inverse.mul(orientation));
+			original.call(dispatcher, entity, 0.0, 0.0, 0.0, yaw, partialTick, pose, buffer, light);
 		} finally {
-			camera.orientation.set(orientation);
-			poseStack.popPose();
+			dispatcher.overrideCameraOrientation(orientation);
+			pose.popPose();
 		}
 	}
 
-	/** In the cube, one cloud layer per face, which fold over the edges, in place of the one flat layer of vanilla. */
-	@WrapOperation(method = "prepareTranslucents", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"))
-	private void cubism$prepareCubeClouds(
-		CloudRenderer renderer, int color, CloudStatus status, float bottomY, int range, Vec3 camera, long gameTime, float partialTicks, Operation<Void> original
-	) {
-		if (!CubeClouds.prepare(SeamClient.layout, color, status, bottomY, range, camera, gameTime, partialTicks)) {
-			original.call(renderer, color, status, bottomY, range, camera, gameTime, partialTicks);
-		}
+	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target =
+		"Lit/unimi/dsi/fastutil/objects/ObjectArrayList;iterator()Lit/unimi/dsi/fastutil/objects/ObjectListIterator;"))
+	private ObjectListIterator<SectionRenderDispatcher.RenderSection> cubism$includeDetachedBlockEntitySections(
+		ObjectArrayList<SectionRenderDispatcher.RenderSection> vanilla,
+		Operation<ObjectListIterator<SectionRenderDispatcher.RenderSection>> original) {
+		var detached = SeamTerrainRenderer.blockEntitySections();
+		if (detached.isEmpty()) return original.call(vanilla);
+		var sections = new ObjectArrayList<SectionRenderDispatcher.RenderSection>(vanilla);
+		sections.addAll(detached);
+		return sections.iterator();
 	}
 
-	@WrapOperation(method = "executeClassicTransparency", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
-	private void cubism$renderCubeClouds(CloudRenderer renderer, CloudStatus status, RenderPass renderPass, Operation<Void> original) {
-		if (SeamClient.layout != null && !SeamClient.layout.hasAtmosphere()) {
-			return;
-		}
-		if (CubeClouds.active()) {
-			CubeClouds.forEachShown(layer -> original.call(layer, status, renderPass));
+	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target =
+		"Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$CompiledSection;getRenderableBlockEntities()Ljava/util/List;"))
+	private List<BlockEntity> cubism$includeDetachedGlobalBlockEntities(SectionRenderDispatcher.CompiledSection compiled,
+		Operation<List<BlockEntity>> original, @Local SectionRenderDispatcher.RenderSection section) {
+		var regular = original.call(compiled);
+		if (!(section instanceof SeamTerrainRenderer.Section detached) || detached.globalBlockEntities().isEmpty()) return regular;
+		var entities = new ArrayList<>(regular);
+		entities.addAll(detached.globalBlockEntities());
+		return entities;
+	}
+
+	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target =
+		"Lnet/neoforged/neoforge/client/ClientHooks;isBlockEntityRendererVisible(Lnet/minecraft/client/renderer/blockentity/BlockEntityRenderDispatcher;Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/client/renderer/culling/Frustum;)Z"))
+	private boolean cubism$testBlockEntityInShownFrame(BlockEntityRenderDispatcher dispatcher, BlockEntity entity,
+		Frustum frustum, Operation<Boolean> original) {
+		BlockPos pos = entity.getBlockPos();
+		int[] motion = SeamClient.motionToCamera(pos.getX() + 0.5, pos.getZ() + 0.5);
+		return original.call(dispatcher, entity, motion == null ? frustum : new SeamRenderFrustum(frustum, motion));
+	}
+
+	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE",
+		target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V"), slice = @Slice(
+		from = @At(value = "FIELD", target = "Lnet/neoforged/neoforge/client/event/RenderLevelStageEvent$Stage;AFTER_ENTITIES:Lnet/neoforged/neoforge/client/event/RenderLevelStageEvent$Stage;"),
+		to = @At(value = "FIELD", target = "Lnet/neoforged/neoforge/client/event/RenderLevelStageEvent$Stage;AFTER_BLOCK_ENTITIES:Lnet/neoforged/neoforge/client/event/RenderLevelStageEvent$Stage;")))
+	private void cubism$drawBlockEntityInShownFrame(PoseStack pose, double x, double y, double z, Operation<Void> original,
+		@Local(argsOnly = true) Camera camera) {
+		Vec3 eye = camera.getPosition();
+		Vec3 storage = eye.add(x, y, z);
+		int[] motion = SeamClient.motionToCamera(storage.x + 0.5, storage.z + 0.5);
+		if (motion == null) {
+			original.call(pose, x, y, z);
 		} else {
-			original.call(renderer, status, renderPass);
+			Vec3 offset = SeamInteraction.move(motion, storage).subtract(eye);
+			pose.translate(offset.x, offset.y, offset.z);
+			Quaternionf rotation = SeamInteraction.motionRotation(motion);
+			pose.mulPose(rotation);
+			pose.last().normal().rotate(rotation.conjugate());
 		}
 	}
 
-	@WrapOperation(method = "executeOit", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/CloudRenderer;renderOit(Lnet/minecraft/client/CloudStatus;Lnet/minecraft/client/renderer/oit/OitStage;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lnet/minecraft/client/renderer/oit/OitRenderPassProvider$Parameters;)V"))
-	private void cubism$renderCubeCloudsOit(
-		CloudRenderer renderer, CloudStatus status, OitStage stage, GpuTextureView depth, OitRenderPassProvider.Parameters params, Operation<Void> original
-	) {
-		if (SeamClient.layout != null && !SeamClient.layout.hasAtmosphere()) {
-			return;
-		}
-		if (CubeClouds.active()) {
-			CubeClouds.forEachShown(layer -> original.call(layer, status, stage, depth, params));
-		} else {
-			original.call(renderer, status, stage, depth, params);
-		}
-	}
-
-	@Inject(method = "endFrame", at = @At("TAIL"))
-	private void cubism$endCubeClouds(CallbackInfo ci) {
-		CubeClouds.endFrame();
-	}
-
-	@Inject(method = "close", at = @At("TAIL"))
-	private void cubism$closeCubeClouds(CallbackInfo ci) {
-		CubeClouds.close();
-		EndPillarRenderer.close();
-	}
 }

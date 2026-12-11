@@ -21,6 +21,14 @@ public abstract class SeamTerrainSectionMixin {
 		}
 	}
 
+	@Inject(method = "updateGlobalBlockEntities", at = @At("TAIL"))
+	private void cubism$keepGlobalEntitiesWithSection(java.util.Collection<BlockEntity> entities,
+		org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		if ((Object) this instanceof SeamTerrainRenderer.Section seam) {
+			seam.setGlobalBlockEntities(entities);
+		}
+	}
+
 	@WrapOperation(method = "updateGlobalBlockEntities", at = @At(value = "INVOKE", target =
 		"Lnet/minecraft/client/renderer/LevelRenderer;updateGlobalBlockEntities(Ljava/util/Collection;Ljava/util/Collection;)V"))
 	private void cubism$keepDetachedEntitiesOutOfVanilla(LevelRenderer renderer, java.util.Collection<BlockEntity> removed,
