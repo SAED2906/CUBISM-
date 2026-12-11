@@ -14,6 +14,7 @@ This development branch starts from Celestial Cubism 0.4.0-alpha.12, which inclu
 The standalone preview targets Minecraft 1.21.1, NeoForge 21.1.268 and Java 21. Build with
 `./gradlew build`, place the JAR in `mods`, and select **Cubism** under **World Type** when creating
 a world. The JAR bundles the base mod and expansion under one mod ID.
+New worlds generate the cube as you explore. The preset no longer pre-generates the entire cube before first join.
 
 The preview uses the vanilla world creation interface. The Cubism customization screens, folded entity
 rendering, per-face lighting, and shader and LOD integrations still need porting. The features below
