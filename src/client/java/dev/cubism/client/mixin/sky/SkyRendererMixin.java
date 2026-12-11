@@ -4,9 +4,13 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.client.render.CubeSky;
+import dev.cubism.client.render.CubeClouds;
+import com.mojang.blaze3d.vertex.PoseStack;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.time.CubeTime;
 import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.FogRenderer;
@@ -29,24 +33,45 @@ public abstract class SkyRendererMixin {
 	@Shadow private VertexBuffer starBuffer;
 	@Shadow private boolean doesMobEffectBlockSky(Camera camera) { throw new AssertionError(); }
 
+	@Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)
+	private void cubism$foldClouds(PoseStack pose, Matrix4f modelView, Matrix4f projection, float partialTick,
+		double x, double y, double z, CallbackInfo ci) {
+		SeamLayout layout = SeamLayout.at(this.level, Mth.floor(x), Mth.floor(z));
+		if (layout != null) {
+			CubeClouds.render(this.level, layout, new Vec3(x, y, z), modelView, projection, partialTick);
+			ci.cancel();
+		}
+	}
+
+	@Inject(method = "close", at = @At("TAIL"))
+	private void cubism$releaseClouds(CallbackInfo ci) {
+		CubeClouds.close();
+	}
+
+	@Inject(method = "renderLevel", at = @At("HEAD"))
+	private void cubism$sampleSky(DeltaTracker time, boolean outline, Camera camera, GameRenderer renderer,
+		LightTexture light, Matrix4f modelView, Matrix4f projection, CallbackInfo ci) {
+		float partialTick = time.getGameTimeDeltaPartialTick(false);
+		Vec3 eye = camera.getPosition();
+		SeamLayout layout = SeamLayout.at(this.level, Mth.floor(eye.x), Mth.floor(eye.z));
+		double orbitTicks = this.level.getGameTime() + (double) partialTick;
+		CubeSky.setCelestial(layout == null ? null : CubeTime.celestial(layout, layout.regionOfX(Mth.floor(eye.x)), orbitTicks));
+		if (CubeSky.shadersReady()) {
+			var body = camera.getEntity();
+			double dayTicks = this.level.getLevelData().getDayTime() + (double) partialTick;
+			CubeSky.extract(this.level, eye, body == null ? eye : CubeFlight.timeFocus(body, partialTick), dayTicks, orbitTicks);
+		}
+	}
+
 	@Inject(method = "renderSky", at = @At(value = "INVOKE", target = "Ljava/lang/Runnable;run()V", shift = At.Shift.AFTER), cancellable = true)
 	private void cubism$drawSky(Matrix4f modelView, Matrix4f projection, float partialTick, Camera camera,
 		boolean foggy, Runnable setupFog, CallbackInfo ci) {
 		Vec3 eye = camera.getPosition();
 		SeamLayout layout = SeamLayout.at(this.level, Mth.floor(eye.x), Mth.floor(eye.z));
-		if (layout == null || this.level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL) {
-			CubeSky.setCelestial(null);
+		if (layout == null || this.level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL || !CubeSky.shadersReady()) {
 			return;
 		}
-		double orbitTicks = this.level.getGameTime() + (double) partialTick;
-		var celestial = CubeTime.celestial(layout, layout.regionOfX(Mth.floor(eye.x)), orbitTicks);
-		CubeSky.setCelestial(celestial);
-		if (!CubeSky.shadersReady()) {
-			return;
-		}
-		var body = camera.getEntity();
-		double dayTicks = this.level.getLevelData().getDayTime() + (double) partialTick;
-		CubeSky.extract(this.level, eye, body == null ? eye : CubeFlight.timeFocus(body, partialTick), dayTicks, orbitTicks);
+		var celestial = CubeTime.celestial(layout, layout.regionOfX(Mth.floor(eye.x)), CubeSky.orbitTicks());
 		FogType fog = camera.getFluidInCamera();
 		if (celestial == null || !CubeSky.active() || !CubeSky.customSky() || foggy || fog == FogType.LAVA
 			|| fog == FogType.POWDER_SNOW || this.doesMobEffectBlockSky(camera)) {

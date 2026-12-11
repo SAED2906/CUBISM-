@@ -353,6 +353,16 @@ public final class CubeSky {
 		return fogClear;
 	}
 
+	/** The atmosphere is a shell around the planet, so space has no camera-local air fog. */
+	public static void clearTerrainFog() {
+		float clear = Math.max(Math.min(2.0F * orbit, 1.0F), fogClear);
+		if (clear > 0.0F) {
+			float reach = 1.0F / Math.max(1.0F - clear, 1.0E-5F);
+			RenderSystem.setShaderFogStart(Math.min(RenderSystem.getShaderFogStart() * reach, 1.0E6F));
+			RenderSystem.setShaderFogEnd(Math.min(RenderSystem.getShaderFogEnd() * reach, 2.0E6F));
+		}
+	}
+
 	/** The direction toward the sun in the cube frame. */
 	public static Vector3fc sun() {
 		return SUN;

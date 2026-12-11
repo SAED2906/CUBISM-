@@ -123,9 +123,16 @@ public final class CubeDensityFunctions {
 			double sx = 0, sy = 0, sz = 0;
 			if (shiftX != null && shiftY != null && shiftZ != null) {
 				var sample = new DensityFunction.SinglePointContext(Mth.floor(surface[0]), Mth.floor(surface[1]), Mth.floor(surface[2]));
-				sx = shiftX.compute(sample);
-				sy = shiftY.compute(sample);
-				sz = shiftZ.compute(sample);
+				DensityFunction xShift = unwrapShift(shiftX);
+				DensityFunction yShift = unwrapShift(shiftY);
+				DensityFunction zShift = unwrapShift(shiftZ);
+				sx = surfaceShift(xShift, sample, surface);
+				sz = surfaceShift(zShift, sample, surface);
+				DensityFunction.NoiseHolder warp = shiftNoise(xShift);
+				// Vanilla has no Y warp for planar climate noise. The folded surface has three varying axes.
+				sy = warp != null && yShift.minValue() == yShift.maxValue()
+					? 4.0 * warp.getValue(surface[1] * 0.25, surface[2] * 0.25, surface[0] * 0.25)
+					: surfaceShift(yShift, sample, surface);
 			}
 			double value = noise.getValue(surface[0] * scale + sx, surface[1] * scale + sy, surface[2] * scale + sz);
 			return noise.noiseData().is(Noises.CONTINENTALNESS) || noise.noiseData().is(Noises.CONTINENTALNESS_LARGE)
@@ -135,6 +142,27 @@ public final class CubeDensityFunctions {
 		@Override public double minValue() { return Math.min(-2, original.minValue()); }
 		@Override public double maxValue() { return Math.max(2, original.maxValue()); }
 		@Override public KeyDispatchDataCodec<? extends DensityFunction> codec() { return original.codec(); }
+	}
+
+	private static DensityFunction unwrapShift(DensityFunction shift) {
+		while (true) {
+			if (shift instanceof DensityFunctions.HolderHolder reference) shift = reference.function().value();
+			else if (shift instanceof DensityFunctions.MarkerOrMarked marker) shift = marker.wrapped();
+			else return shift;
+		}
+	}
+
+	private static DensityFunction.@org.jspecify.annotations.Nullable NoiseHolder shiftNoise(DensityFunction shift) {
+		if (shift instanceof DensityFunctions.ShiftA a) return a.offsetNoise();
+		if (shift instanceof DensityFunctions.ShiftB b) return b.offsetNoise();
+		return shift instanceof DensityFunctions.Shift full ? full.offsetNoise() : null;
+	}
+
+	private static double surfaceShift(DensityFunction shift, DensityFunction.FunctionContext sample, double[] surface) {
+		DensityFunction.NoiseHolder warp = shiftNoise(shift);
+		if (warp == null) return shift.compute(sample);
+		double x = surface[0] * 0.25, y = surface[1] * 0.25, z = surface[2] * 0.25;
+		return 4.0 * (shift instanceof DensityFunctions.ShiftB ? warp.getValue(z, x, y) : warp.getValue(x, y, z));
 	}
 
 	/** Biases continents toward sea or land while retaining the terrain's variation. */

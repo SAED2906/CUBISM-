@@ -18,7 +18,8 @@ public enum CelestialShaders {
 	PLANET("extended_planet", DefaultVertexFormat.POSITION_COLOR),
 	RINGS("planet_rings", DefaultVertexFormat.POSITION),
 	SUN("solar_cube", DefaultVertexFormat.POSITION_TEX),
-	PILLARS("end_pillar", DefaultVertexFormat.POSITION_TEX_COLOR);
+	PILLARS("end_pillar", DefaultVertexFormat.POSITION_TEX_COLOR),
+	CLOUD("folded_cloud", DefaultVertexFormat.POSITION_COLOR);
 
 	private final String name;
 	private final VertexFormat format;

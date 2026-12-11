@@ -15,6 +15,7 @@
 		"player.MultiPlayerGameModeMixin",
 		"player.PlayerFlightMixin",
 		"player.RiddenRotationMixin",
+		"sky.FogRendererMixin",
 		"sky.SkyRendererMixin",
 		"world.ClientChunkCacheMixin",
 		"world.ClientChunkCacheStorageMixin",
