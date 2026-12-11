@@ -1,7 +1,6 @@
 package dev.cubism.cube;
 
 import com.mojang.math.OctahedralGroup;
-import org.joml.Vector3i;
 import dev.cubism.CubismMod;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import dev.cubism.time.CubeTime;
@@ -19,6 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import org.jspecify.annotations.Nullable;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -716,18 +716,32 @@ public final class SeamLayout {
 		return this.motions[fromFace][toFace];
 	}
 
+	private static final OctahedralGroup[] BLOCK_GROUPS = OctahedralGroup.values();
+	private static final int[][] BLOCK_GROUP_MOTIONS = blockGroupMotions();
+
+	private static int[][] blockGroupMotions() {
+		int[][] motions = new int[BLOCK_GROUPS.length][];
+		for (OctahedralGroup group : BLOCK_GROUPS) {
+			// The 1.21.1 group matrix can retain diagonal entries for an axis permutation.
+			var x = group.rotate(Direction.EAST).getNormal();
+			var y = group.rotate(Direction.UP).getNormal();
+			var z = group.rotate(Direction.SOUTH).getNormal();
+			motions[group.ordinal()] = new int[] {
+				x.getX(), y.getX(), z.getX(), x.getY(), y.getY(), z.getY(), x.getZ(), y.getZ(), z.getZ()
+			};
+		}
+		return motions;
+	}
+
 	/** The block rotation of the face motion between two faces, for shapes that turn about the block center. */
 	public OctahedralGroup blockRotation(int fromFace, int toFace) {
 		OctahedralGroup cached = this.blockRotations[fromFace][toFace];
 		if (cached != null) {
 			return cached;
 		}
-		int[] m = this.motion(fromFace, toFace);
-		for (OctahedralGroup group : OctahedralGroup.values()) {
-			Vector3i x = group.rotate(new Vector3i(1, 0, 0));
-			Vector3i y = group.rotate(new Vector3i(0, 1, 0));
-			Vector3i z = group.rotate(new Vector3i(0, 0, 1));
-			if (x.x == m[0] && x.y == m[3] && x.z == m[6] && y.x == m[1] && y.y == m[4] && y.z == m[7] && z.x == m[2] && z.y == m[5] && z.z == m[8]) {
+		int[] motion = this.motion(fromFace, toFace);
+		for (OctahedralGroup group : BLOCK_GROUPS) {
+			if (Arrays.equals(BLOCK_GROUP_MOTIONS[group.ordinal()], 0, 9, motion, 0, 9)) {
 				this.blockRotations[fromFace][toFace] = group;
 				return group;
 			}
@@ -1140,7 +1154,7 @@ public final class SeamLayout {
 					boolean passesRing = nearX * nearX + nearZ * nearZ <= (ring + 3) * (ring + 3)
 						&& farX * farX + farZ * farZ >= (ring - 3) * (ring - 3);
 					if (passesRing || nearX <= 84 && nearZ <= 56) {
-						out.add(ChunkPos.pack(centreX + x, z));
+						out.add(ChunkPos.asLong(centreX + x, z));
 					}
 				}
 			}
@@ -1181,7 +1195,7 @@ public final class SeamLayout {
 				long dx = Math.max(0, Math.abs(x - (chunkX * 16 + 8)) - 8);
 				long dz = Math.max(0, Math.abs(z - (chunkZ * 16 + 8)) - 8);
 				if (dx * dx + dz * dz <= (long) reach * reach) {
-					out.add(ChunkPos.pack(chunkX, chunkZ));
+					out.add(ChunkPos.asLong(chunkX, chunkZ));
 				}
 			}
 		}
@@ -1215,7 +1229,7 @@ public final class SeamLayout {
 					int floor = this.centerY + Math.max(Math.abs(midX - offset), Math.abs(midZ)) - 8;
 					long dy = viewer[1] - Math.clamp(viewer[1], floor, top);
 					if (dx * dx + dy * dy + dz * dz <= (long) reach * reach) {
-						out.add(ChunkPos.pack(chunkX, chunkZ));
+						out.add(ChunkPos.asLong(chunkX, chunkZ));
 					}
 				}
 			}

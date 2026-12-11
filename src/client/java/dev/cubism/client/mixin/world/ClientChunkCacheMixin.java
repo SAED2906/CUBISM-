@@ -7,7 +7,11 @@ import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -23,6 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.lang.invoke.MethodHandles;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * Keeps the chunks of neighbor faces that the server sends across seams. They lie outside the square around the
@@ -50,13 +55,25 @@ public abstract class ClientChunkCacheMixin {
 
 	@Inject(method = "<init>", at = @At("TAIL"))
 	private void cubism$initRange(ClientLevel level, int serverChunkRadius, CallbackInfo ci) {
-		this.cubism$updateRadius(serverChunkRadius, ci);
+		this.storageRadius = Math.max(2, serverChunkRadius) + 3;
+		SeamClient.serverViewRadius = serverChunkRadius;
+	}
+
+	@Inject(method = "updateViewRadius", at = @At("HEAD"))
+	private void cubism$detachOnResize(int viewRange, CallbackInfo ci) {
+		int radius = Math.max(2, viewRange) + 3;
+		if (radius < this.storageRadius && SeamClient.layout != null) {
+			this.cubism$detach(this.cubism$storage(), this.centerX, this.centerZ, radius);
+		}
 	}
 
 	@Inject(method = "updateViewRadius", at = @At("TAIL"))
 	private void cubism$updateRadius(int viewRange, CallbackInfo ci) {
 		this.storageRadius = Math.max(2, viewRange) + 3;
 		SeamClient.serverViewRadius = viewRange;
+		if (SeamClient.layout != null && !this.seamChunks.isEmpty()) {
+			this.cubism$attach(this.cubism$storage());
+		}
 	}
 
 	/**
@@ -78,20 +95,30 @@ public abstract class ClientChunkCacheMixin {
 			return;
 		}
 		SeamChunkStorageAccess access = this.cubism$storage();
+		this.cubism$detach(access, x, z, this.storageRadius);
+		this.cubism$attach(access);
+	}
+
+	@Unique
+	private void cubism$detach(SeamChunkStorageAccess access, int x, int z, int radius) {
 		for (int index = 0; index < access.cubism$slotCount(); index++) {
-			LevelChunk chunk = access.cubism$detachIfSeam(index, x, z, this.storageRadius);
+			LevelChunk chunk = access.cubism$detachIfSeam(index, x, z, radius);
 			if (chunk != null) {
 				LoadTraceClient.count("chunk.toSeam");
-				this.seamChunks.put(cubism$key(chunk.getPos().pack()), chunk);
+				this.seamChunks.put(cubism$key(chunk.getPos().toLong()), chunk);
 				SeamRenderer.onChunkMovedToSeam(chunk.getPos());
 				SeamRenderer.onChunkLoaded(chunk.getPos());
 			}
 		}
+	}
+
+	@Unique
+	private void cubism$attach(SeamChunkStorageAccess access) {
 		var iterator = this.seamChunks.values().iterator();
 		while (iterator.hasNext()) {
 			LevelChunk chunk = iterator.next();
 			ChunkPos pos = chunk.getPos();
-			if (!this.cubism$isSeamChunk(pos.x(), pos.z())) {
+			if (!this.cubism$isSeamChunk(pos.x, pos.z)) {
 				iterator.remove();
 				LoadTraceClient.count("chunk.toVanilla");
 				SeamRenderer.onChunkMovedToVanilla(pos);
@@ -121,19 +148,21 @@ public abstract class ClientChunkCacheMixin {
 	}
 
 	@Inject(method = "replaceWithPacketData", at = @At("HEAD"), cancellable = true)
-	private void cubism$storeSeamChunk(int chunkX, int chunkZ, ClientboundLevelChunkPacketData data, CallbackInfoReturnable<LevelChunk> cir) {
+	private void cubism$storeSeamChunk(int chunkX, int chunkZ, FriendlyByteBuf buffer, CompoundTag heightmaps,
+		Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> blockEntities, CallbackInfoReturnable<LevelChunk> cir) {
 		if (!this.cubism$isSeamChunk(chunkX, chunkZ)) {
 			return;
 		}
 		ChunkPos pos = new ChunkPos(chunkX, chunkZ);
 		LoadTraceClient.count("packet.seamStore");
-		LevelChunk chunk = this.seamChunks.get(cubism$key(pos.pack()));
+		LevelChunk chunk = this.seamChunks.get(cubism$key(pos.toLong()));
 		if (chunk == null) {
 			chunk = new LevelChunk(this.level, pos);
-			this.seamChunks.put(cubism$key(pos.pack()), chunk);
 		}
-		chunk.replaceWithPacketData(chunkX, chunkZ, data);
+		chunk.replaceWithPacketData(buffer, heightmaps, blockEntities);
+		this.seamChunks.put(cubism$key(pos.toLong()), chunk);
 		this.level.onChunkLoaded(pos);
+		NeoForge.EVENT_BUS.post(new ChunkEvent.Load(chunk, false));
 		if (SeamClient.SODIUM) {
 			dev.cubism.client.compat.sodium.SodiumLink.blockData(this.level, chunkX, chunkZ);
 		}
@@ -143,15 +172,27 @@ public abstract class ClientChunkCacheMixin {
 	}
 
 	@Inject(method = "replaceWithPacketData", at = @At("RETURN"))
-	private void cubism$remeshAcrossSeams(int chunkX, int chunkZ, ClientboundLevelChunkPacketData data, CallbackInfoReturnable<LevelChunk> cir) {
+	private void cubism$remeshAcrossSeams(int chunkX, int chunkZ, FriendlyByteBuf buffer, CompoundTag heightmaps,
+		Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> blockEntities, CallbackInfoReturnable<LevelChunk> cir) {
 		SeamRenderer.markAcrossSeamsDirty(new ChunkPos(chunkX, chunkZ));
+	}
+
+	@Inject(method = "replaceBiomes", at = @At("HEAD"), cancellable = true)
+	private void cubism$replaceSeamBiomes(int x, int z, FriendlyByteBuf buffer, CallbackInfo ci) {
+		if (this.cubism$isSeamChunk(x, z)) {
+			LevelChunk chunk = this.seamChunks.get(cubism$key(ChunkPos.asLong(x, z)));
+			if (chunk != null) {
+				chunk.replaceBiomes(buffer);
+			}
+			ci.cancel();
+		}
 	}
 
 	@Inject(method = "getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/LevelChunk;", at = @At("HEAD"), cancellable = true)
 	private void cubism$getSeamChunk(int chunkX, int chunkZ, ChunkStatus status, boolean loadOrGenerate, CallbackInfoReturnable<LevelChunk> cir) {
 		// Not seamChunks.isEmpty() first: on a ConcurrentHashMap it sums the counters, which cost more than the test.
 		if (this.cubism$isSeamChunk(chunkX, chunkZ)) {
-			LevelChunk chunk = this.seamChunks.get(cubism$key(ChunkPos.pack(chunkX, chunkZ)));
+			LevelChunk chunk = this.seamChunks.get(cubism$key(ChunkPos.asLong(chunkX, chunkZ)));
 			if (chunk != null) {
 				cir.setReturnValue(chunk);
 			}
@@ -160,9 +201,10 @@ public abstract class ClientChunkCacheMixin {
 
 	@Inject(method = "drop", at = @At("HEAD"))
 	private void cubism$dropSeamChunk(ChunkPos pos, CallbackInfo ci) {
-		LevelChunk chunk = this.seamChunks.remove(cubism$key(pos.pack()));
+		LevelChunk chunk = this.seamChunks.remove(cubism$key(pos.toLong()));
 		LoadTraceClient.count(chunk != null ? "drop.seamStore" : "drop.vanillaStore");
 		if (chunk != null) {
+			NeoForge.EVENT_BUS.post(new ChunkEvent.Unload(chunk));
 			this.level.unload(chunk);
 			SeamRenderer.onChunkUnloaded(pos);
 		}

@@ -30,6 +30,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
@@ -78,11 +79,11 @@ public class CubismMod {
 	);
 
 	/** Keeps seam chunks loaded. It expires unless {@link SeamTrackingView#refreshTickets} runs again within its timeout. */
-	public static final TicketType SEAM_TICKET = new TicketType(3L * SeamTrackingView.REFRESH_TICKS, TicketType.FLAG_LOADING);
+	public static final TicketType<ChunkPos> SEAM_TICKET =
+		TicketType.create("cubism_seam", java.util.Comparator.comparingLong(ChunkPos::toLong), 3 * SeamTrackingView.REFRESH_TICKS);
 	/** Runs entities and block ticks in the seam chunks within simulation distance, refreshed like {@link #SEAM_TICKET}. */
-	public static final TicketType SEAM_SIMULATION_TICKET = new TicketType(
-		3L * SeamTrackingView.REFRESH_TICKS, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION
-	);
+	public static final TicketType<ChunkPos> SEAM_SIMULATION_TICKET =
+		TicketType.create("cubism_seam_simulation", java.util.Comparator.comparingLong(ChunkPos::toLong), 3 * SeamTrackingView.REFRESH_TICKS);
 
 	/** Added to every biome. The feature acts only in the overworld cube. */
 	public static final ResourceKey<PlacedFeature> CORE_CAVERN = ResourceKey.create(

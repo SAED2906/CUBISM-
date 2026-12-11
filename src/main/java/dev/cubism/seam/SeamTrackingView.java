@@ -7,6 +7,9 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.server.level.ChunkHolder;
+import net.minecraft.server.level.ChunkLevel;
+import net.minecraft.server.level.DistanceManager;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ChunkTrackingView;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,15 +33,18 @@ public record SeamTrackingView(
 	public static final int REFRESH_TICKS = 20;
 
 	/**
-	 * Radius 1 gives the chunk the block-ticking level. ChunkMap sends a chunk to players only when it reaches that
-	 * level. Entities tick only at the entity-ticking level, which needs radius 2.
+	 * ChunkMap sends chunks when their holder reaches block-ticking status.
+	 * Only a region ticket also puts the chunk in the simulation distance manager.
 	 */
 	public void addTickets(ServerLevel level, ServerPlayer player) {
 		if (this.nearSeamChunks.isEmpty() && this.seamChunks.isEmpty() && this.simulatedSeamChunks.isEmpty()) {
 			return;
 		}
+		DistanceManager distance = level.getChunkSource().chunkMap.getDistanceManager();
+		int sendLevel = ChunkLevel.byStatus(FullChunkStatus.BLOCK_TICKING);
 		for (long chunk : this.nearSeamChunks) {
-			level.getChunkSource().addTicketWithRadius(CubismMod.SEAM_TICKET, ChunkPos.unpack(chunk), 1);
+			ChunkPos pos = new ChunkPos(chunk);
+			distance.addTicket(CubismMod.SEAM_TICKET, pos, sendLevel, pos);
 		}
 		LongSet reached = this.seamChunks;
 		int loaded = this.loadedRings(level);
@@ -49,12 +55,14 @@ public record SeamTrackingView(
 		}
 		for (long chunk : this.seamChunks) {
 			if (!this.nearSeamChunks.contains(chunk) && reached.contains(chunk)) {
-				level.getChunkSource().addTicketWithRadius(CubismMod.SEAM_TICKET, ChunkPos.unpack(chunk), 1);
+				ChunkPos pos = new ChunkPos(chunk);
+				distance.addTicket(CubismMod.SEAM_TICKET, pos, sendLevel, pos);
 			}
 		}
 		for (long chunk : this.simulatedSeamChunks) {
 			if (reached.contains(chunk)) {
-				level.getChunkSource().addTicketWithRadius(CubismMod.SEAM_SIMULATION_TICKET, ChunkPos.unpack(chunk), 2);
+				ChunkPos pos = new ChunkPos(chunk);
+				level.getChunkSource().addRegionTicket(CubismMod.SEAM_SIMULATION_TICKET, pos, 2, pos);
 			}
 		}
 	}
@@ -75,10 +83,10 @@ public record SeamTrackingView(
 		int[] total = new int[distance + 1];
 		int[] full = new int[distance + 1];
 		this.base.forEach(pos -> {
-			int ring = Math.max(Math.abs(pos.x() - center.x()), Math.abs(pos.z() - center.z()));
-			if (ring <= distance && this.inBase(pos.x(), pos.z(), true)) {
+			int ring = Math.max(Math.abs(pos.x - center.x), Math.abs(pos.z - center.z));
+			if (ring <= distance && this.inBase(pos.x, pos.z, true)) {
 				total[ring]++;
-				ChunkHolder holder = visible.get(pos.pack());
+				ChunkHolder holder = visible.get(pos.toLong());
 				if (holder != null && holder.getLatestStatus() == ChunkStatus.FULL) {
 					full[ring]++;
 				}
@@ -102,7 +110,7 @@ public record SeamTrackingView(
 
 	@Override
 	public boolean contains(int chunkX, int chunkZ, boolean includeNeighbors) {
-		return this.inBase(chunkX, chunkZ, includeNeighbors) || this.seamChunks.contains(ChunkPos.pack(chunkX, chunkZ));
+		return this.inBase(chunkX, chunkZ, includeNeighbors) || this.seamChunks.contains(ChunkPos.asLong(chunkX, chunkZ));
 	}
 
 	private boolean inBase(int chunkX, int chunkZ, boolean includeNeighbors) {
@@ -113,13 +121,13 @@ public record SeamTrackingView(
 	@Override
 	public void forEach(Consumer<ChunkPos> consumer) {
 		this.base.forEach(pos -> {
-			if (this.inBase(pos.x(), pos.z(), true)) {
+			if (this.inBase(pos.x, pos.z, true)) {
 				consumer.accept(pos);
 			}
 		});
 		for (long chunk : this.seamChunks) {
-			ChunkPos pos = ChunkPos.unpack(chunk);
-			if (!this.inBase(pos.x(), pos.z(), true)) {
+			ChunkPos pos = new ChunkPos(chunk);
+			if (!this.inBase(pos.x, pos.z, true)) {
 				consumer.accept(pos);
 			}
 		}
