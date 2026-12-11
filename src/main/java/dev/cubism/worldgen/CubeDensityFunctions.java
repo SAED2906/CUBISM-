@@ -12,6 +12,7 @@ import net.minecraft.world.level.levelgen.DensityFunctions;
 import net.minecraft.world.level.levelgen.Noises;
 import net.minecraft.world.level.levelgen.NoiseRouter;
 import net.minecraft.world.level.levelgen.synth.BlendedNoise;
+import net.neoforged.fml.ModList;
 
 /** Rewrites the seeded vanilla graph, leaving its interpolation and cache nodes in chunk coordinates. */
 public final class CubeDensityFunctions {
@@ -25,10 +26,20 @@ public final class CubeDensityFunctions {
 
 	static Climate.Sampler sampler(Climate.Sampler original, SeamLayout layout, boolean storage, int temperature, int humidity) {
 		DensityFunction.Visitor visitor = visitor(layout, storage);
-		return new Climate.Sampler(shifted(original.temperature().mapAll(visitor), temperature),
+		Climate.Sampler folded = new Climate.Sampler(shifted(original.temperature().mapAll(visitor), temperature),
 			shifted(original.humidity().mapAll(visitor), humidity), original.continentalness().mapAll(visitor),
 			original.erosion().mapAll(visitor), original.depth().mapAll(visitor), original.weirdness().mapAll(visitor),
 			original.spawnTarget());
+		// Forgified Fabric API seeds vanilla RandomState's sampler. Its biome hooks also read the seed on ours.
+		if (ModList.get().isLoaded("fabric_biome_api_v1")) {
+			try {
+				long seed = (long) Climate.Sampler.class.getMethod("fabric_getSeed").invoke(original);
+				Climate.Sampler.class.getMethod("fabric_setSeed", long.class).invoke(folded, seed);
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException("Could not copy the Forgified Fabric API biome sampler seed", e);
+			}
+		}
+		return folded;
 	}
 
 	private static DensityFunction shifted(DensityFunction function, int hundredths) {
