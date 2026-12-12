@@ -28,6 +28,15 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 		Rings.CODEC.optionalFieldOf("rings").forGetter(PlanetDefinition::rings)
 	).apply(i, PlanetDefinition::new));
 
+	PlanetDefinition withOrbitScale(double scale) {
+		Orbit adjusted = new Orbit(this.orbit.parent(), this.orbit.radius() * scale, this.orbit.earthOrbitScale() * scale,
+			this.orbit.period(), this.orbit.phase(), this.orbit.inclination(), this.orbit.rotationPeriod(), this.orbit.eccentricity());
+		// Server overrides must also fit the codec used to send planet definitions to clients.
+		Orbit.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, adjusted).getOrThrow();
+		return new PlanetDefinition(this.slot, this.radius, this.rounding, this.polarScale, adjusted,
+			this.gravity, this.gravityRange, this.noiseSettings, this.biomeSource, this.atmosphere, this.terrain, this.rings);
+	}
+
 	public int storageX() {
 		return 12_000_000 + 500_000 * this.slot;
 	}
