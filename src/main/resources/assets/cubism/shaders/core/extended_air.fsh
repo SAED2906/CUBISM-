@@ -106,31 +106,56 @@ vec3 proceduralNightSky(vec3 direction, float seed) {
 }
 #endif
 
-// The shock front is a shell in angular coordinates. A turbulent rim and trailing
-// filaments have separate widths, so the edge remains legible as the sky brightens.
-vec3 expeditionSky(vec3 ray, float seed, float mode) {
-    float progress = clamp(-mode - 1.0, 0.0, 1.0);
+// The fourth sky parameter carries three transitions and a wave, all keyed to the server deadline.
+vec3 expeditionSky(vec3 ray, float seed, float phase) {
+    float swell = smoothstep(0.0, 1.0, phase);
+    float collapse = smoothstep(1.0, 2.0, phase);
+    float wave = clamp(phase - 3.0, 0.0, 1.0);
     vec3 star = normalize(vec3(-0.54, 0.48, -0.69));
     float angle = acos(clamp(dot(ray, star), -1.0, 1.0));
-    float shimmer = skyNoise(ray * 31.0 + seed * 0.021);
     vec3 tint = mix(vec3(0.08, 0.16, 0.28), vec3(0.26, 0.09, 0.19), fract(seed * 0.131));
     vec3 sky = tint * (0.32 + 0.68 * exp(-abs(ray.y) * 3.0));
     sky += proceduralNightSky(ray, seed) * 0.80;
-    float photosphere = (1.0 - smoothstep(0.035, 0.044, angle)) * (0.86 + 0.14 * shimmer);
-    sky += vec3(1.0, 0.61, 0.31) * (photosphere + 0.30 * exp(-7.5 * angle));
-    if (progress > 0.0) {
-        float radius = 0.026 + pow(progress, 1.12) * 3.35;
-        float offset = angle - radius + (shimmer - 0.5) * (0.02 + 0.08 * progress);
-        float rim = exp(-abs(offset) * 46.0);
-        float bow = exp(-abs(offset) * 9.0);
-        float ejecta = (0.35 + 0.65 * shimmer) * exp(-abs(offset + 0.11) * 13.0);
-        float inside = 1.0 - smoothstep(-0.23, 0.05, offset);
-        float ignition = smoothstep(0.0, 0.14, progress);
-        sky *= 1.0 - 0.76 * ignition;
-        sky += ignition * (rim * vec3(1.0, 0.93, 0.99) * 1.3 + bow * vec3(0.32, 0.37, 0.94)
-            + ejecta * vec3(0.70, 0.20, 0.56) + inside * vec3(0.29, 0.40, 0.76));
-        sky += smoothstep(0.70, 1.0, progress) * vec3(0.73, 0.77, 0.90);
+
+    if (phase < 3.0) {
+        float radius = mix(mix(0.039, 0.205, swell), 0.012, collapse);
+        vec3 plasma = mix(vec3(1.0, 0.52, 0.22), vec3(1.0, 0.24, 0.16), swell);
+        plasma = mix(plasma, vec3(0.85, 0.92, 1.0), collapse);
+        float corona = exp(-max(0.0, angle - radius) / max(0.009, radius * 0.65));
+        float arc = exp(-abs(angle / radius - 1.06) * 13.0);
+        sky *= 1.0 - 0.78 * collapse;
+        if (angle < radius * 1.9) {
+            vec3 right = normalize(cross(star, vec3(0.0, 1.0, 0.0)));
+            vec3 up = cross(right, star);
+            vec2 surface = vec2(dot(ray, right), dot(ray, up)) / radius;
+            float flicker = skyNoise(vec3(surface * 7.0, seed * 0.019 + phase * 1.7));
+            float granules = skyNoise(vec3(surface * 19.0, seed * 0.041 - phase * 2.3));
+            float limb = clamp(1.0 - angle / radius, 0.0, 1.0);
+            float core = 1.0 - smoothstep(radius * 0.97, radius * 1.03, angle);
+            sky += plasma * (core * (0.52 + 0.35 * flicker + 0.24 * granules + 0.42 * sqrt(limb))
+                + arc * (0.19 + 0.66 * swell) * flicker);
+        }
+        sky += plasma * corona * mix(0.24 + swell * 0.43, 0.09, collapse);
+        return sky;
     }
+
+    float ignition = exp(-wave * 10.0);
+    vec3 noisePoint = ray * 31.0 + vec3(seed * 0.021, -wave * 2.0, 0.0);
+    float turbulence = skyNoise(noisePoint);
+    float filaments = skyNoise(noisePoint * 2.4 - vec3(0.0, wave * 4.1, 0.0));
+    float radius = 0.018 + pow(wave, 0.86) * 3.58;
+    float offset = angle - radius + (turbulence - 0.5) * (0.025 + 0.095 * wave);
+    float rim = exp(-abs(offset) * 53.0);
+    float bow = exp(-abs(offset) * 9.0);
+    float ejecta = (0.21 + 0.79 * filaments) * exp(-abs(offset + 0.15) * 10.0);
+    float secondary = exp(-abs(offset + 0.37 + 0.10 * turbulence) * 21.0);
+    float inside = 1.0 - smoothstep(-0.23, 0.05, offset);
+    sky *= 0.24;
+    sky += vec3(0.89, 0.91, 1.0) * ignition * (0.17 + 2.6 * exp(-angle * 11.0));
+    sky += rim * vec3(1.0, 0.94, 0.83) * 1.24 + bow * vec3(0.26, 0.31, 0.87);
+    sky += ejecta * vec3(0.67, 0.25, 0.52) + secondary * vec3(0.21, 0.46, 0.76);
+    sky += inside * vec3(0.24, 0.28, 0.58);
+    sky += smoothstep(0.72, 1.0, wave) * vec3(0.76, 0.77, 0.88);
     return sky;
 }
 
@@ -154,7 +179,7 @@ void main() {
 #ifdef SPACE
     vec3 direction = normalize(mat3(TextureMat) * faceDirection);
     vec4 sky = ColorModulator;
-    vec3 radiance = sky.w < 0.0 ? expeditionSky(direction, sky.x, sky.w) :
+    vec3 radiance = sky.w < 0.0 ? expeditionSky(direction, sky.x, -sky.w - 1.0) :
         proceduralNightSky(direction, sky.x) * sky.y + novaRemnant(direction, sky.z, sky.w);
     fragColor = vec4(radiance, 1.0);
 #elif defined(SUN_GLOW)

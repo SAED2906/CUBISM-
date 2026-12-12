@@ -20,7 +20,7 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 ## Versioning
 
 The Fabric filename ends in `<Celestial Cubism version>-<required Cubism version>`. For example,
-`celestial-cubism-0.5.2-0.5.0.jar` requires Cubism 0.5.0.
+`celestial-cubism-0.5.3-0.5.0.jar` requires Cubism 0.5.0.
 
 ## Install Celestial Cubism
 
@@ -126,14 +126,14 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.5.0.jar"
 ```
 
-Copy `build/libs/celestial-cubism-0.5.2-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/celestial-cubism-0.5.3-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## Star gates
 
 Build an upright 4-block-wide, 5-block-tall rectangle of titanium blocks, with a clear 2-by-3 opening.
 Use an amethyst shard on the west or north bottom corner. Walk through the opening to travel and use the
-matching gate to return. A linked star collapses after 22 minutes of active server simulation. A shock front
-crosses its sky in the last five seconds. The impact destroys both frames and kills players still in the
+matching gate to return. A linked star collapses after 22 minutes of active server simulation. During the final minute, the star swells and reddens, then collapses to a bright point. A flash and
+layered explosion announce the shock front, which crosses the sky in the final five seconds. The impact destroys both frames and kills players still in the
 expedition dimension. The home sky shows a flash and retains the most recent remnant.
 
 The first expedition destinations are temperate, glacial and arid. Each generates from the save's seed.

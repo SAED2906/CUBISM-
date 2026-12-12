@@ -676,7 +676,7 @@ public final class CubeSky {
 	}
 
 	public static void renderExpedition(RenderPass pass) {
-		draw(pass, SPACE, "Expedition sky", new Matrix4f(), new Vector4f(NovaSky.expeditionSeed(), 1, 0, -1 - NovaSky.expansion()), SUN);
+		draw(pass, SPACE, "Expedition sky", new Matrix4f(), new Vector4f(NovaSky.expeditionSeed(), 1, 0, -1 - NovaSky.stellarPhase()), SUN);
 	}
 
 	private static void renderSolarGlow(RenderPass pass, SolarPrimary sun, float exposure, float visibility) {
