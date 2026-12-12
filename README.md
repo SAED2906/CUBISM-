@@ -20,7 +20,7 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 ## Versioning
 
 The Fabric filename ends in `<Celestial Cubism version>-<required Cubism version>`. For example,
-`celestial-cubism-0.5.3-0.5.0.jar` requires Cubism 0.5.0.
+`celestial-cubism-0.5.4-0.5.0.jar` requires Cubism 0.5.0.
 
 ## Install Celestial Cubism
 
@@ -126,7 +126,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.5.0.jar"
 ```
 
-Copy `build/libs/celestial-cubism-0.5.3-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/celestial-cubism-0.5.4-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## Star gates
 
@@ -164,6 +164,15 @@ while a fixed chunk range stores its terrain and builds. Use a unique
 `storage_slot` from 0 through 31. A save reserves each planet's ID, slot and
 radius to keep its terrain address stable. Orbit and sky settings can change
 after a restart. Move players off a planet before removing its definition.
+
+To adjust an existing planet's orbital radius, add a file such as
+`data/cubism/cubism/orbit_scales/mars.json` to your datapack and restart the world. Put a single number in
+the file. For example, `0.9` gives Mars 90% of its original orbital radius **from the Sun**. A scale from
+`0.25` to `4` is accepted within the orbit format's radius limits. For a Sun-orbiting planet, reducing
+the scale brings the planet closer to the Sun and only brings the orbit closer to Earth if that moves the
+orbit toward Earth's own radius. Check that the orbits and arrival regions still have room for the bodies.
+The built-in Earth and Moon retain their usual orbits. Planet storage and world generation are independent
+of this setting.
 
 This example defines a Sun-orbiting planet with ordinary Minecraft noise
 terrain and one biome:

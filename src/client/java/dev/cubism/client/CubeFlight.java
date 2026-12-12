@@ -970,22 +970,22 @@ public final class CubeFlight {
 	 * tick for the server to move it. The last tick moves along, so the frame between the two ticks stays in place.
 	 */
 	private static void cross(LocalPlayer player, boolean flies) {
-		SeamLayout layout = SeamLayout.of(player);
+		// The server evaluates the vehicle, so the controlling client must use the same body.
+		Entity body = player.getRootVehicle();
+		SeamLayout layout = SeamLayout.of(body);
 		if (layout == null) {
 			return;
 		}
-		// A ridden vehicle carries the player over, as the player alone would cross.
-		Entity body = player.isPassenger() ? player.getRootVehicle() : player;
 		Vec3 center = body.getBoundingBox().getCenter();
 		int region = SeamInteraction.regionFace(layout, center.x, center.z);
-		int forced = SeamCrossing.gravityFace(layout, player);
-		int toFace = layout.spaceHandoff(region, center.x, center.y, center.z, GravityLock.lockFace(layout, player), 0.0);
+		int forced = SeamCrossing.gravityFace(layout, body);
+		int toFace = layout.spaceHandoff(region, center.x, center.y, center.z, GravityLock.lockFace(layout, body), 0.0);
 		if (toFace < 0) {
 			if (region == SeamLayout.SPACE) {
 				return;
 			}
 			toFace = forced >= 0 ? (forced == region ? -1 : forced)
-				: GravityLock.locked(player) ? -1 : layout.crossingFace(center.x, center.y, center.z, SeamCrossing.MARGIN);
+				: GravityLock.locked(body) ? -1 : layout.crossingFace(center.x, center.y, center.z, SeamCrossing.MARGIN);
 			if (toFace < 0) {
 				return;
 			}
@@ -997,8 +997,8 @@ public final class CubeFlight {
 			&& !SeamCrossing.landsOn(player.level(), body, SeamCrossing.turned(layout, body, toFace).position())) {
 			return;
 		}
-		if (toFace != SeamLayout.SPACE && region != SeamLayout.SPACE && forced >= 0
-			&& SeamCrossing.keepsHollowFrame(layout, player) && !GravityLock.locked(player)
+		if (body == player && toFace != SeamLayout.SPACE && region != SeamLayout.SPACE && forced >= 0
+			&& SeamCrossing.keepsHollowFrame(layout, body) && !GravityLock.locked(body)
 			&& !SpaceGravityFrame.prefersFace(viewFrame(player, 1.0F), layout.motion(region, toFace))) {
 			return;
 		}
