@@ -5,15 +5,17 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.cubism.client.SeamClient;
-import dev.cubism.client.FaceLightmapAccess;
 import dev.cubism.client.render.EndCloak;
 import dev.cubism.client.render.SeamTerrainRenderer;
+import dev.cubism.client.render.TerrainLightBlend;
 import dev.cubism.seam.SeamInteraction;
 import net.minecraft.client.Camera;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
@@ -53,24 +55,36 @@ public abstract class SeamTerrainMixin {
 		}
 	}
 
+	@ModifyExpressionValue(method = "renderSectionLayer", at = @At(value = "INVOKE",
+		target = "Lcom/mojang/blaze3d/systems/RenderSystem;getShader()Lnet/minecraft/client/renderer/ShaderInstance;"))
+	private ShaderInstance cubism$blendTerrainLight(ShaderInstance vanilla, @Share("terrainLighting") LocalRef<TerrainLightBlend> lighting) {
+		ShaderInstance shader = TerrainLightBlend.selectShader(vanilla);
+		lighting.set(TerrainLightBlend.begin(shader));
+		return shader;
+	}
+
 	@WrapOperation(method = "renderSectionLayer", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/client/renderer/ShaderInstance;apply()V"))
-	private void cubism$lightCameraFace(ShaderInstance shader, Operation<Void> original,
-		@Local(argsOnly = true, ordinal = 0) double x, @Local(argsOnly = true, ordinal = 2) double z) {
-		var layout = SeamClient.layout;
-		if (layout != null) {
-			int face = SeamInteraction.regionFace(layout, x, z);
-			var access = (FaceLightmapAccess) Minecraft.getInstance().gameRenderer.lightTexture();
-			int id = access.cubism$terrainLightmap(layout, face);
-			if (id >= 0) shader.setSampler("Sampler2", id);
+		target = "Lcom/mojang/blaze3d/vertex/VertexBuffer;draw()V"))
+	private void cubism$lightSection(VertexBuffer buffer, Operation<Void> original, @Local BlockPos origin,
+		@Local(argsOnly = true, ordinal = 0) double x, @Local(argsOnly = true, ordinal = 1) double y,
+		@Local(argsOnly = true, ordinal = 2) double z, @Share("terrainLighting") LocalRef<TerrainLightBlend> lighting) {
+		TerrainLightBlend blend = lighting.get();
+		if (blend != null) {
+			blend.nativeSection(origin, x, y, z);
 		}
-		original.call(shader);
+		original.call(buffer);
 	}
 
 	@Inject(method = "renderSectionLayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ShaderInstance;clear()V"))
 	private void cubism$drawTerrain(RenderType layer, double x, double y, double z,
-		Matrix4f modelView, Matrix4f projection, CallbackInfo ci) {
-		SeamTerrainRenderer.draw(layer, new Vec3(x, y, z), modelView);
+		Matrix4f modelView, Matrix4f projection, CallbackInfo ci, @Local ShaderInstance shader,
+		@Share("terrainLighting") LocalRef<TerrainLightBlend> lighting) {
+		TerrainLightBlend blend = lighting.get();
+		try {
+			SeamTerrainRenderer.draw(layer, new Vec3(x, y, z), modelView, shader, blend);
+		} finally {
+			if (blend != null) blend.restore();
+		}
 	}
 
 	@ModifyExpressionValue(method = "renderLevel", at = @At(value = "INVOKE", target =

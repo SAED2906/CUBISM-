@@ -31,6 +31,7 @@ public enum CelestialShaders {
 	}
 
 	public static void register(RegisterShadersEvent event) throws IOException {
+		TerrainLightBlend.register(event);
 		for (CelestialShaders program : values()) {
 			var id = ResourceLocation.fromNamespaceAndPath("cubism", program.name);
 			event.registerShader(new ShaderInstance(event.getResourceProvider(), id, program.format), shader -> program.shader = shader);

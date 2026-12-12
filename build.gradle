@@ -14,7 +14,7 @@ dependencies {
 }
 
 group = 'dev.cubism'
-version = '0.4.0-alpha.12-neoforge-preview.7'
+version = '0.4.0-alpha.12-neoforge-preview.8'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -28,7 +28,7 @@ def supportedClientSources = fileTree(clientSource) {
 		'dev/cubism/client/debug/LoadTraceClient.java'
 	clientMixins.each { include "dev/cubism/client/mixin/${it.replace('.', '/')}.java" }
 	['SeamTerrainRenderer', 'CubeSky', 'CelestialMesh', 'CelestialShaders', 'PlanetView', 'PlanetRings',
-		'SolarView', 'EndCloak', 'EndPillarRenderer', 'EndOrbitClock', 'MoonDustTint', 'CubeClouds', 'SeamRenderFrustum'].each {
+		'SolarView', 'EndCloak', 'EndPillarRenderer', 'EndOrbitClock', 'MoonDustTint', 'CubeClouds', 'SeamRenderFrustum', 'TerrainLightBlend'].each {
 		include "dev/cubism/client/render/${it}.java"
 	}
 }.files

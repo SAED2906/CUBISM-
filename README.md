@@ -19,8 +19,9 @@ New worlds generate as you explore by default. **Cube Settings** offers optional
 
 The preview renders mobs, block entities and particles across cube seams, positions sounds across those
 seams, and uses a shared frame clock for the End's orbiting pillars and crystals. Cube terrain uses each face's
-daylight in orbit. The Accessibility menu includes the edge camera tilt option. Per-pixel terrain light blending
-at seams and shader and LOD integrations still need porting.
+daylight in orbit and blends across the seams. Folded clouds follow each face's daylight as the camera rises
+into orbit. The Accessibility menu includes the edge camera tilt option. Shader pack and LOD integrations
+still need porting.
 The features below describe the source release that this branch is porting.
 
 ## Client options

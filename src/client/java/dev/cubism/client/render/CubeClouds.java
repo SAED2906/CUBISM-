@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.client.SeamClient;
 import dev.cubism.seam.SeamInteraction;
+import dev.cubism.time.CubeTime;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -58,7 +59,8 @@ public final class CubeClouds {
 		double drift = (Math.floorMod(level.getGameTime(), period) + partialTick) * SPEED;
 		int reach = Math.max(96, options.getEffectiveRenderDistance() * 16);
 		boolean fancy = status == CloudStatus.FANCY;
-		Vec3 color = level.getCloudColor(partialTick);
+		Vec3 cameraColor = CubeTime.at(level, camera.x, camera.y, camera.z, () -> level.getCloudColor(partialTick));
+		float orbit = CubeSky.orbit();
 		FogRenderer.levelFogColor();
 		for (int face = 0; face < LAYERS.length; face++) {
 			if (SeamClient.faceHidden(layout, camera, face)) continue;
@@ -93,6 +95,12 @@ public final class CubeClouds {
 				m[2], m[5], m[8], 0, 0, 0, 0, 1);
 			Matrix4f modelView = new Matrix4f(view).mul(rotation).translate((float) (shiftX - x), (float) y, (float) (shiftZ - z));
 			Vector4f bounds = new Vector4f((float) shiftX, (float) shiftZ, (float) height, reach);
+			Vec3 color = cameraColor;
+			if (orbit > 0.0F) {
+				Vec3 faceColor = CubeTime.at(level, layout.offsetX(face) + CENTER, layout.surfaceY, CENTER,
+					() -> level.getCloudColor(partialTick));
+				color = cameraColor.lerp(faceColor, orbit);
+			}
 			if (fancy) draw(mesh, RenderType.cloudsDepthOnly(), modelView, projection, bounds, color);
 			draw(mesh, RenderType.clouds(), modelView, projection, bounds, color);
 		}
