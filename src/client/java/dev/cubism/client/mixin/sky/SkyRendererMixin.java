@@ -3,6 +3,7 @@ package dev.cubism.client.mixin.sky;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.client.render.CubeSky;
+import dev.cubism.client.render.NovaSky;
 import dev.cubism.client.render.CubeClouds;
 import dev.cubism.client.render.EndOrbitClock;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -67,6 +68,21 @@ public abstract class SkyRendererMixin {
 		boolean foggy, Runnable setupFog, CallbackInfo ci) {
 		Vec3 eye = camera.getPosition();
 		SeamLayout layout = SeamLayout.at(this.level, Mth.floor(eye.x), Mth.floor(eye.z));
+		if (NovaSky.expedition() && CubeSky.shadersReady() && !foggy && camera.getFluidInCamera() == FogType.NONE
+			&& !this.doesMobEffectBlockSky(camera)) {
+			CubeSky.setMatrices(modelView, projection);
+			CubeSky.prepareRender();
+			RenderSystem.depthMask(false);
+			RenderSystem.disableCull();
+			try {
+				CubeSky.renderExpedition();
+			} finally {
+				RenderSystem.enableCull();
+				RenderSystem.depthMask(true);
+			}
+			ci.cancel();
+			return;
+		}
 		if (layout == null || this.level.effects().skyType() != DimensionSpecialEffects.SkyType.NORMAL || !CubeSky.shadersReady()) {
 			return;
 		}

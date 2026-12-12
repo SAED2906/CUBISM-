@@ -5,6 +5,7 @@ import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.gui.CustomizeCubismScreen;
 import dev.cubism.CubismMod;
 import dev.cubism.client.render.CubeSky;
+import dev.cubism.client.render.NovaSky;
 import dev.cubism.client.render.EndPillarRenderer;
 import dev.cubism.client.render.SeamTerrainRenderer;
 import dev.cubism.cube.CelestialWorlds;
@@ -56,6 +57,9 @@ public class CubismClient {
 
 	public CubismClient(IEventBus bus) {
 		GravityHud.register(bus);
+		bus.addListener((net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) ->
+			event.registerBelow(net.neoforged.neoforge.client.gui.VanillaGuiLayers.CHAT,
+				ResourceLocation.fromNamespaceAndPath("cubism", "nova"), NovaSky::hud));
 		bus.addListener((RegisterPresetEditorsEvent event) ->
 			event.register(CubismMod.CUBE_PRESET, CustomizeCubismScreen::new));
 		bus.addListener((RegisterShadersEvent event) -> {
@@ -141,6 +145,7 @@ public class CubismClient {
 		NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
 			LoadTrace.end("disconnected");
 			SeamClient.layout = null;
+			NovaSky.clear();
 			SeamLayout.setClient(null, null, Map.of());
 			SeamTerrainRenderer.clear();
 		});
@@ -148,10 +153,15 @@ public class CubismClient {
 		// comes before the server can send the layout of a cube world.
 		NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> {
 			SeamClient.layout = null;
+			NovaSky.clear();
 			SeamLayout.setClient(null, null, Map.of());
 			SeamTerrainRenderer.clear();
 			dev.cubism.client.render.PlanetView.clear();
 		});
+	}
+
+	public static void handle(CubeNetworking.NovaPayload payload, IPayloadContext context) {
+		context.enqueueWork(() -> NovaSky.set(payload));
 	}
 
 	public static void handle(CubeNetworking.SeamPayload payload, IPayloadContext context) {

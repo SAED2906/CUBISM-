@@ -118,6 +118,7 @@ public class CubismMod {
 			if (!(event.getLevel() instanceof ServerLevel level)) return;
 			SeamCrossing.tick(level);
 			CelestialTravel.tick(level);
+			dev.cubism.cube.Stargate.tick(level);
 			if (dev.cubism.cube.CelestialWorlds.SUN != null) {
 				dev.cubism.cube.CelestialWorlds.SUN.heatPlayers(level);
 			}

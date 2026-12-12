@@ -582,7 +582,11 @@ public final class CubeSky {
 	public static void renderSpace(float rainBrightness) {
 		var skyFrame = CelestialPose.IDENTITY.localFrom(cameraPose).mul(FRAME);
 		float brightness = Math.min(1.0F, 2.0F * starMax()) * rainBrightness;
-		draw(0, skyFrame, new Vector4f(skySeed & 4095, brightness, 0, 0), SUN);
+		draw(0, skyFrame, new Vector4f(skySeed & 4095, brightness, NovaSky.remnant(), NovaSky.flash()), SUN);
+	}
+
+	public static void renderExpedition() {
+		draw(0, new Matrix4f(), new Vector4f(NovaSky.expeditionSeed(), 1, 0, -1 - NovaSky.expansion()), SUN);
 	}
 
 	private static void renderSolarGlow(SolarPrimary sun, float exposure, float visibility) {

@@ -113,6 +113,21 @@ Run `./gradlew compileJava processResources` with a Java 21 JDK to check the por
 `processResources` checks the combined resource set and expands the NeoForge metadata.
 `compileJava` currently fails on Minecraft API differences.
 
+## Star gates
+
+Build an upright 4-block-wide, 5-block-tall rectangle of titanium blocks, with a clear 2-by-3 opening.
+Use an amethyst shard on the west or north bottom corner. Walk through the opening to travel and use the
+matching gate to return. A linked star collapses after 22 minutes of active server simulation. A shock front
+crosses its sky in the last five seconds. The impact destroys both frames and kills players still in the
+expedition dimension. The home sky shows a flash and retains the most recent remnant.
+
+The first expedition destinations are temperate, glacial and arid. Each generates from the save's seed.
+A data pack can add a destination under `data/cubism/dimension/expedition/` with a new name. Set its
+dimension type to `cubism:expedition`, choose noise settings for its terrain, and use a multi-noise biome
+source to assign biomes by temperature and humidity. The corresponding biome tags govern which registered
+structures can generate there. Keep the destination ID stable in an existing save. Each destination is
+consumed once by a supernova. The default destinations use independent dimensions with one terrain surface each.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

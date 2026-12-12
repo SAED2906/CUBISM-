@@ -30,6 +30,15 @@ public final class CubismExtended implements CelestialExtension {
 		bus.addListener((RegisterEvent event) ->
 			event.register(Registries.BIOME_SOURCE, helper ->
 				helper.register(ResourceLocation.fromNamespaceAndPath("cubism", "lunar_surface"), LunarBiomeSource.CODEC)));
+		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) -> {
+			if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
+				&& event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player
+				&& !player.isSpectator() && event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
+				&& dev.cubism.cube.Stargate.activate(level, player, event.getPos(), event.getItemStack())) {
+				event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+				event.setCanceled(true);
+			}
+		});
 		MoonOrbit.register();
 		PlanetTeleport.register();
 		EndPlanet.register();

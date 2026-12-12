@@ -103,6 +103,22 @@ public final class CubeNetworking {
 		}
 	}
 
+	public record NovaPayload(long blast, long lastBlast, int remnantSeed) implements CustomPacketPayload {
+		public static final Type<NovaPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CubismMod.MOD_ID, "nova"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, NovaPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_LONG, NovaPayload::blast, ByteBufCodecs.VAR_LONG, NovaPayload::lastBlast,
+			ByteBufCodecs.VAR_INT, NovaPayload::remnantSeed, NovaPayload::new);
+
+		@Override
+		public Type<NovaPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public static void sendNova(ServerPlayer player, NovaPayload payload) {
+		if (canSend(player, NovaPayload.TYPE)) PacketDistributor.sendToPlayer(player, payload);
+	}
+
 	public record MoonClockPayload(MoonOrbit.Clock clock) implements CustomPacketPayload {
 		public static final Type<MoonClockPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CubismMod.MOD_ID, "moon_clock"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, MoonClockPayload> CODEC = StreamCodec.composite(
@@ -248,6 +264,7 @@ public final class CubeNetworking {
 				(payload, context) -> ItemAim.receive(context.player(), payload.sequence(), payload.offset()));
 			registrar.playToClient(SeamPayload.TYPE, SeamPayload.CODEC, (payload, context) -> CubismClient.handle(payload, context));
 			registrar.playToClient(BodyTransferPayload.TYPE, BodyTransferPayload.CODEC, (payload, context) -> CubismClient.handle(payload, context));
+			registrar.playToClient(NovaPayload.TYPE, NovaPayload.CODEC, (payload, context) -> CubismClient.handle(payload, context));
 			registrar.playToClient(MoonClockPayload.TYPE, MoonClockPayload.CODEC, (payload, context) -> CubismClient.handle(payload, context));
 			registrar.playToClient(MovingBlockPayload.TYPE, MovingBlockPayload.CODEC, (payload, context) -> CubismClient.handle(payload, context));
 			registrar.playToClient(PlanetPayload.TYPE, PlanetPayload.CODEC, (payload, context) -> CubismClient.handle(payload, context));
@@ -276,6 +293,7 @@ public final class CubeNetworking {
 			if (!(event.getEntity() instanceof ServerPlayer player)) return;
 			var handler = player.connection;
 			var server = player.serverLevel().getServer();
+			dev.cubism.cube.Stargate.sync(server.overworld(), player);
 			SeamLayout root = SeamLayout.of(server.overworld());
 			if (root != null) {
 				boolean extended = CelestialWorlds.EXTENSION != null;
