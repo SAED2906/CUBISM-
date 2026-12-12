@@ -11,14 +11,21 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
+import dev.cubism.gravity.GravityContact;
+import dev.cubism.gravity.HollowGravity;
+import dev.cubism.cube.HollowTerrain;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.LoadTrace;
+import dev.cubism.end.OrbitalPillars;
+import dev.cubism.end.EndPlanet;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -104,6 +111,10 @@ public final class SeamCrossing {
 				continue;
 			}
 			SeamLayout layout = root.gridAt(entity.getBlockX(), entity.getBlockZ());
+			if (layout.gridId().equals(EndPlanet.ID) && (OrbitalPillars.isOrbital(entity)
+				|| entity instanceof EnderDragon dragon && dragon.getFightOrigin().equals(EndPlanet.origin(layout)))) {
+				continue;
+			}
 			Vec3 middle = entity.getBoundingBox().getCenter();
 			int region = SeamInteraction.regionFace(layout, middle.x, middle.z);
 			int toSpace = spaceTarget(layout, entity, region, entity instanceof ServerPlayer || ridden(entity) != null ? PLAYER_SPACE_SLACK : 0.0);
@@ -117,13 +128,13 @@ public final class SeamCrossing {
 				continue;
 			}
 			// A forced face moves the entity there at once. A player moves on its own client, as for a crossing.
-			int forced = GravityLock.forcedFace(entity);
+			int forced = gravityFace(layout, entity);
 			if (forced >= 0 && !(entity instanceof Player) && forced != SeamInteraction.regionFace(layout, entity.getX(), entity.getZ())) {
 				crossing.add(entity);
 				transitions.add(transition(level, layout, entity, forced));
 				continue;
 			}
-			if (GravityLock.locked(entity)) {
+			if (GravityLock.locked(entity) || keepsHollowFrame(layout, entity)) {
 				continue;
 			}
 			TeleportTransition onRail = railHandoff(level, layout, entity, region);
@@ -594,7 +605,46 @@ public final class SeamCrossing {
 			return region == SeamLayout.SPACE ? layout.faceDown(lock) : null;
 		}
 		Vec3 center = entity.getBoundingBox().getCenter();
-		return layout.gravity.sharedPullAt(region, center.x, center.y, center.z, entity.level().getGameTime());
+		long ticks = entity.level().getGameTime();
+		Vec3 standard = layout.gravity.sharedPullAt(region, center.x, center.y, center.z, ticks);
+		if (standard == null) {
+			return null;
+		}
+		Vec3 stone = HollowGravity.inStorage(entity.level(), layout, region, center, ticks);
+		return standard.add(stone);
+	}
+
+	/** Within Hollow's chamber and crust the field, rather than the block owner, chooses the standing frame. */
+	public static boolean keepsHollowFrame(SeamLayout layout, Entity entity) {
+		if (!HollowTerrain.isHollow(layout) || !(entity instanceof LivingEntity living) || living.isFallFlying()
+			|| entity.isSpectator() || entity instanceof Player player && player.getAbilities().flying) {
+			return false;
+		}
+		Vec3 center = entity.getBoundingBox().getCenter();
+		int frame = SeamInteraction.regionFace(layout, center.x, center.z);
+		return frame >= 0 && layout.cubeOffset(frame, center.x, center.y, center.z).lengthSqr()
+			< (layout.radius + 14.0) * (layout.radius + 14.0);
+	}
+
+	public static int gravityFace(SeamLayout layout, Entity entity) {
+		int forced = GravityLock.forcedFace(entity);
+		if (forced >= 0 || !keepsHollowFrame(layout, entity)) {
+			return forced;
+		}
+		Vec3 center = entity.getBoundingBox().getCenter();
+		int frame = SeamInteraction.regionFace(layout, center.x, center.z);
+		Vec3 pull = HollowGravity.inStorage(entity.level(), layout, frame, center, entity.level().getGameTime());
+		if (pull.lengthSqr() < 0.035 * 0.035) {
+			return frame;
+		}
+		// Hysteresis keeps adjacent axes from fighting for the standing frame.
+		Direction localDown = Direction.getApproximateNearest(pull);
+		Vec3 down = new Vec3(localDown.getStepX(), localDown.getStepY(), localDown.getStepZ());
+		if (localDown == Direction.DOWN || down.dot(pull) < -pull.y + 0.11 * pull.length()) {
+			return frame;
+		}
+		Vec3 up = SeamInteraction.rotate(layout.rotation(frame), down.reverse());
+		return SeamLayout.indexOf(Direction.getApproximateNearest(up));
 	}
 
 	/** False on the server while a chunk under the box is not loaded, where a block read would wait for it. */
@@ -771,7 +821,14 @@ public final class SeamCrossing {
 			yRot = (float) Math.toDegrees(Math.atan2(-heading.x, heading.z));
 			xRot = entity.getXRot();
 		}
-		return new Turned(free(entity, center.subtract(0.0, halfHeight, 0.0)), SeamInteraction.rotate(m, entity.getDeltaMovement()), yRot, xRot);
+		Vec3 feet = center.subtract(0.0, halfHeight, 0.0);
+		if (entity instanceof Player player) {
+			var contact = GravityContact.touching(layout, player);
+			if (contact != null && contact.face() == toFace) {
+				feet = contact.feet(layout, SeamInteraction.regionFace(layout, player.getX(), player.getZ()), player);
+			}
+		}
+		return new Turned(free(entity, feet), SeamInteraction.rotate(m, entity.getDeltaMovement()), yRot, xRot);
 	}
 
 	/**

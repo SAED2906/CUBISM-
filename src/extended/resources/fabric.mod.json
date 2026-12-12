@@ -18,7 +18,7 @@
 		"cubism:celestial": ["dev.cubism.extended.CubismExtended"]
 	},
 	"depends": {
-		"cubism": "=0.2.0",
+		"cubism": "=${upstreamVersion}",
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.3",
 		"java": ">=25"

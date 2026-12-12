@@ -40,7 +40,10 @@ public final class SeamDensity {
 				return cached;
 			}
 			DensityFunction result;
-			if (SeamDensity.this.layout.nether && fn instanceof BlendedNoise) {
+			// The terrain noise snaps to steps 8 blocks apart along its Y axis, which vanilla hides between the layers
+			// of its cells. Read in cube coordinates, that axis runs along the ground of the four side faces, and each step
+			// showed as a band across the terrain. The top face reads the same values in its frame as in the cube frame.
+			if (fn instanceof BlendedNoise || stretchedNoise(fn)) {
 				result = new FaceBlend(fn, SeamDensity.this.layout);
 			} else {
 				result = readsCoordinates(fn) ? new ToCube(fn, SeamDensity.this.layout) : fn.rewriteChildren(this);
@@ -57,12 +60,28 @@ public final class SeamDensity {
 		// the cube is a block of the climate map, as in vanilla.
 		int surfaceNoiseRadius = layout.nether ? layout.radius + layout.openHeight / 2 : layout.radius;
 		this.cubeRule = CubeDensityFunctions.cubeRule(
-			layout.centerY, layout.radius, surfaceNoiseRadius, layout.surfaceY, layout.innerBedrockRadius, layout.edgeRounding(), layout.nether
+			layout.centerY, layout.radius, surfaceNoiseRadius, layout.surfaceY, layout.innerBedrockRadius, layout.deepslateDepth, layout.edgeRounding(),
+			layout.land(), layout.nether
 		);
 	}
 
 	public synchronized DensityFunction rewrite(DensityFunction fn) {
 		return this.remapRule.rewrite(this.cubeRule.rewrite(fn));
+	}
+
+	/**
+	 * A 3D noise that is stretched along Y, such as the noises of the caves, the aquifers and the ore veins. Read in cube
+	 * coordinates, its Y axis is horizontal on the four side faces and upside down on the bottom face, so caves would lie
+	 * along the up of the planet and not along the up of the face. It needs the face frame, as {@link FaceBlend} gives it.
+	 * A noise with equal scales has no direction, and one with shifts that read the position is not remapped by this rule.
+	 */
+	private static boolean stretchedNoise(DensityFunction fn) {
+		return fn instanceof NoiseFunction noise
+			&& noise.yScale() != 0.0
+			&& noise.yScale() != noise.xzScale()
+			&& noise.shiftX().domainAxes() == DensityFunction.NO_AXES
+			&& noise.shiftY().domainAxes() == DensityFunction.NO_AXES
+			&& noise.shiftZ().domainAxes() == DensityFunction.NO_AXES;
 	}
 
 	/** Nodes that sample their position directly. Their children get the same, already remapped, position. */
@@ -108,8 +127,8 @@ public final class SeamDensity {
 	}
 
 	/**
-	 * The 3D noise of the Nether, read in the storage frame of each face, where its vertical axis is the up of the face.
-	 * In cube coordinates, the noise is stretched along the cube Y axis, which is horizontal on four faces. Within
+	 * A stretched 3D noise or the terrain noise, read in the storage frame of each face,
+	 * where its vertical axis is the up of the face. In cube coordinates, the noise is stretched along the cube Y axis, which is horizontal on four faces. Within
 	 * {@link #BLEND} of a diagonal, the noise of the faces on both sides is mixed, so terrain goes on across the edge.
 	 */
 	record FaceBlend(DensityFunction input, SeamLayout layout) implements DensityFunction {

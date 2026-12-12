@@ -13,9 +13,11 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.function.Consumer;
+import net.caffeinemc.mods.sodium.client.gpu.arena.staging.StagingBuffer;
 import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.UniformBufferManager;
+import net.caffeinemc.mods.sodium.client.render.chunk.compile.executor.ChunkBuilder;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import net.caffeinemc.mods.sodium.client.render.chunk.translucent_sorting.SortBehavior;
@@ -70,6 +72,9 @@ public final class SeamFaces {
 	private static int renderDistance;
 	private static SortBehavior sortBehavior = SortBehavior.OFF;
 	private static int primary = -1;
+	private static @Nullable ChunkBuilder meshBuilder;
+	private static @Nullable StagingBuffer stagingBuffer;
+	private static boolean creatingManager;
 	/** The face whose manager runs or draws right now, or -1 while Sodium's own manager does. */
 	private static int working = -1;
 	/** Runs after the opaque terrain of every face is drawn. {@link VoxyFaces} draws there, so this class does not load Voxy. */
@@ -101,6 +106,11 @@ public final class SeamFaces {
 		return working >= 0 ? working : primary;
 	}
 
+	/** The folded face that draws now, or -1 outside {@link #drive} and {@link #draw}. */
+	public static int working() {
+		return working;
+	}
+
 	public static void setPrimary(int face) {
 		primary = face;
 	}
@@ -117,7 +127,12 @@ public final class SeamFaces {
 
 	public static RenderSectionManager manager(int face) {
 		if (managers[face] == null) {
-			managers[face] = new RenderSectionManager(level, renderDistance, sortBehavior);
+			creatingManager = true;
+			try {
+				managers[face] = new RenderSectionManager(level, renderDistance, sortBehavior);
+			} finally {
+				creatingManager = false;
+			}
 			uniforms[face] = new UniformBufferManager(level, renderDistance);
 		}
 		return managers[face];
@@ -132,8 +147,41 @@ public final class SeamFaces {
 		return managers[face];
 	}
 
+	public static boolean creatingManager() {
+		return creatingManager;
+	}
+
+	/** All face managers in this level share Sodium's configured number of mesh workers. */
+	public static ChunkBuilder meshBuilder(java.util.function.Supplier<ChunkBuilder> factory) {
+		if (meshBuilder == null) {
+			meshBuilder = factory.get();
+		}
+		return meshBuilder;
+	}
+
+	/** Terrain uploads are serialized on the render thread, so the faces can use the same staging ring. */
+	public static StagingBuffer stagingBuffer(java.util.function.Supplier<StagingBuffer> factory) {
+		if (stagingBuffer == null) {
+			stagingBuffer = factory.get();
+		}
+		return stagingBuffer;
+	}
+
+	/** Runs after the last face manager has released its terrain. */
+	public static void deleteStagingBuffer() {
+		if (stagingBuffer != null) {
+			stagingBuffer.delete();
+			stagingBuffer = null;
+		}
+	}
+
 	/** Destroys every manager but the one that Sodium destroys itself, and forgets all of them. */
 	public static void destroyAllBut(@Nullable RenderSectionManager keep) {
+		// Finish workers before any manager drains finished jobs or frees its section data.
+		if (meshBuilder != null) {
+			meshBuilder.shutdown();
+			meshBuilder = null;
+		}
 		for (int f = 0; f < FACES; f++) {
 			if (managers[f] != null && managers[f] != keep) {
 				managers[f].destroy();
@@ -192,6 +240,39 @@ public final class SeamFaces {
 			m[0] * cx + m[3] * cy + m[6] * cz,
 			m[1] * cx + m[4] * cy + m[7] * cz,
 			m[2] * cx + m[5] * cy + m[8] * cz);
+	}
+
+	/** The search distance of the render lists that a folded manager builds now, or 0 when no limit applies. */
+	private static float searchDistance;
+
+	public static void setSearchDistance(float distance) {
+		// The Iris shadow pass draws the sections that cast shadows into view, past the cylinder of the camera.
+		searchDistance = working >= 0 && !(SeamClient.IRIS && IrisLink.shadowsActive()) ? distance : 0.0F;
+	}
+
+	/**
+	 * True when section {@code x y z} of the folded face lies outside the cylinder that Sodium draws about the camera in
+	 * the camera face. The test is the one of Sodium's occlusion culler, on the offset turned into the camera frame: high
+	 * above the ground, the ground of the camera face is past the cylinder while the ground of the next face, which lies
+	 * to the side, is not.
+	 */
+	public static boolean outsideCameraCylinder(int x, int y, int z) {
+		if (working < 0 || searchDistance <= 0.0F || motion[working] == null) {
+			return false;
+		}
+		Vector3d p = position[working];
+		int[] m = motion[working];
+		double dx = nearestOffset(x, p.x), dy = nearestOffset(y, p.y), dz = nearestOffset(z, p.z);
+		double ex = m[0] * dx + m[1] * dy + m[2] * dz;
+		double ey = m[3] * dx + m[4] * dy + m[5] * dz;
+		double ez = m[6] * dx + m[7] * dy + m[8] * dz;
+		return ex * ex + ez * ez >= searchDistance * searchDistance || Math.abs(ey) >= searchDistance;
+	}
+
+	/** Like Sodium, from the camera to the nearest point of the section grown by one block on each side. */
+	private static double nearestOffset(int section, double camera) {
+		double low = (section << 4) - 1 - camera, high = (section << 4) + 17 - camera;
+		return low > 0.0 ? low : high < 0.0 ? high : 0.0;
 	}
 
 	/** Runs the frame of Sodium for every face but the primary one, from the position that the camera has there. */
@@ -323,7 +404,7 @@ public final class SeamFaces {
 		@Nullable OitStage stage, FogParameters fog, boolean sorting) {
 		// The shadow pass needs them too: the pack lays the water caustics out on the world x and z of each shadow vertex.
 		boolean faceUniforms = SeamClient.IRIS;
-		for (int f = 0; f < FACES; f++) {
+		for (int f : group == ChunkSectionLayerGroup.TRANSLUCENT ? farthestFirst() : ALL_FACES) {
 			if (!drawn[f]) {
 				continue;
 			}
@@ -350,6 +431,32 @@ public final class SeamFaces {
 		if (group == ChunkSectionLayerGroup.OPAQUE && afterOpaque != null) {
 			afterOpaque.run();
 		}
+	}
+
+	private static final int[] ALL_FACES = java.util.stream.IntStream.range(0, FACES).toArray();
+
+	/**
+	 * The drawn faces, the face farthest from the camera first. Water writes depth, so water drawn first hides the water
+	 * of a farther face behind it.
+	 */
+	private static int[] farthestFirst() {
+		SeamLayout layout = SeamClient.layout;
+		double[] distance = new double[FACES];
+		for (int f = 0; f < FACES; f++) {
+			if (drawn[f] && layout != null && f != SeamLayout.SPACE) {
+				Vector3d p = position[f];
+				distance[f] = Vector3d.length(p.x - layout.offsetX(f), p.y - layout.centerY - layout.radius, p.z);
+			}
+		}
+		int[] order = new int[FACES];
+		for (int f = 0; f < FACES; f++) {
+			int i = f;
+			for (; i > 0 && distance[order[i - 1]] < distance[f]; i--) {
+				order[i] = order[i - 1];
+			}
+			order[i] = f;
+		}
+		return order;
 	}
 
 	private static void drawPass(RenderSectionManager manager, UniformBufferManager ubm, ChunkRenderMatrices matrices, TerrainRenderPass pass,

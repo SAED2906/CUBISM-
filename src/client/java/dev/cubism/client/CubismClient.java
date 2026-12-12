@@ -4,12 +4,14 @@ import dev.cubism.client.debug.DebugLight;
 import dev.cubism.client.debug.GravityHud;
 import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.render.CubeSky;
+import dev.cubism.client.render.EndPillarRenderer;
 import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.network.CubeNetworking;
+import dev.cubism.gravity.HollowGravity;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -37,6 +39,7 @@ public class CubismClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		LoadTrace.enabled |= ClientConfig.traceLoads;
 		CubeSky.init();
+		EndPillarRenderer.init();
 		GravityHud.register();
 		ClientTickEvents.END_CLIENT_TICK.register(GravityHud::tick);
 		// Debug: writes a trace of the next seconds to logs/cubism-load-<time>.log, with the lines of DebugTrace.
@@ -60,27 +63,35 @@ public class CubismClient implements ClientModInitializer {
 					ClientCommands.argument("face", IntegerArgumentType.integer(-1, 6)).executes(context -> {
 						ClientConfig.voxyOnly = IntegerArgumentType.getInteger(context, "face");
 						return 1;
-					})))));
+					}))).then(ClientCommands.literal("voxel").then(ClientCommands.argument("x", IntegerArgumentType.integer())
+					.then(ClientCommands.argument("y", IntegerArgumentType.integer()).then(ClientCommands.argument("z", IntegerArgumentType.integer())
+					.executes(context -> {
+						// Logged too, so that the lines can be read back from the log.
+						for (String line : dev.cubism.client.compat.voxy.VoxyFaces.describe(IntegerArgumentType.getInteger(context, "x"),
+							IntegerArgumentType.getInteger(context, "y"), IntegerArgumentType.getInteger(context, "z"))) {
+							context.getSource().sendFeedback(net.minecraft.network.chat.Component.literal(line));
+							org.slf4j.LoggerFactory.getLogger("cubism").info("cubevoxy voxel {}", line);
+						}
+						return 1;
+					})))))));
 		}
 
+		net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking.registerGlobalReceiver(CubeNetworking.ProtocolPayload.TYPE, (payload, context) -> {
+			if (payload.version() != CubeNetworking.PROTOCOL_VERSION) {
+				context.responseSender().disconnect(net.minecraft.network.chat.Component.translatable(
+					"cubism.disconnect.protocol", payload.modVersion(), CubeNetworking.modVersion()
+				));
+			}
+		});
+
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SeamPayload.TYPE, (payload, context) -> {
-			if (payload.extended() != (CelestialWorlds.EXTENSION != null)) {
-				context.player().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal(
-					payload.extended() ? "Install Cubism Extended to join this world."
-						: "This world uses the Cubism base without Cubism Extended."));
-				return;
+			if (!payload.equals(SeamClient.seam)) {
+				SeamClient.seam = payload;
+				SeamLayout.setClient(payload.layouts());
 			}
-			CubePlanetMath.setEdgeRounding(payload.edgeRounding());
-			SeamLayout overworld = new SeamLayout(payload.diameterChunks());
-			Map<ResourceKey<Level>, SeamLayout> companions = new HashMap<>();
-			for (CelestialWorlds.Definition definition : CelestialWorlds.COMPANIONS) {
-				if (payload.companions().contains(definition.id())) {
-					companions.put(definition.dimension(), SeamLayout.companion(definition, overworld));
-				}
-			}
-			SeamLayout.setClient(overworld, payload.cubeNether() ? SeamLayout.nether(overworld) : null, companions);
 			ClientLevel level = context.client().level;
-			if (level != null) {
+			SeamLayout overworld = SeamLayout.clientOverworld();
+			if (level != null && overworld != null) {
 				overworld.bindSolarLevel(level);
 			}
 			SeamClient.layout = level == null ? null
@@ -88,6 +99,8 @@ public class CubismClient implements ClientModInitializer {
 		});
 
 		if (CelestialWorlds.EXTENSION != null) {
+			ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.BodyTransferPayload.TYPE,
+				(payload, context) -> ((SpaceHandoffReceiver) context.player().connection).cubism$receiveBodyTransfer(payload));
 			ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.MoonClockPayload.TYPE, (payload, context) -> {
 				SeamLayout root = SeamLayout.clientOverworld();
 				if (root != null) {
@@ -96,10 +109,14 @@ public class CubismClient implements ClientModInitializer {
 			});
 		}
 
+		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.HollowMassPayload.TYPE, (payload, context) ->
+			HollowGravity.loadClient(payload.grid(), payload.data(), payload.first(), payload.last()));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPatchPayload.TYPE,
 			(payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.patch(payload.grid(), payload.samples())));
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.PlanetPayload.TYPE, (payload, context) -> context.client().execute(() -> dev.cubism.client.render.PlanetView.load(payload.dimension(), payload.data())));
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			CubeFlight.clearGravityView();
+			HollowGravity.clearClient();
 			dev.cubism.client.render.PlanetView.clear();
 			dev.cubism.client.render.FaceLightmaps.clear();
 		});
@@ -144,8 +161,18 @@ public class CubismClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			LoadTrace.end("disconnected");
 			SeamClient.layout = null;
-			SeamLayout.setClient(null, null, Map.of());
+			SeamClient.seam = null;
+			SeamLayout.setClient(null);
 			SeamRenderer.clear();
+		});
+		// A vanilla world once opened with the cube of the world before it, so DISCONNECT alone is not enough. INIT
+		// comes before the server can send the layout of a cube world.
+		ClientPlayConnectionEvents.INIT.register((handler, client) -> {
+			SeamClient.layout = null;
+			SeamClient.seam = null;
+			SeamLayout.setClient(null);
+			SeamRenderer.clear();
+			dev.cubism.client.render.PlanetView.clear();
 		});
 	}
 }

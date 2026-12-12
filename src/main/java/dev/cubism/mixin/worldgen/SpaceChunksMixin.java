@@ -1,6 +1,8 @@
 package dev.cubism.mixin.worldgen;
 
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.TerminusTerrain;
+import dev.cubism.worldgen.MoonDust;
 import dev.cubism.worldgen.GridWorldgen;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
@@ -27,13 +29,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The chunks of the space region stay empty: the void biome, no structures, no features. The terrain and the mobs
- * of the noise generator are skipped in {@code NoiseBasedChunkGeneratorMixin}.
+ * The chunks of the space region, and the chunks past every face region, stay empty: the void biome, no structures,
+ * no features. The terrain and the mobs of the noise generator are skipped in {@code NoiseBasedChunkGeneratorMixin}.
  */
 @Mixin(ChunkGenerator.class)
 public abstract class SpaceChunksMixin {
 	@Inject(method = "createBiomes", at = @At("HEAD"), cancellable = true)
-	private void cubism$voidInSpace(
+	private void cubism$voidInEmptyChunks(
 		RandomState randomState, Blender blender, StructureManager structureManager, ChunkAccess chunk, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir
 	) {
 		SeamLayout root = SeamLayout.of((ChunkGenerator) (Object) this);
@@ -43,28 +45,38 @@ public abstract class SpaceChunksMixin {
 		int x = chunk.getPos().getMiddleBlockX();
 		int z = chunk.getPos().getMiddleBlockZ();
 		SeamLayout grid = root.gridAt(x, z);
-		if (grid.inSpace(x, z)) {
+		if (grid.emptyChunk(chunk.getPos())) {
 			Holder<Biome> nothing = structureManager.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.THE_VOID);
 			chunk.fillBiomesFromNoise((bx, by, bz) -> nothing);
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 		} else {
 			GridWorldgen binding = grid == root ? null : GridWorldgen.of(grid);
 			if (binding != null) {
-				chunk.fillBiomesFromNoise((bx, by, bz) -> binding.biome());
-				cir.setReturnValue(CompletableFuture.completedFuture(chunk));
+				cir.setReturnValue(binding.generator().createBiomes(binding.randomState(), blender, structureManager, chunk));
 			}
 		}
 	}
 
 	@Inject(method = "applyBiomeDecoration", at = @At("HEAD"), cancellable = true)
 	private void cubism$noFeaturesInSpace(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager, CallbackInfo ci) {
-		if (this.cubism$alternateGenerator(chunk.getPos())) {
-			ci.cancel();
+		if (!this.cubism$alternateGenerator(chunk.getPos())) {
+			return;
 		}
+		SeamLayout root = SeamLayout.of((ChunkGenerator) (Object) this);
+		var pos = chunk.getPos();
+		SeamLayout grid = java.util.Objects.requireNonNull(root).gridAt(pos.getMiddleBlockX(), pos.getMiddleBlockZ());
+		var definition = grid.celestialDefinition();
+		var binding = GridWorldgen.of(grid);
+		if (binding != null && !grid.emptyChunk(pos)
+			&& definition != null && (MoonDust.MOON.equals(grid.gridId())
+				|| definition.custom() != null && (grid.planetTerrain() == null || TerminusTerrain.isTerminus(grid)))) {
+			binding.generator().applyBiomeDecoration(level, chunk, structureManager);
+		}
+		ci.cancel();
 	}
 
 	@Inject(method = "createStructures", at = @At("HEAD"), cancellable = true)
-	private void cubism$noStructuresInSpace(
+	private void cubism$noStructuresInEmptyChunks(
 		RegistryAccess registryAccess, ChunkGeneratorStructureState state, StructureManager structureManager, ChunkAccess chunk,
 		StructureTemplateManager templates, ResourceKey<Level> level, CallbackInfo ci
 	) {
@@ -84,6 +96,6 @@ public abstract class SpaceChunksMixin {
 		SeamLayout layout = SeamLayout.of((ChunkGenerator) (Object) this);
 		int x = pos.getMiddleBlockX();
 		int z = pos.getMiddleBlockZ();
-		return layout != null && (layout.inSpace(x, z) || layout.gridAt(x, z) != layout);
+		return layout != null && (layout.gridAt(x, z) != layout || layout.emptyChunk(pos));
 	}
 }

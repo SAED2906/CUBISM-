@@ -29,7 +29,7 @@ public abstract class UseOnContextMixin {
 
 	/** The motion from the region of the hit to the region of the clicked position. They differ when a block goes across a seam. */
 	private int @Nullable [] cubism$hitMotion() {
-		SeamLayout layout = SeamLayout.of(this.getLevel());
+		SeamLayout layout = SeamLayout.at(this.getLevel(), this.getHitResult().getBlockPos());
 		return layout == null ? null : SeamInteraction.blockMotion(layout, this.getHitResult().getBlockPos(), this.getClickedPos());
 	}
 

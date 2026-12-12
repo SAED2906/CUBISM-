@@ -92,16 +92,8 @@ public final class SeamLight {
 	 * than the distance from the axis of the face, so the lowest node is within a block or two of that distance.
 	 */
 	private static int lowestInWedge(SeamLayout layout, int x, int z) {
-		if (!layout.inRegion(x, z)) {
-			return Integer.MIN_VALUE;
-		}
-		int edge = layout.centerY + Math.max(Math.abs(x - layout.offsetX(layout.faceIndexAt(x))), Math.abs(z));
-		for (int y = edge - 2; y <= edge + 2; y++) {
-			if (layout.insideWedge(x, y, z)) {
-				return y;
-			}
-		}
-		return edge + 3;
+		int floor = layout.wedgeFloor(x, z);
+		return floor == Integer.MAX_VALUE ? Integer.MIN_VALUE : floor;
 	}
 
 	/**

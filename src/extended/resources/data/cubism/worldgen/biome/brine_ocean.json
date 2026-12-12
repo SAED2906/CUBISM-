@@ -1,0 +1,33 @@
+{
+  "has_precipitation": false,
+  "temperature": 0.5,
+  "downfall": 0.4,
+  "effects": {
+    "water_color": "#234d72"
+  },
+  "attributes": {
+    "minecraft:visual/sky_color": "#91bcdf",
+    "minecraft:gameplay/natural_mob_spawns": {
+      "modifier": "overlay",
+      "argument": {
+        "spawn_costs": {},
+        "spawns_by_category": {
+          "creature": [
+            {"type": "minecraft:polar_bear", "count": 1, "weight": 2}
+          ],
+          "monster": [
+            {"type": "minecraft:drowned", "count": 1, "weight": 10}
+          ],
+          "underground_water_creature": [
+            {"type": "minecraft:glow_squid", "count": 3, "weight": 10}
+          ],
+          "water_ambient": [
+            {"type": "minecraft:salmon", "count": 4, "weight": 15}
+          ]
+        }
+      }
+    }
+  },
+  "carvers": [],
+  "features": []
+}

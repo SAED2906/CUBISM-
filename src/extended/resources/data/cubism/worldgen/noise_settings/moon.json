@@ -38,11 +38,11 @@
       "label": "Lunar density"
     }
   ],
-  "default_block": "minecraft:end_stone",
+  "default_block": "cubism:lunar_stone",
   "default_fluid": "minecraft:air",
   "disable_mob_generation": true,
   "legacy_random_source": false,
-  "material_rule": "minecraft:end",
+  "material_rule": "cubism:moon_surface",
   "noise": {
     "height": 304,
     "min_y": -128

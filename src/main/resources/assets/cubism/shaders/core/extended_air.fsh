@@ -20,11 +20,12 @@ layout(location = 0) out vec4 fragColor;
 const float DAY = 24000.0;
 const float PI = 3.14159265;
 // The air ends this high above the surface, at the build limit.
-const float TOP = 256.0;
-const float SCALE_HEIGHT = 48.0;
+
+
 const float DENSITY = 0.15;
-// The highest the sun stands over a face, as a sine: 54.7 degrees.
-const float SUN_REACH = 0.81649658;
+// Where the sun stays lower than this at its highest, as a sine, the time follows the height of the sun as if it rose
+// this high. Same as CORNER_REACH in CubeTime.java.
+const float CORNER_REACH = 0.5;
 const vec3 AXIS = vec3(0.57735027);
 const int STEPS = 16;
 const float MIN_TRANSMITTANCE = 1.0 / 255.0;
@@ -56,8 +57,16 @@ void main() {
     vec3 direction = mat3(TextureMat) * view;
     vec3 camera = TextureMat[3].xyz;
     float edge = ColorModulator.y;
+    float TOP = TextureMat[2].w;
+    float SCALE_HEIGHT = TOP * (48.0 / 256.0);
+    uint rgb = uint(TextureMat[0].w);
+    vec3 tint = vec3((rgb >> 16u) & 255u, (rgb >> 8u) & 255u, rgb & 255u) / 255.0;
     float inner = ColorModulator.x - edge;
     vec2 interval = atmosphereInterval(camera, direction, ColorModulator.x + TOP);
+    vec2 core = atmosphereInterval(camera, direction, inner);
+    if (core.x > interval.x && core.y > core.x) {
+        interval.y = min(interval.y, core.x);
+    }
     float span = interval.y - interval.x;
     if (span <= 0.0) {
         fragColor = vec4(0.0);
@@ -74,7 +83,7 @@ void main() {
     // The fog color of vanilla at the camera has extra tints, such as the blend toward the sky at a short render
     // distance, which also go onto the fog of the other times.
     // From orbit it goes away: the fog of vanilla then belongs to one face and would tint the whole planet with it.
-    vec3 fogTint = (FogColor.rgb - texture(Sampler0, vec2(TextureMat[3].w / DAY, 0.5)).rgb) * (1.0 - ColorModulator.z);
+    vec3 fogTint = (FogColor.rgb - texture(Sampler0, vec2(TextureMat[3].w * INV_DAY, 0.5)).rgb) * (1.0 - ColorModulator.z);
 
     vec3 q0 = camera - clamp(camera, -inner, inner);
     float ground = min(-48.0, length(q0) - edge - 16.0);
@@ -105,7 +114,7 @@ void main() {
         if (height >= ground) {
             // The density goes to zero at the top, so the end of the air has no edge.
             float density = (exp(-max(height, 0.0) / SCALE_HEIGHT) - topDensity) / (1.0 - topDensity);
-            opacity = 1.0 - exp(-DENSITY * density * step);
+            opacity = 1.0 - exp(-DENSITY * TextureMat[1].w * density * step);
         }
         vec3 normal = r > 0.0 ? q / r : vec3(0.0, 1.0, 0.0);
 
@@ -126,11 +135,11 @@ void main() {
         // over the edges with the air.
         float elevation = dot(direction, normal);
         float haze = elevation <= 0.0 ? 1.0 : clamp(16.0 / (elevation * skyEnd), 0.0, 1.0);
-        vec3 air = mix(sky.rgb, fog, haze * fogAlpha);
+        vec3 air = mix(sky.rgb, fog, haze * fogAlpha) * tint;
 
         float weight = transmittance * opacity;
         color += weight * air;
-        starlight += weight * sky.a / starMax;
+        starlight += weight * sky.a * invStarMax;
         transmittance -= weight;
         if (transmittance <= MIN_TRANSMITTANCE) {
             break;

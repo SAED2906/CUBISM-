@@ -40,7 +40,7 @@ public abstract class NewMinecartBehaviorMixin extends MinecartBehavior {
 
 	@WrapOperation(method = "moveAlongTrack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/vehicle/minecart/AbstractMinecart;comeOffTrack(Lnet/minecraft/server/level/ServerLevel;)V"))
 	private void cubism$waitForRailAcross(AbstractMinecart cart, ServerLevel level, Operation<Void> original) {
-		SeamLayout layout = SeamLayout.of(level);
+		SeamLayout layout = SeamLayout.of(cart);
 		if (layout != null) {
 			Vec3 center = cart.getBoundingBox().getCenter();
 			if (SeamCrossing.railHandoff(level, layout, cart, SeamInteraction.regionFace(layout, center.x, center.z)) != null) {

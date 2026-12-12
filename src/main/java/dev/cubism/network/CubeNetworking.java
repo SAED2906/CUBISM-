@@ -2,9 +2,12 @@ package dev.cubism.network;
 
 import dev.cubism.CubismMod;
 import dev.cubism.cube.CelestialWorlds;
+import dev.cubism.cube.PlanetDefinition;
 import dev.cubism.cube.MoonOrbit;
+import dev.cubism.cube.HollowTerrain;
+import dev.cubism.gravity.HollowGravity;
 import net.minecraft.server.MinecraftServer;
-import dev.cubism.worldgen.CubeSettings;
+import dev.cubism.seam.ItemAim;
 import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.worldgen.PlanetSurvey;
 import dev.cubism.cube.SeamLayout;
@@ -12,46 +15,134 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class CubeNetworking {
 	private CubeNetworking() {}
 
 	/**
-	 * Tells the client the shape of the overworld cube, and whether the Nether is a cube too. Worlds made before the cube
-	 * Nether have a vanilla Nether.
+	 * The version of the payloads of this class. Raise it when a payload changes its format, so that a client and a
+	 * server with different formats refuse the join with a message, instead of failing to read a payload in play.
 	 */
-	public record SeamPayload(int diameterChunks, int edgeRounding, boolean cubeNether, boolean extended, List<Identifier> companions) implements CustomPacketPayload {
-		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "seam"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.composite(
-			ByteBufCodecs.VAR_INT, SeamPayload::diameterChunks,
-			ByteBufCodecs.VAR_INT, SeamPayload::edgeRounding,
-			ByteBufCodecs.BOOL, SeamPayload::cubeNether,
-			ByteBufCodecs.BOOL, SeamPayload::extended,
-			ByteBufCodecs.collection(ArrayList::new, Identifier.STREAM_CODEC, 128), SeamPayload::companions,
-			SeamPayload::new
+	public static final int PROTOCOL_VERSION = 2;
+
+	/** Sent while a client configures. A client with another protocol version leaves, see {@link #PROTOCOL_VERSION}. */
+	public record ProtocolPayload(int version, String modVersion) implements CustomPacketPayload {
+		public static final Type<ProtocolPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "protocol"));
+		public static final StreamCodec<ByteBuf, ProtocolPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_INT, ProtocolPayload::version,
+			ByteBufCodecs.STRING_UTF8, ProtocolPayload::modVersion,
+			ProtocolPayload::new
 		);
 
 		@Override
+		public Type<ProtocolPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public static String modVersion() {
+		return FabricLoader.getInstance().getModContainer(CubismMod.MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
+	}
+
+	/** The eye of the camera for one item use, as an offset from the feet. See {@link ItemAim}. */
+	public record ItemEyePayload(int sequence, Vec3 offset) implements CustomPacketPayload {
+		public static final Type<ItemEyePayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "item_eye"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, ItemEyePayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_INT, ItemEyePayload::sequence,
+			Vec3.STREAM_CODEC, ItemEyePayload::offset,
+			ItemEyePayload::new
+		);
+
+		@Override
+		public Type<ItemEyePayload> type() {
+			return TYPE;
+		}
+	}
+
+	/**
+	 * Tells the client the shape of the cube of every cube level of the server. A level that is not in it has no cube,
+	 * such as the vanilla Nether of a world made before the cube Nether.
+	 */
+	public record SeamPayload(Map<ResourceKey<Level>, SeamLayout.Shape> cubes, List<CelestialWorlds.Definition> planets) implements CustomPacketPayload {
+		public static final Type<SeamPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "seam"));
+		private static final StreamCodec<ByteBuf, SeamLayout.Shape> SHAPE_CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_INT, SeamLayout.Shape::diameterChunks,
+			ByteBufCodecs.VAR_INT, SeamLayout.Shape::edgeRounding,
+			ByteBufCodecs.VAR_INT, SeamLayout.Shape::deepslateDepth,
+			ByteBufCodecs.VAR_INT, SeamLayout.Shape::coreDepth,
+			ByteBufCodecs.BOOL, SeamLayout.Shape::nether,
+			SeamLayout.Shape::new
+		);
+		private static final StreamCodec<RegistryFriendlyByteBuf, Map<ResourceKey<Level>, SeamLayout.Shape>> SHAPES =
+			ByteBufCodecs.map(HashMap::new, ResourceKey.streamCodec(Registries.DIMENSION), SHAPE_CODEC);
+		public static final StreamCodec<RegistryFriendlyByteBuf, SeamPayload> CODEC = StreamCodec.composite(
+			SHAPES, SeamPayload::cubes,
+			ByteBufCodecs.collection(ArrayList::new, CelestialWorlds.Definition.STREAM_CODEC, PlanetDefinition.MAX_PLANETS), SeamPayload::planets,
+			SeamPayload::new
+		);
+
+		/** Rebuilds the dimensions and the shared-space planet catalog from the same snapshot. */
+		public Map<ResourceKey<Level>, SeamLayout> layouts() {
+			Map<ResourceKey<Level>, SeamLayout> layouts = new HashMap<>();
+			this.cubes.forEach((dimension, shape) -> layouts.put(dimension, SeamLayout.of(shape)));
+			var shape = this.cubes.get(Level.OVERWORLD);
+			if (shape != null) {
+				var home = new SeamLayout(shape.diameterChunks(), shape.edgeRounding(), shape.deepslateDepth(),
+					shape.coreDepth(), dev.cubism.cube.PlanetCatalog.validate(this.planets));
+				layouts.put(Level.OVERWORLD, home);
+				for (var definition : CelestialWorlds.COMPANIONS) {
+					if (home.grids().stream().anyMatch(grid -> grid.gridId().equals(definition.id()))) {
+						layouts.put(definition.dimension(), SeamLayout.companion(definition, home));
+					}
+				}
+			}
+			return layouts;
+		}
+
+		@Override
 		public Type<SeamPayload> type() {
+			return TYPE;
+		}
+	}
+
+	/** Associates a vanilla teleport with an orbital frame change, using the server's handoff tick. */
+	public record BodyTransferPayload(long tick, Vec3 destination) implements CustomPacketPayload {
+		public static final Type<BodyTransferPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "body_transfer"));
+		public static final StreamCodec<ByteBuf, BodyTransferPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_LONG, BodyTransferPayload::tick, Vec3.STREAM_CODEC, BodyTransferPayload::destination,
+			BodyTransferPayload::new);
+
+		@Override
+		public Type<BodyTransferPayload> type() {
 			return TYPE;
 		}
 	}
@@ -91,6 +182,48 @@ public final class CubeNetworking {
 		@Override
 		public Type<PlanetPayload> type() {
 			return TYPE;
+		}
+	}
+
+	public record HollowMassPayload(Identifier grid, byte[] data, boolean first, boolean last) implements CustomPacketPayload {
+		private static final int PART_SIZE = 60_000;
+		public static final Type<HollowMassPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "gravity_mass"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, HollowMassPayload> CODEC = StreamCodec.composite(
+			Identifier.STREAM_CODEC, HollowMassPayload::grid, ByteBufCodecs.byteArray(PART_SIZE), HollowMassPayload::data, ByteBufCodecs.BOOL, HollowMassPayload::first,
+			ByteBufCodecs.BOOL, HollowMassPayload::last, HollowMassPayload::new
+		);
+
+		@Override
+		public Type<HollowMassPayload> type() {
+			return TYPE;
+		}
+	}
+
+	private static void sendHollowMass(ServerPlayer player, Identifier id, byte[] data) {
+		if (!ServerPlayNetworking.canSend(player, HollowMassPayload.TYPE)) {
+			return;
+		}
+		int start = 0;
+		do {
+			int end = Math.min(data.length, start + HollowMassPayload.PART_SIZE);
+			ServerPlayNetworking.send(player, new HollowMassPayload(id, java.util.Arrays.copyOfRange(data, start, end),
+				start == 0, end == data.length));
+			start = end;
+		} while (start < data.length);
+	}
+
+	private static void flushHollowMass(ServerLevel level) {
+		SeamLayout root = level.dimension() == Level.OVERWORLD ? SeamLayout.of(level) : null;
+		if (root == null) return;
+		for (SeamLayout grid : root.grids()) {
+			if (!HollowTerrain.hasMass(grid)) continue;
+			HollowGravity gravity = HollowGravity.get(level, grid.gridId());
+			if (gravity.takeDirty()) {
+				byte[] data = gravity.snapshot();
+				for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+					sendHollowMass(player, grid.gridId(), data);
+				}
+			}
 		}
 	}
 
@@ -148,12 +281,56 @@ public final class CubeNetworking {
 		)));
 	}
 
+	private static Map<ResourceKey<Level>, SeamLayout.Shape> cubes(MinecraftServer server) {
+		Map<ResourceKey<Level>, SeamLayout.Shape> cubes = new HashMap<>();
+		for (ServerLevel level : server.getAllLevels()) {
+			SeamLayout layout = SeamLayout.of(level);
+			if (layout != null && layout.shape() != null) {
+				cubes.put(level.dimension(), layout.shape());
+			}
+		}
+		return cubes;
+	}
+
+	/**
+	 * Sends the shape of the cube with the level info of a join, a respawn or a change of dimension. ServerReplay builds
+	 * each snapshot of a recording as a join of its own that the join event does not see, and it records only what goes
+	 * through the connection of the player. A replay without this payload shows six wedges in a row.
+	 */
+	public static void sendSeam(ServerPlayer player, MinecraftServer server) {
+		Map<ResourceKey<Level>, SeamLayout.Shape> cubes = cubes(server);
+		if (cubes.isEmpty() || !ServerPlayNetworking.canSend(player, SeamPayload.TYPE)) {
+			return;
+		}
+		var root = SeamLayout.of(server.overworld());
+		var planets = root == null ? List.<CelestialWorlds.Definition>of() : root.grids().stream()
+			.map(SeamLayout::celestialDefinition).filter(java.util.Objects::nonNull).filter(body -> body.custom() != null).toList();
+		ServerPlayNetworking.send(player, new SeamPayload(cubes, planets));
+	}
+
 	public static void register() {
+		PayloadTypeRegistry.clientboundConfiguration().register(ProtocolPayload.TYPE, ProtocolPayload.CODEC);
+		ServerConfigurationConnectionEvents.CONFIGURE.register((handler, server) -> {
+			if (cubes(server).isEmpty()) {
+				return;
+			}
+			if (!ServerConfigurationNetworking.canSend(handler, ProtocolPayload.TYPE)) {
+				// Not translated: a client without Cubism has none of its translations.
+				handler.disconnect(Component.literal("This server needs Cubism " + modVersion() + " on your client too."));
+				return;
+			}
+			ServerConfigurationNetworking.send(handler, new ProtocolPayload(PROTOCOL_VERSION, modVersion()));
+		});
+		PayloadTypeRegistry.serverboundPlay().register(ItemEyePayload.TYPE, ItemEyePayload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(ItemEyePayload.TYPE, (payload, context) -> ItemAim.receive(context.player(), payload.sequence(), payload.offset()));
 		PayloadTypeRegistry.clientboundPlay().register(SeamPayload.TYPE, SeamPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(BodyTransferPayload.TYPE, BodyTransferPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MoonClockPayload.TYPE, MoonClockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MovingBlockPayload.TYPE, MovingBlockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPayload.TYPE, PlanetPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPatchPayload.TYPE, PlanetPatchPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(HollowMassPayload.TYPE, HollowMassPayload.CODEC);
+		ServerTickEvents.END_LEVEL_TICK.register(CubeNetworking::flushHollowMass);
 		ServerTickEvents.END_LEVEL_TICK.register(PlanetSurvey::flush);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> PlanetMap.clear());
 
@@ -176,23 +353,23 @@ public final class CubeNetworking {
 			SeamLayout root = SeamLayout.of(server.overworld());
 			if (root != null) {
 				boolean extended = CelestialWorlds.EXTENSION != null;
-				if (extended && !ServerPlayNetworking.canSend(handler.getPlayer(), MoonClockPayload.TYPE)) {
-					handler.disconnect(net.minecraft.network.chat.Component.literal("Install Cubism Extended and its compatible Cubism base to join."));
+				boolean hollow = root.grids().stream().anyMatch(HollowTerrain::hasMass);
+				if (extended && (!ServerPlayNetworking.canSend(handler.getPlayer(), SeamPayload.TYPE)
+					|| !ServerPlayNetworking.canSend(handler.getPlayer(), MoonClockPayload.TYPE)
+					|| !ServerPlayNetworking.canSend(handler.getPlayer(), BodyTransferPayload.TYPE)
+					|| hollow && !ServerPlayNetworking.canSend(handler.getPlayer(), HollowMassPayload.TYPE))) {
+					handler.disconnect(net.minecraft.network.chat.Component.literal("Install the same version of Cubism Extended and its required Cubism base as the server."));
 					return;
 				}
-				CubeSettings settings = CubeSettings.of(server.overworld().getChunkSource().getGenerator());
-				ServerLevel nether = server.getLevel(Level.NETHER);
-				List<Identifier> companions = CelestialWorlds.COMPANIONS.stream()
-					.filter(body -> SeamLayout.ofServerLevel(body.dimension()) != null)
-					.map(CelestialWorlds.Definition::id)
-					.toList();
-				sender.sendPacket(new SeamPayload(settings.diameterChunks(), settings.edgeRounding(),
-					nether != null && SeamLayout.of(nether) != null, extended, companions));
+
 				if (extended) {
 					ServerPlayNetworking.send(handler.getPlayer(), new MoonClockPayload(root.moonClock()));
 				}
 				sendPlanetMap(server.overworld(), root, handler);
 				for (SeamLayout grid : root.grids()) {
+					if (HollowTerrain.hasMass(grid)) {
+						sendHollowMass(handler.getPlayer(), grid.gridId(), HollowGravity.get(server.overworld(), grid.gridId()).snapshot());
+					}
 					sendPlanetMap(server.overworld(), grid, handler);
 				}
 			}

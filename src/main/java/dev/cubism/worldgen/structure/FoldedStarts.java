@@ -1,6 +1,7 @@
 package dev.cubism.worldgen.structure;
 
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.debug.StructureAudit;
 import dev.cubism.mixin.structure.PoolElementStructurePieceAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -94,7 +95,8 @@ public final class FoldedStarts {
 		ChunkAccess host, StructureTemplateManager templates, ResourceKey<Level> level, SeamLayout layout,
 		SeamFold.Fold fold, BoundingBox strip, BlockPos flat
 	) {
-		int r = layout.radius;
+		// A Nether fortress or bastion starts out to the middle of the cave, past the radius of the floor.
+		int r = StructureMargins.faceReach(layout);
 		int offset = layout.offsetX(fold.from);
 		// An underground structure folds about a hinge at its depth (see SeamFold.Fold#atDepth), so the flat place of this chunk
 		// moves along the edge normal by twice the depth. The window spans all depths down to the bottom of the cube, or
@@ -149,6 +151,9 @@ public final class FoldedStarts {
 				foldedPiece = taggedCopyOf(piece, folded, fold, registries, templates);
 			} else {
 				return null;
+			}
+			if (StructureAudit.ENABLED) {
+				StructureAudit.copied(foldedPiece, piece, fold);
 			}
 			BoundingBox inside = intersection(folded, strip);
 			visible = visible == null ? inside : BoundingBox.encapsulating(visible, inside);

@@ -7,8 +7,13 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
 import dev.cubism.seam.SeamCrossing;
+import dev.cubism.end.EndPillarGrids;
+import dev.cubism.end.EndPlanet;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -17,6 +22,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -35,7 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Mixin(Entity.class)
-public abstract class EntityMixin implements GravityEntityAccess {
+public abstract class EntityMixin implements GravityEntityAccess, dev.cubism.end.PillarMotionAccess {
 	/** The same gap as for living entities: no edge pull with ground this close along it. */
 	@Unique private static final double EDGE_GRAVITY_GROUND_GAP = 3.0;
 	/** Room under a step down for the fall of the tick, so that a drop of exactly the step height still counts. */
@@ -59,9 +65,16 @@ public abstract class EntityMixin implements GravityEntityAccess {
 
 	/** Whether the entity stood on the ground when its current move started. */
 	@Unique private boolean cubism$wasOnGround;
+	@Unique private int cubism$pillarMoveTick = Integer.MIN_VALUE;
+	@Unique private boolean cubism$resolvingPillarMotion;
 	/** Face region where the last fall started, as {@code LivingEntityMixin} keeps it for living entities. */
 	@Unique private int cubism$airStartFace = -1;
 	@Unique private int cubism$spaceFace = -1;
+
+	@Override
+	public boolean cubism$resolvingPillarMotion() {
+		return this.cubism$resolvingPillarMotion;
+	}
 
 	@Override
 	public int cubism$spaceFace() {
@@ -130,18 +143,74 @@ public abstract class EntityMixin implements GravityEntityAccess {
 	@Unique
 	private boolean cubism$onCurve() {
 		SeamLayout layout = SeamLayout.of((Entity) (Object) this);
-		return layout != null && layout.inRoundedEdgeBand(Mth.floor(this.position.x), Mth.floor(this.position.z));
+		return layout != null && layout.nearDiagonal(Mth.floor(this.position.x), Mth.floor(this.position.y), Mth.floor(this.position.z), layout.edgeRounding());
 	}
 
-	/** Boats do not step in vanilla. The ice of a frozen sea over a rounded edge stands in steps of a full block. */
+	/**
+	 * Boats do not step in vanilla. The ice of a frozen sea over a rounded edge stands in steps of a full block, so a
+	 * boat on the sea climbs the next step of the sea and nothing else: a step of a highway or a wall stops it.
+	 */
 	@ModifyReturnValue(method = "maxUpStep", at = @At("RETURN"))
-	private float cubism$boatStepOnCurve(float step) {
-		return (Object) this instanceof AbstractBoat && this.cubism$onCurve() ? Math.max(step, 1.0F) : step;
+	private float cubism$boatStepOnSea(float step) {
+		return (Object) this instanceof AbstractBoat && this.cubism$seaStepBeside() ? Math.max(step, 1.0F) : step;
+	}
+
+	/**
+	 * Every column at the side of the box counts, not only the one ahead in the motion: a boat pushed against a step
+	 * has no motion left, and it stuck there until it backed off and came on again.
+	 */
+	@Unique
+	private boolean cubism$seaStepBeside() {
+		SeamLayout layout = SeamLayout.of(this.level);
+		if (layout == null || layout.nether) {
+			return false;
+		}
+		int seaLevel = this.level.getSeaLevel();
+		int here = layout.seaLevelAt(Mth.floor(this.position.x), Mth.floor(this.position.z), seaLevel);
+		if (Math.abs(this.position.y - here) > 0.5) {
+			return false;
+		}
+		AABB box = this.getBoundingBox().inflate(0.5, 0.0, 0.5);
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int x = Mth.floor(box.minX); x <= Mth.floor(box.maxX); x++) {
+			for (int z = Mth.floor(box.minZ); z <= Mth.floor(box.maxZ); z++) {
+				if (layout.seaLevelAt(x, z, seaLevel) == here + 1) {
+					BlockState top = this.level.getBlockState(pos.set(x, here, z));
+					if (top.is(BlockTags.ICE) || top.getFluidState().is(FluidTags.WATER)) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
 	}
 
 	@Inject(method = "move", at = @At("HEAD"))
 	private void cubism$rememberGround(MoverType moverType, Vec3 delta, CallbackInfo ci) {
 		this.cubism$wasOnGround = this.onGround();
+		Entity self = (Entity) (Object) this;
+		if (moverType != MoverType.SELF || this.noPhysics || this.isPassenger()
+			|| this.cubism$pillarMoveTick == self.tickCount) {
+			return;
+		}
+		this.cubism$pillarMoveTick = self.tickCount;
+		SeamLayout layout = SeamLayout.of(self);
+		int face = layout == null || !layout.gridId().equals(EndPlanet.ID) ? -1
+			: SeamInteraction.regionFace(layout, this.position.x, this.position.z);
+		if (face < 0) {
+			return;
+		}
+		Vec3 carry = EndPillarGrids.carry(layout, face, this.getBoundingBox(), this.level.getGameTime());
+		if (carry.lengthSqr() > 1e-12) {
+			// Resolve the platform's displacement against other blocks. Its own side may already overlap the entity.
+			this.cubism$resolvingPillarMotion = true;
+			try {
+				Vec3 allowed = this.collide(carry);
+				this.setPos(this.position.x + allowed.x, this.position.y + allowed.y, this.position.z + allowed.z);
+			} finally {
+				this.cubism$resolvingPillarMotion = false;
+			}
+		}
 	}
 
 	/**
@@ -219,6 +288,10 @@ public abstract class EntityMixin implements GravityEntityAccess {
 		SeamLayout layout = source == null ? null : SeamLayout.of(source);
 		Vec3 center = box.getCenter();
 		int face = layout == null ? -1 : SeamInteraction.regionFace(layout, center.x, center.z);
+		if (face >= 0 && layout.gridId().equals(EndPlanet.ID)
+			&& !((dev.cubism.end.PillarMotionAccess) source).cubism$resolvingPillarMotion()) {
+			colliders = EndPillarGrids.addCollisions(layout, face, box, level.getGameTime(), colliders);
+		}
 		if (face < 0 || face == SeamLayout.SPACE && layout.isCompanion()) {
 			return colliders;
 		}

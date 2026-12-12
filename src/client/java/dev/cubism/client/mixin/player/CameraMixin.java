@@ -3,6 +3,7 @@ package dev.cubism.client.mixin.player;
 import dev.cubism.client.compat.BarrelRoll;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.client.render.SeamRenderer;
+import dev.cubism.seam.SeamContact;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.client.SeamClient;
@@ -12,8 +13,11 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.AxisAngle4f;
@@ -131,6 +135,7 @@ public abstract class CameraMixin {
 			this.cubism$viewBefore = this.cubism$view;
 		}
 		this.cubism$turnAcrossSeam(partialTicks, now, airTurn);
+
 		this.cubism$rotationBefore.set(this.rotation);
 		this.cubism$timeBefore = this.cubism$lastTime;
 		this.cubism$lastTime = now;
@@ -158,7 +163,7 @@ public abstract class CameraMixin {
 		float glideRoll = this.entity instanceof LocalPlayer player ? CubeFlight.glideRoll(partialTicks) + CubeFlight.steadfastWobble(player, partialTicks) : 0.0F;
 		float yRot = this.entity.getViewYRot(partialTicks);
 		float xRot = this.entity.getViewXRot(partialTicks);
-		if (Math.abs(air.x) < 1.0E-6F && Math.abs(air.y) < 1.0E-6F && Math.abs(air.z) < 1.0E-6F
+		if (!CubeFlight.carriesGravityView(this.entity) && Math.abs(air.x) < 1.0E-6F && Math.abs(air.y) < 1.0E-6F && Math.abs(air.z) < 1.0E-6F
 			&& Math.abs(now.x) < 1.0E-6F && Math.abs(now.y) < 1.0E-6F && Math.abs(now.z) < 1.0E-6F) {
 			return new Quaternionf().rotationAxis(glideRoll, CubeFlight.look(yRot, xRot));
 		}
@@ -227,12 +232,17 @@ public abstract class CameraMixin {
 				m[3] * last.x + m[4] * last.y + m[5] * last.z + m[10],
 				m[6] * last.x + m[7] * last.y + m[8] * last.z + m[11]
 			);
-			if (carried.distanceToSqr(position) < SEAM_TURN_MAX_JUMP * SEAM_TURN_MAX_JUMP) {
+			if (CubeFlight.carriesGravityView(this.entity)) {
+				this.cubism$correction.identity();
+				this.cubism$eyeCorrection.identity();
+			} else if (carried.distanceToSqr(position) < SEAM_TURN_MAX_JUMP * SEAM_TURN_MAX_JUMP) {
 				Quaternionf motion = SeamRenderer.motionRotation(m);
 				// The camera rotation still holds the last frame, with any turn in progress. The correction starts from
 				// where the camera turned on to by now at its last rate. From the last frame itself, the view stood still
 				// for this frame and then caught up, a visible hitch while the view turns over an edge.
-				Quaternionf shown = new Quaternionf(motion).mul(this.cubism$continued(this.rotation, this.cubism$rotationBefore, now));
+				boolean space = face == SeamLayout.SPACE || this.cubism$lastFace == SeamLayout.SPACE;
+				Quaternionf shown = new Quaternionf(motion).mul(space ? this.rotation
+					: this.cubism$continued(this.rotation, this.cubism$rotationBefore, now));
 				float yRot = this.entity.getViewYRot(partialTicks);
 				float xRot = this.entity.getViewXRot(partialTicks);
 				// The front view of vanilla looks back at the entity, and the last rotation holds that view.
@@ -246,16 +256,26 @@ public abstract class CameraMixin {
 				// the shortest turn between the two ups: the two frames come from other storage axes and also differ by a
 				// twist about the up, which moves no eye at the crossing, but half eased it swung the eye 15 degrees aside.
 				// The last up also turns on at its last rate, as the camera rotation does, or the eye stood still for a frame.
-				Quaternionf lastView = this.cubism$continued(this.cubism$lastView, this.cubism$viewBefore, now);
+				Quaternionf lastView = space ? this.cubism$lastView : this.cubism$continued(this.cubism$lastView, this.cubism$viewBefore, now);
 				Vector3f lastUp = motion.mul(this.cubism$smoothed(this.cubism$eyeCorrection, now)).mul(lastView).transform(new Vector3f(UP));
 				Vector3f nowUp = this.cubism$view.transform(new Vector3f(UP));
 				this.cubism$eyeCorrection.rotationTo(nowUp, lastUp);
 				this.cubism$flipTime = now;
 				this.cubism$smoothTicks = roll != 0.0F ? ROLL_SMOOTH_TICKS : SMOOTH_TICKS;
+				if (space) {
+					this.cubism$smoothTicks = Math.max(this.cubism$smoothTicks, this.cubism$spaceEase());
+				}
 			}
 		}
 		this.cubism$lastFace = face;
 		this.cubism$lastPosition = position;
+	}
+
+	@Unique
+	private float cubism$spaceEase() {
+		float angle = 2.0F * (float) Math.acos(Math.min(Math.abs(this.cubism$correction.w), 1.0F));
+		float eyeAngle = 2.0F * (float) Math.acos(Math.min(Math.abs(this.cubism$eyeCorrection.w), 1.0F));
+		return CubeFlight.spaceTurnTicks(Math.max(angle, eyeAngle));
 	}
 
 	/** A rotation of the last frame, turned on to the given time at its rate since the frame before. */
@@ -309,7 +329,9 @@ public abstract class CameraMixin {
 
 	@Inject(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V", shift = At.Shift.AFTER))
 	private void cubism$placeEyeInFrame(float partialTicks, CallbackInfo ci) {
-		this.cubism$placeEye(partialTicks, this.entity.getPosition(partialTicks));
+		Vec3 feet = this.entity.getPosition(partialTicks);
+		Vec3 seat = this.entity instanceof LocalPlayer player ? CubeFlight.seatShift(player, partialTicks) : null;
+		this.cubism$placeEye(partialTicks, seat == null ? feet : feet.add(seat));
 	}
 
 	/**
@@ -321,6 +343,17 @@ public abstract class CameraMixin {
 	private void cubism$placeCartEyeInFrame(Camera camera, Vec3 position, Operation<Void> original, float partialTicks) {
 		original.call(camera, position);
 		this.cubism$placeEye(partialTicks, position.subtract(0.0, Mth.lerp(partialTicks, this.eyeHeightOld, this.eyeHeight), 0.0));
+	}
+
+	/**
+	 * A spectator with the eye in a solid block draws without occlusion culling, and sees the caves through the rock.
+	 * Past the diagonal, the storage of the camera face is air and the rock there is the rock of the next face, so
+	 * culling came back on within a block or two of an edge and the far caves disappeared.
+	 */
+	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
+	private BlockState cubism$eyeBlockAcrossSeam(Level level, BlockPos pos, Operation<BlockState> original) {
+		return SeamContact.touched(level, pos, original.call(level, pos));
 	}
 
 	/** Places the eye of an entity with its feet at {@code feet} along the up of its frame. */

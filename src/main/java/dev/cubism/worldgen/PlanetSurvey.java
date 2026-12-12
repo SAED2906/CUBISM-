@@ -2,6 +2,11 @@ package dev.cubism.worldgen;
 
 import com.mojang.serialization.Codec;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.IceShelfTerrain;
+import dev.cubism.cube.HollowTerrain;
+import dev.cubism.cube.TerminusTerrain;
+import dev.cubism.cube.MarsTerrain;
+import net.minecraft.core.registries.BuiltInRegistries;
 import dev.cubism.network.CubeNetworking;
 import java.nio.ByteBuffer;
 import java.util.BitSet;
@@ -13,7 +18,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -58,12 +65,22 @@ public final class PlanetSurvey extends SavedData {
 			return baseline;
 		}
 		byte[] snapshot = baseline.clone();
+		boolean moon = MoonDust.MOON.equals(id);
 		for (int offset = 0; offset < override.length; offset += PlanetMap.BYTES_PER_NODE) {
-			if ((override[offset + 5] & PlanetMap.SURVEYED) != 0) {
+			if ((override[offset + 5] & PlanetMap.SURVEYED) != 0 && (baseline[offset + 5] & PlanetMap.OPEN) == 0) {
 				System.arraycopy(override, offset, snapshot, offset, PlanetMap.BYTES_PER_NODE);
+				if (moon && legacyLunarColor(override, offset)) {
+					System.arraycopy(baseline, offset + 2, snapshot, offset + 2, 3);
+				}
 			}
 		}
 		return snapshot;
+	}
+
+	private static boolean legacyLunarColor(byte[] survey, int offset) {
+		int color = (survey[offset + 2] & 255) << 16 | (survey[offset + 3] & 255) << 8 | (survey[offset + 4] & 255);
+		// Older surveys store the End Stone map colour or one of two fixed dust shades.
+		return color == Blocks.END_STONE.defaultMapColor().col || color == 0xB5B0A8 || color == 0x73716F;
 	}
 
 	public static void blockChanged(ServerLevel level, LevelChunk chunk, BlockPos pos) {
@@ -134,8 +151,31 @@ public final class PlanetSurvey extends SavedData {
 			pos.setY(pos.getY() - 1);
 		}
 		int height = y + 1 - grid.surfaceY;
-		boolean cold = chunk.getNoiseBiome(x >> 2, y >> 2, z >> 2).value().getBaseTemperature() <= 0.15F;
-		int rgb = color == MapColor.NONE ? 0x292929 : color.col;
+		Biome biome = chunk.getNoiseBiome(x >> 2, pos.getY() >> 2, z >> 2).value();
+		var terrain = grid.planetTerrain();
+		boolean iceShelf = terrain != null && terrain.iceShelf().isPresent();
+		// The orbital mesh projects the rounded edges into the corners of each face. A storage column
+		// there can miss the entire body, even if its projected mesh node is over solid ice or water.
+		if (color == MapColor.NONE && (HollowTerrain.hasMass(grid)
+			|| (iceShelf || TerminusTerrain.isTerminus(grid)) && grid.inRoundedEdgeBand(x, z))) {
+			return;
+		}
+		boolean cold = !iceShelf && grid.hasAtmosphere() && biome.getPrecipitationAt(pos, level.getSeaLevel()) == Biome.Precipitation.SNOW;
+		var surface = chunk.getBlockState(pos);
+		boolean lunarSurface = MoonDust.MOON.equals(grid.gridId()) && (MoonDust.isDust(surface) || surface.is(Blocks.END_STONE));
+		boolean martianSand = MarsTerrain.isMars(grid)
+			&& BuiltInRegistries.BLOCK.getKey(surface.getBlock()).equals(Identifier.fromNamespaceAndPath("cubism", "martian_sand"));
+		int rgb = martianSand ? MarsTerrain.color(face, x - grid.offsetX(face), z, grid.radius)
+			: lunarSurface ? LunarSurface.orbitalColor(LunarSurface.light(grid, x, z))
+			: MoonDust.isDust(surface) ? MoonDust.mapColor(biome, x, z)
+			: color == MapColor.NONE ? 0x292929
+			: color == MapColor.WATER ? (iceShelf ? IceShelfTerrain.OCEAN_COLOR : PlanetMap.waterTint(biome))
+			: iceShelf && surface.is(Blocks.BLUE_ICE) ? IceShelfTerrain.RIDGE_COLOR
+			: iceShelf && surface.is(Blocks.PACKED_ICE) ? IceShelfTerrain.ICE_COLOR
+			: iceShelf && color == MapColor.SNOW ? IceShelfTerrain.SNOW_COLOR
+			: color == MapColor.SNOW ? PlanetMap.snowTint()
+			: color == MapColor.GRASS ? biome.getGrassColor(x, z) & 0xFFFFFF
+			: color.col;
 		byte flags = (byte) (PlanetMap.SURVEYED | (cold ? 1 : 0));
 		int index = (face * PlanetMap.NODES + u) * PlanetMap.NODES + v;
 		Identifier id = grid.gridId();

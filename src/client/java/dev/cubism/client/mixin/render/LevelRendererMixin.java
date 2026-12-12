@@ -2,6 +2,8 @@ package dev.cubism.client.mixin.render;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -10,9 +12,15 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeClouds;
 import dev.cubism.client.render.SeamRenderer;
+import dev.cubism.client.render.EndPillarRenderer;
+import dev.cubism.client.render.EndCloak;
 import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.CloudStatus;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import org.joml.Vector4f;
 import net.minecraft.client.renderer.CloudRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
@@ -42,6 +50,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LevelRendererMixin {
 	@Shadow @Final private LevelRenderState levelRenderState;
 
+	@Inject(method = "render", at = @At("HEAD"))
+	private void cubism$prepareEndPillars(GraphicsResourceAllocator allocator, boolean outline,
+		CameraRenderState camera, GpuBufferSlice fog, Vector4f fogColor, boolean sky, boolean clouds, CallbackInfo ci) {
+		EndPillarRenderer.prepare(camera.pos);
+	}
+
+	@Inject(method = "executeSolid", at = @At("TAIL"))
+	private void cubism$drawEndPillars(ChunkSectionsToRender sections,
+		FeatureRenderDispatcher.PreparedFrame features, RenderPass pass, CallbackInfo ci) {
+		CameraRenderState camera = this.levelRenderState.cameraRenderState;
+		EndPillarRenderer.draw(pass, camera.viewRotationMatrix, camera.pos);
+	}
+
 	@WrapOperation(
 		method = "render",
 		at = {
@@ -70,9 +91,23 @@ public abstract class LevelRendererMixin {
 		ChunkSectionsToRender draws, ChunkSectionLayerGroup group, RenderPass pass, GpuSampler sampler, GpuTextureView atlas, boolean wireframe,
 		Operation<Void> original
 	) {
-		original.call(draws, group, pass, sampler, atlas, wireframe);
-		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
-			original.call(seam, group, pass, sampler, atlas, wireframe);
+		if (EndCloak.useSkyMesh(this.levelRenderState.cameraRenderState.pos)) {
+			return;
+		}
+		// The other faces draw their water before the camera face, which is nearest, so that its water does not hide theirs.
+		boolean translucent = group == ChunkSectionLayerGroup.TRANSLUCENT;
+		if (!translucent) {
+			original.call(draws, group, pass, sampler, atlas, wireframe);
+		}
+		if (!SeamRenderer.frameDraws.isEmpty()) {
+			for (SeamRenderer.SeamDraw seam : SeamRenderer.frameDraws) {
+				pass.setUniform("Globals", seam.globals());
+				original.call(seam.sections(), group, pass, sampler, atlas, wireframe);
+			}
+			pass.setUniform("Globals", RenderSystem.getGlobalSettingsUniform());
+		}
+		if (translucent) {
+			original.call(draws, group, pass, sampler, atlas, wireframe);
 		}
 	}
 
@@ -84,9 +119,19 @@ public abstract class LevelRendererMixin {
 		ChunkSectionsToRender draws, GpuSampler sampler, OitStage stage, OitRenderPassProvider.Parameters params, GpuTextureView atlas,
 		GpuTextureView lightmap, Operation<Void> original
 	) {
+		if (EndCloak.useSkyMesh(this.levelRenderState.cameraRenderState.pos)) {
+			return;
+		}
 		original.call(draws, sampler, stage, params, atlas, lightmap);
-		for (ChunkSectionsToRender seam : SeamRenderer.frameDraws) {
-			original.call(seam, sampler, stage, params, atlas, lightmap);
+		GpuBuffer vanilla = RenderSystem.getGlobalSettingsUniform();
+		// Each stage opens a pass of its own, which binds the global uniforms of RenderSystem.
+		try {
+			for (SeamRenderer.SeamDraw seam : SeamRenderer.frameDraws) {
+				RenderSystem.setGlobalSettingsUniform(seam.globals());
+				original.call(seam.sections(), sampler, stage, params, atlas, lightmap);
+			}
+		} finally {
+			RenderSystem.setGlobalSettingsUniform(vanilla);
 		}
 	}
 
@@ -108,8 +153,7 @@ public abstract class LevelRendererMixin {
 		if (cameraFace < 0 || blockFace < 0 || cameraFace == blockFace) {
 			original.call(poseStack, x, y, z);
 		} else {
-			SeamRenderer.applyMotion(poseStack, layout.motion(blockFace, cameraFace), camera, false);
-			original.call(poseStack, (double) pos.getX(), (double) pos.getY(), (double) pos.getZ());
+			SeamRenderer.applyBlockMotion(poseStack, layout.motion(blockFace, cameraFace), pos, camera);
 		}
 	}
 
@@ -126,8 +170,7 @@ public abstract class LevelRendererMixin {
 		if (cameraFace < 0 || blockFace < 0 || cameraFace == blockFace) {
 			original.call(poseStack, x, y, z);
 		} else {
-			SeamRenderer.applyMotion(poseStack, layout.motion(blockFace, cameraFace), camera, false);
-			original.call(poseStack, (double) pos.getX(), (double) pos.getY(), (double) pos.getZ());
+			SeamRenderer.applyBlockMotion(poseStack, layout.motion(blockFace, cameraFace), pos, camera);
 		}
 	}
 
@@ -161,14 +204,22 @@ public abstract class LevelRendererMixin {
 			return;
 		}
 		poseStack.pushPose();
-		SeamRenderer.applyMotion(poseStack, motion, camera.pos, true);
+		Vec3 relative = SeamInteraction.move(motion, new Vec3(state.x, state.y, state.z)).subtract(camera.pos);
+		Quaternionf rotation = SeamRenderer.motionRotation(motion);
+		// Resolve the remote chart and subtract the camera in double precision before entering the pose stack.
+		poseStack.translate(relative.x, relative.y, relative.z);
+		poseStack.rotate(rotation);
+		Quaternionf inverse = rotation.conjugate(new Quaternionf());
+		poseStack.last().normal().rotate(inverse);
 		SeamRenderer.keepOwnLight(poseStack, state.x, state.y + state.boundingBoxHeight / 2.0, state.z);
-		// Name tags and sprites turn to face the camera inside the moved pose, so they get the camera turned back.
 		Quaternionf orientation = new Quaternionf(camera.orientation);
-		camera.orientation.set(SeamRenderer.motionRotation(motion).conjugate().mul(orientation));
-		original.call(dispatcher, state, camera, state.x, state.y, state.z, poseStack, output);
-		camera.orientation.set(orientation);
-		poseStack.popPose();
+		camera.orientation.set(inverse.mul(orientation));
+		try {
+			original.call(dispatcher, state, camera, 0.0, 0.0, 0.0, poseStack, output);
+		} finally {
+			camera.orientation.set(orientation);
+			poseStack.popPose();
+		}
 	}
 
 	/** In the cube, one cloud layer per face, which fold over the edges, in place of the one flat layer of vanilla. */
@@ -215,5 +266,6 @@ public abstract class LevelRendererMixin {
 	@Inject(method = "close", at = @At("TAIL"))
 	private void cubism$closeCubeClouds(CallbackInfo ci) {
 		CubeClouds.close();
+		EndPillarRenderer.close();
 	}
 }

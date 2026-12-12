@@ -1,9 +1,15 @@
 package dev.cubism.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.compat.sodium.SeamFaces;
 import dev.cubism.cube.SeamLayout;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import dev.cubism.client.compat.iris.CubeShaderPatch;
+import dev.cubism.client.compat.sodium.FaceLightBlend;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -29,7 +35,12 @@ import org.jspecify.annotations.Nullable;
 public final class FaceLightmaps {
 	private static final int FACES = SeamLayout.FACES.length;
 	private static final Map<SeamLayout, Lighting> GRIDS = new IdentityHashMap<>();
-	private static boolean rendering;
+	private static boolean rendering, features;
+	private static final int WEIGHT_STEPS = 31;
+	private static int drawing;
+	private static @Nullable SeamLayout renderingGrid;
+	private static @Nullable GpuTexture stacked;
+	private static @Nullable GpuTextureView stackedView;
 	private static @Nullable SeamLayout drawingGrid;
 
 	private static final class Lighting {
@@ -60,13 +71,13 @@ public final class FaceLightmaps {
 		if (root == null || current == null) {
 			return;
 		}
-		extractGrid(level, root, camera, fill, current == root ? CubeSky.orbit() : 1.0F);
+		float own = SeamClient.IRIS && CubeShaderPatch.packInUse() ? CubeSky.orbit() : 1.0F;
+		extractGrid(level, current, camera, fill, own);
 		if (SeamClient.VOXY) {
+			if (root != current) extractGrid(level, root, camera, fill, 1.0F);
 			for (SeamLayout grid : root.grids()) {
-				extractGrid(level, grid, camera, fill, grid == current ? CubeSky.orbit() : 1.0F);
+				if (grid != current) extractGrid(level, grid, camera, fill, 1.0F);
 			}
-		} else if (current != root) {
-			extractGrid(level, current, camera, fill, CubeSky.orbit());
 		}
 	}
 
@@ -121,6 +132,102 @@ public final class FaceLightmaps {
 		return new Vector3f(Mth.lerp(t, from.x(), to.x()), Mth.lerp(t, from.y(), to.y()), Mth.lerp(t, from.z(), to.z()));
 	}
 
+	/**
+	 * Called after a lightmap drew: copies it into its rows of {@link #stacked}, and after the one of the camera draws
+	 * the lightmaps of the faces.
+	 */
+	public static void rendered(GpuTexture texture) {
+		if (!ready()) {
+			return;
+		}
+		var device = RenderSystem.getDevice();
+		if (stacked == null) {
+			stacked = device.createTexture("Cubism face lightmaps", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
+				GpuFormat.RGBA8_UNORM, Lightmap.TEXTURE_SIZE, Lightmap.TEXTURE_SIZE * slot(FACES, 0), 1, 1);
+			stackedView = device.createTextureView(stacked);
+		}
+		// The copy needs GlCommandEncoderMixin under OpenGL, which vanilla otherwise draws to a wrong place at an offset.
+		if (rendering) {
+			if (renderingGrid == SeamClient.layout) copyFace(texture, drawing);
+		} else {
+			copy(texture, 0);
+		}
+		render();
+	}
+
+	/**
+	 * The light of an entity, a block entity or a particle at {@code x y z}, with what the shaders of vanilla need to
+	 * blend it in {@link #stacked} as the terrain blends toward the diagonals (see TerrainShaderPatch), in the bits that
+	 * the light leaves free. Over the sky light: its face, and whether the nearer edge in x and in z is the one at -x or
+	 * -z. Over the block light and the top of the sky light: the weights of the faces across those two edges, 5 bits
+	 * each. A shader pack reads the light of its own, so there it stays as it is. A light that vanilla packs again loses
+	 * all this and takes the light of the camera.
+	 */
+	public static int tag(int lightCoords, double x, double y, double z) {
+		return tagging() ? tagTerrain(lightCoords, x, y, z) : lightCoords;
+	}
+
+	/**
+	 * The light of a vertex of the vanilla terrain, tagged as in {@link #tag}. The mesh keeps it from frame to frame, and a
+	 * lightmap with one row reads only the light bits, so it is tagged whether or not the lightmaps of the faces are ready.
+	 */
+	public static int tagTerrain(int lightCoords, double x, double y, double z) {
+		SeamLayout layout = SeamClient.layout;
+		int bx = Mth.floor(x), bz = Mth.floor(z);
+		if (layout == null || !layout.inRegion(bx, bz)) {
+			return lightCoords;
+		}
+		int face = layout.faceIndexAt(bx);
+		double lx = x - layout.offsetX(face), ly = y - layout.centerY;
+		int xSide = lx >= 0 ? 0 : 1, zSide = z >= 0 ? 0 : 1;
+		int wx = weight(layout, face, xSide, ly - Math.abs(lx)), wz = weight(layout, face, 2 + zSide, ly - Math.abs(z));
+		return lightCoords & 0x00FF00FF | face + 1 << 24 | xSide << 27 | zSide << 28
+			| wx << 8 | (wz & 7) << 13 | (wz >> 3) << 29;
+	}
+
+	/** The weight of the face across a side at {@code height} over the diagonal: {@link #WEIGHT_STEPS} for a half. */
+	private static int weight(SeamLayout layout, int face, int side, double height) {
+		if (height >= FaceLightBlend.WIDTH || neighbor(layout, face, side) < 0) {
+			return 0;
+		}
+		return (int) Math.round((1.0 - Mth.clamp(height / FaceLightBlend.WIDTH, 0.0, 1.0)) * WEIGHT_STEPS);
+	}
+
+	/** The rows of {@link #stacked} where the lightmap of a face goes: its own, and the side of each face it is across. */
+	private static void copyFace(GpuTexture texture, int face) {
+		SeamLayout layout = SeamClient.layout;
+		copy(texture, slot(face, 0));
+		if (layout == null) {
+			return;
+		}
+		for (int other = 0; other < FACES; other++) {
+			for (int side = 0; side < 4; side++) {
+				if (neighbor(layout, other, side) == face) {
+					copy(texture, slot(other, side + 1));
+				}
+			}
+		}
+	}
+
+	/** Slot 0 is the lightmap of the camera; then for each face its own and the ones across +X, -X, +Z and -Z. */
+	private static int slot(int face, int part) {
+		return 1 + face * 5 + part;
+	}
+
+	private static void copy(GpuTexture texture, int slot) {
+		int size = Lightmap.TEXTURE_SIZE;
+		RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(texture, stacked, 0, 0, slot * size, 0, 0, size, size);
+	}
+
+	private static boolean tagging() {
+		return ready() && stackedView != null && !(SeamClient.IRIS && CubeShaderPatch.packInUse());
+	}
+
+	/** Set while vanilla prepares the entities, block entities and particles of a frame, which then get {@link #stacked}. */
+	public static void preparingFeatures(boolean preparing) {
+		features = preparing;
+	}
+
 	/** Draws each body's lightmaps after Minecraft draws the camera lightmap. */
 	public static void render() {
 		if (rendering) {
@@ -128,7 +235,9 @@ public final class FaceLightmaps {
 		}
 		rendering = true;
 		try {
-			for (Lighting lighting : GRIDS.values()) {
+			for (var entry : GRIDS.entrySet()) {
+				Lighting lighting = entry.getValue();
+				renderingGrid = entry.getKey();
 				if (!lighting.ready || !lighting.pending) {
 					continue;
 				}
@@ -136,12 +245,14 @@ public final class FaceLightmaps {
 					if (lighting.maps[face] == null) {
 						lighting.maps[face] = new Lightmap();
 					}
+					drawing = face;
 					lighting.maps[face].render(lighting.states[face]);
 				}
 				lighting.pending = false;
 			}
 		} finally {
 			rendering = false;
+			renderingGrid = null;
 		}
 	}
 
@@ -162,6 +273,10 @@ public final class FaceLightmaps {
 			}
 		}
 		GRIDS.clear();
+		if (stackedView != null) stackedView.close();
+		if (stacked != null) stacked.close();
+		stackedView = null;
+		stacked = null;
 		drawingGrid = null;
 	}
 
@@ -210,13 +325,28 @@ public final class FaceLightmaps {
 		return views;
 	}
 
-	/** The lightmap of the face that draws now, where the one of the camera is asked for. */
-	public static GpuTextureView view(GpuTextureView requested, GpuTextureView camera) {
-		Lighting lighting = GRIDS.get(currentGrid());
-		if (lighting == null || !lighting.ready || requested != camera || !SeamClient.SODIUM) {
-			return requested;
+	/** The face across the +X, -X, +Z or -Z edge of a face in its storage frame, or -1. */
+	private static int neighbor(SeamLayout layout, int face, int side) {
+		int[] m = layout.rotation(face);
+		int sign = side % 2 == 0 ? 1 : -1, column = side < 2 ? 0 : 2;
+		for (int other = 0; other < FACES; other++) {
+			int[] n = layout.rotation(other);
+			if (n[1] == sign * m[column] && n[4] == sign * m[3 + column] && n[7] == sign * m[6 + column]) {
+				return other;
+			}
 		}
-		int face = SeamFaces.currentFace();
-		return face < 0 || face >= FACES || lighting.maps[face] == null ? requested : lighting.maps[face].getTextureView();
+		return -1;
+	}
+
+	public static GpuTextureView of(int face, GpuTextureView fallback) {
+		var light = GRIDS.get(currentGrid());
+		return light == null || !light.ready || face < 0 || face >= FACES || light.maps[face] == null
+			? fallback : light.maps[face].getTextureView();
+	}
+
+	public static GpuTextureView view(GpuTextureView requested, GpuTextureView camera) {
+		if (requested != camera) return requested;
+		if (tagging() && (features || !SeamClient.SODIUM)) return stackedView;
+		return SeamClient.SODIUM ? of(SeamFaces.working(), requested) : requested;
 	}
 }

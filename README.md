@@ -1,12 +1,12 @@
-<img src="src/main/resources/assets/cubism/icon.png" width="128" alt="Cubism logo">
+<p align="center"><img src="src/main/resources/assets/cubism/icon.png" width="160" alt="Cubism logo"></p>
 
 # Cubism Extended
 
 Cubism Extended is based on **Cubism by Coolpick**, the Minecraft mod that makes the overworld a finite cube planet in space. [Original Cubism project and downloads](https://www.curseforge.com/minecraft/mc-mods/cubism).
 
-Each of the six faces is a full Minecraft world. When you walk over an edge, gravity turns and you stand on the next face. Above the build height, you can float into space and see the whole planet. Overworld and Nether supported, End not yet supported.
+Each of the six faces is a full Minecraft world. When you walk over an edge, gravity turns and you stand on the next face. Above the build height, you can float into space and see the whole planet.
 
-[DESIGN.md](DESIGN.md) lists the features and the known limits.
+See the original Cubism [wiki](https://github.com/CoolpickB/Cubism/wiki)!
 
 ## Requirements
 
@@ -20,27 +20,17 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 ## Install Cubism Extended
 
 1. Put the Cubism Extended JAR from the GitHub Actions download in the instance's `mods` folder.
-2. Put [Coolpick's original Cubism 0.2.0 for Minecraft 26.3](https://www.curseforge.com/minecraft/mc-mods/cubism/files/9975033) in the same folder. Fabric reports the missing Cubism dependency at launch if this JAR is absent.
+2. Put [Coolpick's original Cubism 0.5.0 for Minecraft 26.3](https://github.com/CoolpickB/Cubism/releases/tag/v0.5.0) in the same folder.
 3. Launch Minecraft. For multiplayer, use the same pair on the server and each client.
 
-When upgrading from an earlier Extended build, remove the old Extended and `space-api` JARs before installing the pair.
+Cubism 0.5.0 changes terrain generation. New chunks can meet older terrain unevenly. Create a fresh Cubism world for
+this update. Worlds generated on earlier versions store overworld faces at different coordinates.
+
+When upgrading from an earlier Extended build, remove the old Cubism, Extended and `space-api` JARs before installing the pair.
 
 ## Mod support
 
-| Mod | Support | Notes |
-|---|---|---|
-| C2ME | 🟢 | |
-| Continuity | 🟢 | Connected textures connect across the edges of the cube. |
-| Distant Horizons | 🔴 | Not supported. Use Voxy. |
-| Do a Barrel Roll | 🟢 | |
-| Entity Culling | 🟡 | Entity Culling does not cull the entities of other faces. |
-| Iris | 🟢 | Shader packs load. Only Complementary Unbound r5.9.3 follows the shape of the cube. |
-| Lithium | 🟢 | Turns off a few options for collisions, hoppers and redstone. |
-| More Culling | 🟡 | |
-| Sodium | 🟢 | |
-| Voxy | 🟢 | |
-| Voxygen | 🟢 | |
-| Xaero's Minimap and Xaero's World Map | 🟡 | The maps show the six faces side by side, not as a cube. Waypoint markers and teleports work across faces. |
+Cubism works with Sodium, Iris, Voxy, Lithium, Chunky and more. The [Mod Support](https://github.com/CoolpickB/Cubism/wiki/Mod-Support) page of the wiki lists each mod and its limits.
 
 If you find a problem with another mod, open an issue. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -58,13 +48,66 @@ The client options are in `config/cubism-client.properties`. The game writes thi
 
 To write the load timeline on a dedicated server, start the server with `-Dcubism.loadTrace=true`.
 
-Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, their vector sum in shared coordinates, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle. Use `/cubegravity atmosphere` to compare Cubism’s atmospheric lighting with the vanilla sky.
+Use `/cubegravity` to toggle the in-game gravity panel. The panel shows the home cube-to-radial transition, the pull from each body, the net pull on the player in local axes, FPS and whether Voxy is loaded. Use `/cubegravity meshes` to toggle the coarse sky meshes for an FPS comparison. Normal terrain and Voxy are independent of that toggle. Use `/cubegravity atmosphere` to compare Cubism’s atmospheric lighting with the vanilla sky.
 
 Use `/moonorbit speed` to check the Moon’s orbit speed. Operators can set a multiplier from 0 to 16 with `/moonorbit speed <multiplier>`. Use 0 to pause, 1 for the default 40-minute orbit at 20 TPS, or 2 for twice the speed. Speed changes preserve the current orbital position and are saved with the world.
 
 Earth and the Moon move around a luminous cube Sun. Earth’s year lasts 2,400,000 game ticks. The world clock still controls Earth’s local day. Solar gravity pulls toward the Sun and grows stronger on approach. Solar glare and the warm light around the camera increase near the Sun, and players within 96 blocks of the solar surface catch fire.
 
-The Moon has six playable faces with persistent end-stone terrain and its own noise generator. Fly toward it to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
+Mars has sand dunes, dark basalt plains, pale polar deserts, mesas, canyons, impact basins and underground caves.
+Martian Sand takes its colour from a body-fixed map shared with the orbital view. Hematite veins occur in Martian
+stone, basalt and sandstone. Smelt raw hematite for iron, or craft Martian Sand into sandstone.
+
+Lethe is a large outer planet with warped forests, soul sand valleys, and a muted teal atmosphere.
+Cinder orbits closer to the Sun. Blackstone and basalt ridges break up its lava seas, and crimson fungi grow
+on the higher ground under a rust-orange atmosphere. Use `/planet tp lethe` or `/planet tp cinder` to visit them.
+
+Brine is a frozen ocean planet. Its blue-ice pressure ridges surround winding cracks that expose a connected
+ocean beneath the ice. Dive through the fractures to find kelp beds, basalt vents and pockets of air below the ice. Use `/planet tp brine` to land.
+
+Hollow is an airless shell split by fissures, pits and openings into a shared central cavern. Buried Gravity Stone
+veins pull inwards from outside and towards the nearby rock from inside. Drift is a small, cratered moon with its own
+Gravity Stone deposits. Its tilted, eccentric orbit takes it from the inner system to beyond the outer planets.
+
+Natural Gravity Stone drops inert Fractured Gravity Stone when mined with a pickaxe. Craft a Gravity Core in a
+3×3 grid with diamonds in the four corners, a redstone block in the bottom middle, and fractured stone in the other
+four slots. Surround the core with eight iron ingots to make a Stabilised Gravity Inducer. An inducer contributes to
+Hollow and Drift's gravity and lets you walk on walls when your feet touch it on other Cubism worlds.
+
+Terminus keeps its hot side facing the Sun. The far side has glaciers and tundra, then the terrain thaws into
+plains and forests, dries into savanna, and breaks into exposed sulfur caves and lava-cut Nether Wastes.
+Use `/planet tp hollow`, `/planet tp drift` or `/planet tp terminus` to visit.
+
+Aureole is a flattened sandstone world in the outer system, with craters, rounded ridges and a thin amber atmosphere.
+Its tilted dust rings are visible from orbit and from the surface. Use `/planet tp aureole` to visit. Custom planets
+can add a `rings` object with `inner_radius` and `outer_radius` in planet radii, and optional `tilt_degrees` and RGB `color`.
+The ring bands are visual and can be flown through.
+
+The End is a distant, flattened End Stone planet with ridges, depressions and no atmosphere. Fly there or use a stronghold's End Portal.
+The fountain marks the north pole. Ten solid obsidian spikes orbit the equator on two moving grids with no gravity
+fields of their own. The orbit is 88 blocks from the centre, and riders travel with the pillars. Alternating spikes carry a north-facing or south-facing End Crystal on a bedrock cap. Two
+crystals have iron-bar cages. The dragon flies across both hemispheres and returns to the fountain to perch.
+Defeat the Ender Dragon to open the return portal and a gateway to the outer End.
+The End is cloaked at a distance. Its dithered silhouette returns as a pilot approaches, with other planets visible
+from inside the field.
+
+With cheats or operator permissions, use `/planet tp mars`, `/planet tp moon`, `/planet tp end` or `/planet tp earth`
+to land near the centre of a planet's top face. Use the datapack ID for a custom planet, for example
+`/planet tp example:europa`. Tab completes installed destinations.
+
+In open space, ordinary flight keeps its momentum. Use thrust in the opposite direction to brake. A handoff
+between a planet and open space carries the player's velocity and view into the new frame.
+
+The Moon has six playable faces of Lunar Stone and Moon Dust, with Lunar Basalt and ilmenite veins in the dark maria.
+Explore beneath the dust to find lava tubes. Smelt raw ilmenite into titanium and craft Moon Dust into Lunar Bricks.
+The Celestial Cubism creative tab collects the new materials and existing gravity blocks. Fresh chunks use the new
+terrain generators. Use a fresh world to see the new terrain across both bodies. Fly toward the Moon to land. Cubism maps between the Moon’s block grid and shared space within the overworld. Cubic gravity takes over close to the surface.
+
+In flight, each celestial body's pull contributes to one shared gravity field. Close to a regular planet, its pull
+follows the rounded cube and gradually turns radial with altitude. Players carry momentum between bodies, and the
+camera eases toward the net pull at up to 3.5 degrees per tick. Where pulls nearly cancel, the view holds its
+orientation. Air drag eases away at altitude and deep in Hollow's central chamber, so crossing the chamber carries
+your momentum toward the opposite wall.
 
 Each body definition declares a stable block-storage range and its position in shared space. Add a definition with a separate storage range and the matching biome and noise settings to extend the system. The block addresses do not depend on the body’s distance from the overworld.
 
@@ -72,15 +115,13 @@ Each body definition declares a stable block-storage range and its position in s
 
 1. Install Java 25.
 2. Clone this repository.
-3. Run `./gradlew build`.
+3. Download the original Cubism 0.5.0 JAR linked above. With Python 3 installed, run:
 
-The development JARs are in `build/libs`. GitHub Actions packages the installable Extended JAR against Coolpick's published release. The workflow in `.github/workflows/build.yml` contains the packaging command.
-
-To copy each build into the mods folder of a test instance, add this line to `~/.gradle/gradle.properties`:
-
-```properties
-cubism.deployDir=/path/to/instance/mods
+```bash
+./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.5.0.jar"
 ```
+
+Copy `build/libs/cubism-extended-0.5.0-alpha.1.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 
@@ -89,3 +130,62 @@ MIT. See [LICENSE](LICENSE).
 ## AI
 
 This mod was heavily assisted by AI code. I extensively test every new feature by hand, and always respond to issues and feedback myself. All of the assets, currently just a few textures, were and will in the future always be human-made.
+
+## Custom planets
+
+Add a datapack to the Cubism world's `datapacks` folder. Define each planet in
+`data/<namespace>/cubism/planets/<name>.json` and restart the world. The file
+above defines the planet ID `<namespace>:<name>`. Clients receive planet
+definitions from the server. Install any mods that supply biomes, terrain
+blocks or worldgen codecs on both sides when those mods require it.
+
+Each planet has six playable faces. The orbit moves the planet through space
+while a fixed chunk range stores its terrain and builds. Use a unique
+`storage_slot` from 0 through 31. A save reserves each planet's ID, slot and
+radius to keep its terrain address stable. Orbit and sky settings can change
+after a restart. Move players off a planet before removing its definition.
+
+This example defines a Sun-orbiting planet with ordinary Minecraft noise
+terrain and one biome:
+
+```json
+{
+  "storage_slot": 1,
+  "radius": 96,
+  "orbit": {
+    "parent": "minecraft:sun",
+    "radius": 12000,
+    "period_ticks": 3600000,
+    "phase_degrees": 45,
+    "inclination_degrees": 8,
+    "rotation_ticks": 24000
+  },
+  "noise_settings": "minecraft:overworld",
+  "biome_source": {"type": "minecraft:fixed", "biome": "minecraft:badlands"},
+  "atmosphere": {"color": 16767887, "density": 0.55, "height": 96, "clouds": false}
+}
+```
+
+- Set `orbit.parent` to `minecraft:sun`, `minecraft:overworld` for Earth,
+  or another planet ID. Specify an absolute orbital `radius` in blocks or
+  `earth_orbit_scale` relative to Earth's orbital radius. Omit
+  `rotation_ticks` for tidal locking. Keep orbits far enough apart that
+  the bodies and their arrival regions have room to move.
+- Set `polar_scale` below 1.0 to bring a planet’s poles closer together. Authored terrain follows the flattened profile.
+- Set `biome_source` to a Minecraft or mod-provided biome source. A
+  `minecraft:fixed` source accepts modded biome IDs. Multi-biome sources
+  accept their normal codec fields. The `noise_settings` registry ID
+  controls the noise generator, including custom density and surface rules.
+  Embedded planets skip Minecraft structure starts and references.
+- Omit `atmosphere` for vacuum. The atmosphere values set its RGB tint,
+  visual density, height in blocks and cloud rendering.
+- Add a `terrain` object for terrain built from three block layers. Specify `surface`,
+  `subsurface` and `foundation` block IDs. An optional `craters` array
+  uses `face`, face-local `x` and `z`, `radius`, `depth` and optional
+  `rim` height. Face indices are 0 up, 1 east, 2 down, 3 west, 4 south
+  and 5 north. Keep each crater and its rim within the face's flat area.
+  An optional `noise` object adds continuous relief across faces. Its
+  `amplitude` and `wavelength` are in blocks. Set `north_pole_clearance`
+  to keep noise away from the north pole.
+- Optional `gravity` and `gravity_range` fields set the planet's
+  gravitational pull in flight and its range in blocks.

@@ -37,7 +37,7 @@ public abstract class PistonStructureResolverMixin {
 			|| !(level instanceof ServerLevel serverLevel)) {
 			return pushable;
 		}
-		SeamLayout layout = SeamLayout.of(serverLevel);
+		SeamLayout layout = SeamLayout.at(serverLevel, pos);
 		if (layout == null) {
 			return true;
 		}

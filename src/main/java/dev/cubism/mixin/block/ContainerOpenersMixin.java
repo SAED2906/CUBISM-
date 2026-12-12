@@ -6,6 +6,7 @@ import dev.cubism.cube.SeamLayout;
 import dev.cubism.seam.SeamInteraction;
 import java.util.List;
 import java.util.function.Predicate;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
@@ -27,11 +28,11 @@ public abstract class ContainerOpenersMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;")
 	)
 	private List<Entity> cubism$playersOnOtherFaces(Level level, @Nullable Entity except, AABB box, Predicate<? super Entity> predicate, Operation<List<Entity>> original) {
-		SeamLayout layout = SeamLayout.of(level);
+		Vec3 center = box.getCenter();
+		SeamLayout layout = SeamLayout.at(level, Mth.floor(center.x), Mth.floor(center.z));
 		if (layout == null) {
 			return original.call(level, except, box, predicate);
 		}
-		Vec3 center = box.getCenter();
 		return SeamInteraction.acrossSeams(layout, center.x, center.z, box, shown -> original.call(level, except, shown, predicate));
 	}
 }

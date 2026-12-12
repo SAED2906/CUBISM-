@@ -4,14 +4,19 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.compat.iris.CubeShaderPatch;
+import dev.cubism.client.compat.iris.IrisLink;
 import dev.cubism.time.CubeTime;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.CelestialWorlds;
 import net.minecraft.client.Camera;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
@@ -24,6 +29,9 @@ import org.joml.Quaternionf;
 import org.joml.Vector3fc;
 import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -49,6 +57,9 @@ public abstract class SkyRendererMixin {
 		if (layout == null || state.skybox != DimensionType.Skybox.OVERWORLD) {
 			return;
 		}
+		if (!layout.hasAtmosphere()) {
+			state.skyColor = new org.joml.Vector3f();
+		}
 		level.dimensionType().defaultClock().ifPresent(clock -> {
 			ClockInstance instance = level.clockManager().getInstance(clock);
 			double ticks = instance.totalTicks() + (instance.isPaused() ? 0.0F : partialTicks * instance.rate());
@@ -70,7 +81,32 @@ public abstract class SkyRendererMixin {
 	}
 
 	@Shadow
+	@Final
+	private RenderTarget renderTarget;
+
+	@Shadow
 	private void renderStars(RenderPass renderPass, float starBrightness, PoseStack poseStack) {}
+
+	@Inject(
+		method = "render",
+		at = @At(
+			value = "INVOKE",
+			target = "Lcom/mojang/blaze3d/systems/RenderSystem;setShaderFog(Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;)V",
+			shift = At.Shift.AFTER
+		)
+	)
+	private void cubism$renderAirOffscreen(GpuBufferSlice fog, SkyRenderState state, CallbackInfo ci) {
+		if (cubism$celestial == null || !CubeSky.active() || state.skybox != DimensionType.Skybox.OVERWORLD || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
+			CubeSky.clearOffscreenAir();
+			return;
+		}
+		CubeSky.renderAirOffscreen(this.renderTarget.width, this.renderTarget.height);
+	}
+
+	@Inject(method = "close", at = @At("TAIL"))
+	private void cubism$closeAirOffscreen(CallbackInfo ci) {
+		CubeSky.closeOffscreenAir();
+	}
 
 	/** In place of the flat sky color of vanilla: space, then the stars, then the air over them. */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V"))
@@ -90,11 +126,11 @@ public abstract class SkyRendererMixin {
 
 	/**
 	 * The planet draws after the sun and the moon, so that it hides them when they are behind it. It also draws with a
-	 * shader pack: Iris keeps the program of the mod for a pipeline that it has no program for, and the mesh writes no
-	 * depth, so the pack keeps it as the color of the sky.
+	 * shader pack, after the sky pass on Iris 1.12 and in it on Iris 1.11, and the mesh writes no depth, so the pack keeps
+	 * it as the color of the sky.
 	 */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunMoonAndStars(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FFFLnet/minecraft/world/level/MoonPhase;FF)V"))
-	private void cubism$planetOverSun(
+	private void cubism$renderCelestialBodies(
 		SkyRenderer renderer, RenderPass renderPass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle, MoonPhase moonPhase,
 		float rainBrightness, float starBrightness, Operation<Void> original
 	) {
@@ -103,9 +139,7 @@ public abstract class SkyRendererMixin {
 			if (SeamClient.IRIS && CubeShaderPatch.packInUse() && !CubeSky.hasAtmosphere()) {
 				CubeSky.renderAir(renderPass);
 			}
-			// Draw direct sunlight over the scattered sky, before the planet can eclipse it.
-			CubeSky.renderSun(renderPass, rainBrightness);
-			CubeSky.renderPlanet(renderPass);
+			CubeSky.renderCelestialBodies(renderPass, rainBrightness);
 		}
 	}
 

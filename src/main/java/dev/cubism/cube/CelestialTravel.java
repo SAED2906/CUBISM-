@@ -2,12 +2,17 @@ package dev.cubism.cube;
 
 import java.util.ArrayList;
 import java.util.List;
+import dev.cubism.network.CubeNetworking;
+import dev.cubism.seam.SeamInteraction;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /** Transfers moving entities between inertial space and a body's rotating near-space grid. */
 public final class CelestialTravel {
@@ -43,12 +48,19 @@ public final class CelestialTravel {
 				}
 				continue;
 			}
+			Vec3 shared = home.pose(ticks).toSpace(local);
+			SeamLayout arrival = null;
+			double nearest = Double.POSITIVE_INFINITY;
 			for (SeamLayout grid : home.grids()) {
-				double range = grid.radius + ARRIVAL_ALTITUDE;
-				if (boxLevel(grid.pose(ticks).toLocal(home.pose(ticks).toSpace(local))) <= range) {
-					transfers.add(new Transfer(entity, level, source, grid, local));
-					break;
+				Vec3 destination = grid.pose(ticks).toLocal(shared);
+				double distance = destination.lengthSqr();
+				if (distance < nearest && boxLevel(destination) <= grid.radius + ARRIVAL_ALTITUDE) {
+					arrival = grid;
+					nearest = distance;
 				}
+			}
+			if (arrival != null) {
+				transfers.add(new Transfer(entity, level, source, arrival, local));
 			}
 		}
 		for (Transfer transfer : transfers) {
@@ -60,16 +72,60 @@ public final class CelestialTravel {
 		return Math.max(Math.abs(position.x), Math.max(Math.abs(position.y), Math.abs(position.z)));
 	}
 
+	/** The space chart needs inertial velocity integration as its block grid moves. */
+	public static boolean coasts(Entity entity) {
+		SeamLayout layout = airborneLayout(entity);
+		return layout != null && SeamInteraction.regionFace(layout, entity.getX(), entity.getZ()) == SeamLayout.SPACE;
+	}
+
+	/** Fade air drag over distance, independent of the storage chart used at the current position. */
+	public static double coastingWeight(Entity entity) {
+		SeamLayout layout = airborneLayout(entity);
+		if (layout == null) {
+			return 0.0;
+		}
+		int region = SeamInteraction.regionFace(layout, entity.getX(), entity.getZ());
+		if (region < 0) {
+			return 0.0;
+		}
+		Vec3 center = entity.getBoundingBox().getCenter();
+		Vec3 local = layout.cubeOffset(region, center.x, center.y, center.z);
+		double boxLevel = boxLevel(local);
+		if (HollowTerrain.isHollow(layout)) {
+			double depth = layout.radius - local.length();
+			double chamber = CelestialBody.smoothstep((depth - 18.0) / 20.0);
+			if (chamber > 0.0) {
+				return chamber;
+			}
+		}
+		double dragTop = layout.hasAtmosphere() ? layout.stratosphereTop() + 8.0 : layout.radius + 48.0;
+		return CelestialBody.smoothstep((boxLevel - dragTop + 32.0) / 32.0);
+	}
+
+	private static @Nullable SeamLayout airborneLayout(Entity entity) {
+		if (!(entity instanceof Player player) || player.onGround() || player.isPassenger() || player.isFallFlying()
+			|| player.isInWater() || player.isInLava()) {
+			return null;
+		}
+		SeamLayout layout = SeamLayout.of(entity);
+		return layout != null && layout.hasSpace() ? layout : null;
+	}
+
 	private record Transfer(Entity entity, ServerLevel level, SeamLayout source, SeamLayout target, Vec3 local) {
 		void apply(double ticks) {
 			CelestialPose from = this.source.pose(ticks);
 			CelestialPose to = this.target.pose(ticks);
 			Vec3 position = to.toLocal(from.toSpace(this.local));
-			Vec3 velocity = to.toLocalVelocity(position, from.toSpaceVelocity(this.local, this.entity.getDeltaMovement()));
+			Vec3 movement = this.entity instanceof ServerPlayer player ? player.getKnownMovement() : this.entity.getDeltaMovement();
+			Vec3 velocity = to.toLocalVelocity(position, from.toSpaceVelocity(this.local, movement));
 			Vec3 direction = to.toLocalDirection(from.toSpaceDirection(this.entity.getLookAngle()));
 			float yaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
 			float pitch = (float) Math.toDegrees(Math.asin(Mth.clamp(-direction.y, -1.0, 1.0)));
-			this.entity.teleport(new TeleportTransition(this.level, this.target.spaceStorage(position), velocity, yaw, pitch,
+			Vec3 destination = this.target.spaceStorage(position);
+			if (this.entity instanceof ServerPlayer player && ServerPlayNetworking.canSend(player, CubeNetworking.BodyTransferPayload.TYPE)) {
+				ServerPlayNetworking.send(player, new CubeNetworking.BodyTransferPayload((long) ticks, destination));
+			}
+			this.entity.teleport(new TeleportTransition(this.level, destination, velocity, yaw, pitch,
 				TeleportTransition.PLACE_PORTAL_TICKET));
 		}
 	}

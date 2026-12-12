@@ -1,0 +1,134 @@
+package dev.cubism.cube;
+
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.stream.Stream;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+/** Teleports operators to the terrain grid, independently of the body's current position in space. */
+public final class PlanetTeleport {
+	private static final Identifier EARTH = Identifier.withDefaultNamespace("earth");
+	private static final int[] LANDING_OFFSETS = {0, 4, -4, 8, -8};
+
+	private PlanetTeleport() {}
+
+	public static void register() {
+		CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> dispatcher.register(
+			Commands.literal("planet")
+				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.then(Commands.literal("tp").then(Commands.argument("destination", IdentifierArgument.id())
+					.suggests((context, builder) -> {
+						SeamLayout root = SeamLayout.of(context.getSource().getServer().overworld());
+						return SharedSuggestionProvider.suggest(root == null ? Stream.empty()
+							: Stream.concat(Stream.of("earth"), root.grids().stream().map(PlanetTeleport::commandName)), builder);
+					})
+					.executes(context -> teleport(context.getSource(), IdentifierArgument.getId(context, "destination")))))));
+	}
+
+	private static String commandName(SeamLayout grid) {
+		Identifier id = grid.gridId();
+		return id.getNamespace().equals("cubism") && !id.getPath().equals("earth") ? id.getPath() : id.toString();
+	}
+
+	private static @Nullable SeamLayout body(SeamLayout root, Identifier id) {
+		if (id.equals(EARTH) || id.equals(root.gridId())) {
+			return root;
+		}
+		Identifier cubismId = id.getNamespace().equals(Identifier.DEFAULT_NAMESPACE)
+			? Identifier.fromNamespaceAndPath("cubism", id.getPath()) : id;
+		for (SeamLayout grid : root.grids()) {
+			if (grid.gridId().equals(id)) {
+				return grid;
+			}
+		}
+		return root.grids().stream().filter(grid -> grid.gridId().equals(cubismId)).findFirst().orElse(null);
+	}
+
+	private static int teleport(CommandSourceStack source, Identifier id) throws CommandSyntaxException {
+		ServerPlayer player = source.getPlayerOrException();
+		ServerLevel level = source.getServer().overworld();
+		SeamLayout root = SeamLayout.of(level);
+		if (root == null) {
+			source.sendFailure(Component.literal("Planet teleport is available in a Cubism overworld."));
+			return 0;
+		}
+		SeamLayout destination = body(root, id);
+		if (destination == null) {
+			source.sendFailure(Component.literal("Unknown planet: " + id));
+			return 0;
+		}
+		Vec3 landing = findLanding(level, destination, player);
+		if (landing == null) {
+			source.sendFailure(Component.literal("No clear landing spot near the top-face centre of " + destination.gridId()));
+			return 0;
+		}
+		if (player.teleport(new TeleportTransition(level, landing, Vec3.ZERO, player.getYRot(), 0.0F,
+			TeleportTransition.PLACE_PORTAL_TICKET)) == null) {
+			source.sendFailure(Component.literal("Could not teleport to " + destination.gridId()));
+			return 0;
+		}
+		source.sendSuccess(() -> Component.literal("Arrived on " + (destination == root ? "Earth" : destination.gridId())), false);
+		return 1;
+	}
+
+	static @Nullable Vec3 findLanding(ServerLevel level, SeamLayout grid, ServerPlayer player) {
+		for (int dx : LANDING_OFFSETS) {
+			for (int dz : LANDING_OFFSETS) {
+				Vec3 landing = landingAt(level, grid, player, dx, dz);
+				if (landing != null) {
+					return landing;
+				}
+			}
+		}
+		// A planet's oceans can cover the entire centre. Sample dry ground farther out on the same face.
+		for (int radius = 16; radius <= Math.min(96, grid.radius / 2); radius += 16) {
+			for (int dx = -radius; dx <= radius; dx += radius) {
+				for (int dz = -radius; dz <= radius; dz += radius) {
+					if (dx == 0 && dz == 0) {
+						continue;
+					}
+					Vec3 landing = landingAt(level, grid, player, dx, dz);
+					if (landing != null) {
+						return landing;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	private static @Nullable Vec3 landingAt(ServerLevel level, SeamLayout grid, ServerPlayer player, int dx, int dz) {
+		int x = grid.offsetX(0) + dx;
+		// Explicitly load the chunk before querying the heightmap.
+		level.getChunkAt(new BlockPos(x, grid.surfaceY, dz));
+		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, dz);
+		if (y <= level.getMinY() || y + 2 > level.getMaxY()) {
+			return null;
+		}
+		BlockPos feet = new BlockPos(x, y, dz);
+		BlockPos floor = feet.below();
+		BlockState support = level.getBlockState(floor);
+		Vec3 centre = Vec3.atBottomCenterOf(feet);
+		if (support.getFluidState().isEmpty() && support.isFaceSturdy(level, floor, Direction.UP)
+			&& level.getFluidState(feet).isEmpty() && level.getFluidState(feet.above()).isEmpty()
+			&& level.noCollision(player, player.getDimensions(Pose.STANDING).makeBoundingBox(centre))) {
+			return centre;
+		}
+		return null;
+	}
+}

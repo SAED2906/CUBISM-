@@ -1,0 +1,21 @@
+{
+  "block.cubism.moon_dust": "Moon Dust",
+  "block.cubism.gravity_stone": "Gravity Stone",
+  "block.cubism.fractured_gravity_stone": "Fractured Gravity Stone",
+  "block.cubism.gravity_core": "Gravity Core",
+  "block.cubism.stabilised_gravity_inducer": "Stabilised Gravity Inducer",
+  "itemGroup.cubism.celestial": "Celestial Cubism",
+  "block.cubism.lunar_stone": "Lunar Stone",
+  "block.cubism.lunar_basalt": "Lunar Basalt",
+  "block.cubism.ilmenite_ore": "Ilmenite Ore",
+  "block.cubism.lunar_bricks": "Lunar Bricks",
+  "block.cubism.titanium_block": "Titanium Block",
+  "block.cubism.martian_sand": "Martian Sand",
+  "block.cubism.martian_sandstone": "Martian Sandstone",
+  "block.cubism.martian_stone": "Martian Stone",
+  "block.cubism.martian_basalt": "Martian Basalt",
+  "block.cubism.hematite_ore": "Hematite Ore",
+  "item.cubism.raw_ilmenite": "Raw Ilmenite",
+  "item.cubism.raw_hematite": "Raw Hematite",
+  "item.cubism.titanium_ingot": "Titanium Ingot"
+}

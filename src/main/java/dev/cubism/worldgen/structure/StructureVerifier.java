@@ -6,13 +6,15 @@ import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.server.packs.PackType;
+import net.minecraft.server.WorldLoader;
+import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.repository.ServerPacksSource;
-import net.minecraft.server.packs.resources.FallbackResourceManager;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
@@ -24,10 +26,7 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.storage.LevelStorageSource;
-import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.SeamLayout;
-import dev.cubism.mixin.worldgen.RandomStateAccessor;
-import dev.cubism.worldgen.CubeDensityFunctions;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.SeamRandomState;
 import org.slf4j.Logger;
@@ -62,29 +61,28 @@ public final class StructureVerifier {
 		RegistryAccess registries, Holder<NoiseGeneratorSettings> settings, HolderGetter<NormalNoise> noises, MultiNoiseBiomeSource biomes,
 		HolderLookup<StructureSet> sets, CubeSettings cube, long seed, StructureTemplateManager templates, LevelHeightAccessor heights
 	) {
-		this.layout = new SeamLayout(cube.diameterChunks());
+		this.layout = SeamLayout.of(cube);
 		this.registries = registries;
 		this.templates = templates;
 		this.heights = heights;
 		// The generator is new because it keeps the sea level of the first layout that it sees.
 		this.generator = new NoiseBasedChunkGenerator(biomes, settings);
-		CubePlanetMath.setEdgeRounding(cube.edgeRounding());
 		RandomState random = RandomState.create(noises, seed, settings.value());
-		((SeamRandomState) (Object) random).cubism$enableSeams(this.layout);
-		if (cube.shiftsClimate()) {
-			RandomStateAccessor router = (RandomStateAccessor) (Object) random;
-			router.cubism$setRouter(CubeDensityFunctions.withClimateShift(router.cubism$getRouter(), cube.temperature(), cube.humidity()));
-		}
+		SeamRandomState.setUp(random, cube, this.layout, settings.value(), biomes);
 		this.state = ChunkGeneratorStructureState.createForNormal(random, seed, ChunkPos.ZERO, biomes, sets);
 		StructureMargins.register(this.state, this.layout);
 	}
 
-	/** Templates from the vanilla data pack, for the structures that read them. */
-	public static StructureTemplateManager templates(RegistryAccess registries) throws IOException {
+	/**
+	 * Templates from the data packs of the new world, for the structures that read them. A template that is not found
+	 * loads as empty, and the jigsaw structures of mods can then grow without end (#55).
+	 */
+	public static StructureTemplateManager templates(RegistryAccess registries, WorldDataConfiguration packs) throws IOException {
 		Path directory = Files.createTempDirectory("cubism-verify");
 		try (LevelStorageSource.LevelStorageAccess access = LevelStorageSource.createDefault(directory).createAccess("verify")) {
-			FallbackResourceManager data = new FallbackResourceManager(PackType.SERVER_DATA, "minecraft");
-			data.push(ServerPacksSource.createVanillaPackSource().fullResources());
+			// The repository of a world, as the server makes it. Fabric adds the data packs of mods only to this kind.
+			PackRepository repository = ServerPacksSource.createPackRepository(access);
+			ResourceManager data = new WorldLoader.PackConfig(repository, packs, false, false).createResourceManager().getSecond();
 			return new StructureTemplateManager(
 				data,
 				access, DataFixers.getDataFixer(), registries.lookupOrThrow(Registries.BLOCK)

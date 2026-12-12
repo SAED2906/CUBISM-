@@ -4,6 +4,7 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import dev.cubism.client.SeamClient;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.client.compat.sodium.SeamFaces;
 import net.caffeinemc.mods.sodium.client.SodiumClientMod;
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
@@ -77,6 +78,11 @@ public abstract class SodiumWorldRendererMixin {
 		SeamFaces.destroyAllBut(this.renderSectionManager);
 	}
 
+	@Inject(method = "deleteRendererState", at = @At("RETURN"))
+	private void cubism$deleteStaging(CallbackInfo ci) {
+		SeamFaces.deleteStagingBuffer();
+	}
+
 	@Inject(method = "processChunkEvents", at = @At("HEAD"), cancellable = true)
 	private void cubism$routeChunkEvents(CallbackInfo ci) {
 		if (!SeamFaces.active()) {
@@ -129,10 +135,19 @@ public abstract class SodiumWorldRendererMixin {
 		}
 	}
 
+	/** The other faces draw their water before the camera face, which is nearest, so that its water does not hide theirs. */
+	@Inject(method = "drawChunkLayer", at = @At("HEAD"))
+	private void cubism$drawFacesWater(RenderPass pass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, double x, double y, double z,
+		GpuSampler sampler, @Nullable OitStage stage, CallbackInfo ci) {
+		if (SeamFaces.active() && group == ChunkSectionLayerGroup.TRANSLUCENT) {
+			SeamFaces.draw(pass, group, matrices, sampler, stage, this.lastFogParameters, this.useTranslucencySorting);
+		}
+	}
+
 	@Inject(method = "drawChunkLayer", at = @At("TAIL"))
 	private void cubism$drawFaces(RenderPass pass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices, double x, double y, double z,
 		GpuSampler sampler, @Nullable OitStage stage, CallbackInfo ci) {
-		if (SeamFaces.active()) {
+		if (SeamFaces.active() && group != ChunkSectionLayerGroup.TRANSLUCENT) {
 			SeamFaces.draw(pass, group, matrices, sampler, stage, this.lastFogParameters, this.useTranslucencySorting);
 		}
 	}
@@ -151,10 +166,19 @@ public abstract class SodiumWorldRendererMixin {
 		}
 	}
 
+	/**
+	 * Sodium replaces the block change of vanilla with its own, which comes here and not through setSectionDirty. The
+	 * sections across the seam are marked here too, or a block broken at the diagonal left the blocks of the next face
+	 * without the sides that it uncovered, and the terrain behind them showed through.
+	 */
 	@Inject(method = "scheduleRebuildForChunk", at = @At("HEAD"), cancellable = true)
 	private void cubism$routeRebuild(int x, int y, int z, boolean playerChanged, CallbackInfo ci) {
+		SeamRenderer.markAcrossSeamDirty(x, y, z, playerChanged);
 		if (SeamFaces.active()) {
-			SeamFaces.manager(SeamFaces.faceOfChunk(x)).scheduleRebuild(x, y, z, playerChanged);
+			RenderSectionManager manager = SeamFaces.existing(SeamFaces.faceOfChunk(x));
+			if (manager != null) {
+				manager.scheduleRebuild(x, y, z, playerChanged);
+			}
 			ci.cancel();
 		}
 	}

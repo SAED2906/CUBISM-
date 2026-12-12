@@ -4,10 +4,24 @@ import dev.cubism.cube.CelestialExtension;
 import dev.cubism.cube.CelestialPose;
 import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.MoonOrbit;
+import dev.cubism.cube.PlanetTeleport;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.SolarPrimary;
+import dev.cubism.end.EndPlanet;
+import dev.cubism.worldgen.MoonDust;
+import dev.cubism.gravity.GravityStone;
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.phys.Vec3;
 
 public final class CubismExtended implements CelestialExtension, ModInitializer {
@@ -18,12 +32,34 @@ public final class CubismExtended implements CelestialExtension, ModInitializer 
 
 	@Override
 	public void onInitialize() {
+		var dust = MoonDust.register();
+		var gravityStone = GravityStone.register();
+		var materials = PlanetMaterials.register();
+		Registry.register(BuiltInRegistries.BIOME_SOURCE, Identifier.fromNamespaceAndPath("cubism", "lunar_surface"), LunarBiomeSource.CODEC);
+		Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, Identifier.fromNamespaceAndPath("cubism", "celestial"),
+			FabricCreativeModeTab.builder().title(Component.translatable("itemGroup.cubism.celestial"))
+				.icon(() -> new ItemStack(dust)).displayItems((parameters, output) -> {
+					output.accept(dust);
+					materials.forEach(output::accept);
+					gravityStone.forEach(output::accept);
+				}).build());
 		MoonOrbit.register();
+		PlanetTeleport.register();
+		EndPlanet.register();
 	}
 
 	@Override
 	public List<CelestialWorlds.Definition> companions() {
 		return List.of(MOON);
+	}
+
+	@Override
+	public BiomeSource companionBiomes(SeamLayout grid, HolderLookup.Provider registries) {
+		var biomes = registries.lookupOrThrow(Registries.BIOME);
+		var highlands = biomes.getOrThrow(MOON.biome());
+		var maria = biomes.getOrThrow(ResourceKey.create(Registries.BIOME,
+			Identifier.fromNamespaceAndPath("cubism", "lunar_maria")));
+		return new LunarBiomeSource(highlands, maria, grid.offsetX(0), grid.spacing, grid.radius);
 	}
 
 	@Override

@@ -1,10 +1,14 @@
 package dev.cubism.client;
 
 import dev.cubism.client.compat.BarrelRoll;
+import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.CelestialPose;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.gravity.GravityEntityAccess;
 import dev.cubism.gravity.GravityLock;
+import dev.cubism.gravity.HollowGravity;
+import dev.cubism.cube.HollowTerrain;
 import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamInteraction;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -56,13 +60,16 @@ public final class CubeFlight {
 	private static final Quaternionf physicsFrame = new Quaternionf();
 	private static float worldYRot;
 	private static float worldXRot;
-	/**
-	 * The view frame of the local player in the space region, carried from tick to tick by the shortest turn of its up.
-	 * Space is stored in the frame of the UP face, and a frame made from that up alone spun about its up directly
-	 * under the DOWN face, where the turn to the up is half a turn about no clear axis.
-	 */
-	private static final Quaternionf spaceFrame = new Quaternionf();
-	private static boolean hasSpaceFrame;
+	/** The managed gravity orientation at the current and previous tick, in the current storage chart. */
+	private static final Quaternionf orientation = new Quaternionf();
+	private static final Quaternionf orientationO = new Quaternionf();
+	private static float spaceGravityAuthority;
+	private static boolean spaceView;
+	private static boolean gravityView;
+	private static @Nullable LocalPlayer lastGravityPlayer;
+	private static int lastRegion = -1;
+	private static @Nullable SeamLayout lastGrid;
+	private static final Quaternionf lastView = new Quaternionf();
 	/** The last ticks before a crossing and the ticks after it, for the load trace. */
 	private static final ArrayDeque<String> RECENT_TICKS = new ArrayDeque<>();
 	private static int traceTicksLeft;
@@ -135,7 +142,8 @@ public final class CubeFlight {
 		lockWeightO = lockWeight;
 		SeamLayout tickLayout = SeamLayout.of(player);
 		boolean wide = tickLayout != null && player.getAbilities().flying && !player.isFallFlying() && !player.isPassenger();
-		wideWeight = Mth.clamp(wideWeight + (wide ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
+		// The space frame is independent of flight radius. Set the surface weight before descent starts.
+		wideWeight = spaceView ? (wide ? 1.0F : 0.0F) : Mth.clamp(wideWeight + (wide ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		boolean held = tickLayout != null && GravityLock.locked(player);
 		lockWeight = Mth.clamp(lockWeight + (held ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
 		if (held) {
@@ -144,14 +152,10 @@ public final class CubeFlight {
 		}
 		boolean flies = SeamLayout.of(player) != null && SeamCrossing.flies(player);
 		weight = Mth.clamp(weight + (flies ? 1.0F : -1.0F) / EASE_TICKS, 0.0F, 1.0F);
-		float startYRot = player.getYRot();
-		float startXRot = player.getXRot();
 		if (flies || !player.isPassenger() && !player.isSpectator() || SeamCrossing.ridden(player.getRootVehicle()) == player) {
 			cross(player, flies);
 		}
-		float crossYRot = player.getYRot();
-		float crossXRot = player.getXRot();
-		tickSpaceFrame(player);
+		tickGravityFrame(player, held);
 		tickViewY(player, flies);
 		carryLook(player);
 		traceTick(player);
@@ -220,17 +224,22 @@ public final class CubeFlight {
 		// A world that was just joined or a teleport keeps no screen up from before: it would stay in the frame of the old
 		// place, tilted wrong, until the look changed.
 		Vec3 position = player.position();
-		boolean placed = lastFace < 0 || teleported(layout, lastFace, face, position);
+		boolean placed = lastFace < 0 || !gravityView && teleported(layout, lastFace, face, position);
 		lastPosition = position;
 		if (placed) {
 			screenUpState = ScreenUp.NONE;
 		}
 		syncScreenUp(player, view);
-		if (placed) {
+		if (placed && !gravityView) {
 			upright(screenUp, syncedLook, view);
 			lastUp.set(up);
 		}
 		screenUpO.set(screenUp);
+		// Keep the look pointed where the player aimed while the feet turn with gravity.
+		if (gravityView) {
+			SpaceGravityFrame.alignScreenUp(screenUp, syncedLook, up);
+			return;
+		}
 		// The tilt ended and the yaw took the screen heading. The last step of the tilt is a fraction of a degree, but
 		// carried after that it moved a yaw close to straight down by 20 degrees, and the screen rolled with it.
 		if (placed || tiltEnds) {
@@ -323,7 +332,7 @@ public final class CubeFlight {
 	 * change of the look from elsewhere, such as vanilla or the server, carries it along by the shortest turn.
 	 */
 	private static void syncScreenUp(LocalPlayer player, Quaternionf view) {
-		boolean identity = isIdentity(view);
+		boolean identity = !gravityView && isIdentity(view);
 		if (identity && screenUpState == ScreenUp.TILTED) {
 			yawToScreenHeading(player);
 		}
@@ -333,7 +342,9 @@ public final class CubeFlight {
 			screenUpO.set(faceScreenUp(player.yRotO, player.xRotO));
 		} else if (!look.equals(syncedLook, 1.0E-6F)) {
 			new Quaternionf().rotationTo(syncedLook, look).transform(screenUp);
-			upright(screenUp, look, view);
+			if (!gravityView) {
+				upright(screenUp, look, view);
+			}
 		}
 		syncedLook.set(look);
 		screenUpState = identity ? ScreenUp.FLAT : ScreenUp.TILTED;
@@ -356,7 +367,13 @@ public final class CubeFlight {
 	/** The direction the screen faces level in the view frame, from the look and the screen up. */
 	private static Vector3f heading(Vector3f look, Quaternionf view) {
 		Vector3f viewUp = view.transform(new Vector3f(0.0F, 1.0F, 0.0F));
-		return new Vector3f(look).mul(screenUp.dot(viewUp)).fma(-look.dot(viewUp), screenUp).normalize();
+		float vertical = look.dot(viewUp);
+		Vector3f forward = new Vector3f(look).mul(screenUp.dot(viewUp)).fma(-vertical, screenUp);
+		if (forward.lengthSquared() < 1.0E-6F) {
+			// During a reversal the screen can be rolling toward up with both look and screen-up level in the frame.
+			forward.set(look).fma(-vertical, viewUp);
+		}
+		return forward.normalize();
 	}
 
 	/** The up of the screen of the local player for the camera, in the face frame. */
@@ -474,12 +491,15 @@ public final class CubeFlight {
 	/** The rotation from the air frame into the face frame of the region the entity is in. Identity for other entities. */
 	public static Quaternionf frame(Entity entity, float partialTicks) {
 		SeamLayout layout = SeamLayout.of(entity);
+		if (entity == lastGravityPlayer && gravityView && layout == lastGrid) {
+			return gravityFrame(partialTicks);
+		}
 		float t = Mth.lerp(partialTicks, weightO, weight);
 		if (layout == null || !(entity instanceof LocalPlayer) || t <= 0.0F) {
 			return new Quaternionf();
 		}
 		Vec3 center = entity.getPosition(partialTicks).add(0.0, entity.getBbHeight() / 2.0, 0.0);
-		return withLock(layout, entity, partialTicks, () -> frameAt(layout, center, t, radiusAt(layout, center, layout.gravity.turnRadius(), partialTicks), true));
+		return withLock(layout, entity, partialTicks, () -> frameAt(layout, center, t, radiusAt(layout, center, layout.gravity.turnRadius(), partialTicks)));
 	}
 
 	/**
@@ -515,51 +535,130 @@ public final class CubeFlight {
 		return t >= 1.0F ? held : free.get().slerp(held, t * t * (3.0F - 2.0F * t));
 	}
 
-	/** The air frame at a body center for a radius of the turn over an edge, eased in by a weight. */
-	private static Quaternionf frameAt(SeamLayout layout, Vec3 center, float t, double radius, boolean local) {
-		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, radius, Minecraft.getInstance().level.getGameTime());
+	/** The ordinary surface frame at a body center, eased in by a weight. */
+	private static Quaternionf frameAt(SeamLayout layout, Vec3 center, float t, double radius) {
 		if (t <= 0.0F) {
 			return new Quaternionf();
 		}
-		boolean inSpace = local && hasSpaceFrame && SeamInteraction.regionFace(layout, center.x, center.z) == SeamLayout.SPACE;
-		if (gravity == null) {
-			// With negligible net gravity there is no preferred up. Keep the last space orientation.
-			return inSpace ? new Quaternionf().slerp(spaceFrame, t * t * (3.0F - 2.0F * t)) : new Quaternionf();
+		Quaternionf full = new Quaternionf();
+		var level = Minecraft.getInstance().level;
+		Vec3 pull = layout.gravity.pullAt(center.x, center.y, center.z, radius, level.getGameTime());
+		if (pull != null && pull.lengthSqr() > 1.0E-6) {
+			full.rotationTo(0.0F, 1.0F, 0.0F, (float) -pull.x, (float) -pull.y, (float) -pull.z);
 		}
-		Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z);
-		Quaternionf full = inSpace
-			? new Quaternionf().rotationTo(spaceFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), up).mul(spaceFrame)
-			: new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), up);
 		return new Quaternionf().slerp(full, t * t * (3.0F - 2.0F * t));
 	}
 
-	/**
-	 * Carries {@link #spaceFrame} to the up at the player. It starts upright in the storage frame, or turned half a turn
-	 * when the up points down there, so the first turn is never more than a quarter turn.
-	 */
-	private static void tickSpaceFrame(LocalPlayer player) {
-		SeamLayout layout = SeamLayout.of(player);
-		Vec3 center = player.position().add(0.0, player.getBbHeight() / 2.0, 0.0);
-		if (layout == null || SeamInteraction.regionFace(layout, center.x, center.z) != SeamLayout.SPACE) {
-			hasSpaceFrame = false;
-			return;
-		}
-		Vec3 gravity = layout.gravity.pullAt(center.x, center.y, center.z, layout.gravity.turnRadius(), player.level().getGameTime());
-		if (gravity == null) {
-			return;
-		}
-		Vector3f up = new Vector3f((float) -gravity.x, (float) -gravity.y, (float) -gravity.z).normalize();
-		if (!hasSpaceFrame) {
-			spaceFrame.identity();
-			if (up.y < 0.0F) {
-				spaceFrame.rotationX((float) Math.PI);
-			}
-			hasSpaceFrame = true;
-		}
-		spaceFrame.premul(new Quaternionf().rotationTo(spaceFrame.transform(new Vector3f(0.0F, 1.0F, 0.0F)), up)).normalize();
+	private static Quaternionf gravityFrame(float partialTicks) {
+		return new Quaternionf(orientationO).slerp(orientation, partialTicks);
 	}
 
-	private static boolean isIdentity(Quaternionf q) {
+	/** Carries the same orientation across storage charts and advances it once per tick. */
+	private static void tickGravityFrame(LocalPlayer player, boolean held) {
+		SeamLayout layout = SeamLayout.of(player);
+		Vec3 center = player.getBoundingBox().getCenter();
+		int region = layout == null ? -1 : layout.regionAt(Mth.floor(center.x), Mth.floor(center.z));
+		boolean sameGrid = player == lastGravityPlayer && layout == lastGrid && lastRegion >= 0;
+		boolean allowed = region >= 0 && !player.isPassenger() && !BarrelRoll.rolling(player);
+		boolean inSpace = allowed && region == SeamLayout.SPACE && !held;
+		Vec3 pull = allowed && !held ? SeamCrossing.spacePull(layout, player) : null;
+		boolean free = inSpace || pull != null;
+		boolean wasManaged = sameGrid && gravityView;
+		spaceView = inSpace;
+		gravityView = free || allowed && wasManaged;
+		lastGravityPlayer = player;
+
+		if (gravityView) {
+			if (!wasManaged) {
+				orientation.set(sameGrid ? lastView : new Quaternionf());
+			}
+			if (sameGrid && lastRegion != region) {
+				orientation.premul(SeamRenderer.motionRotation(layout.motion(lastRegion, region)));
+			}
+			orientationO.set(orientation);
+			if (free) {
+				spaceGravityAuthority = pull == null ? 0.0F : SpaceGravityFrame.authority(pull);
+				if (pull != null) {
+					SpaceGravityFrame.align(orientation, pull, spaceGravityAuthority);
+				}
+			} else {
+				Quaternionf target = withLock(layout, player, 1.0F, () -> freeViewFrame(layout, player, 1.0F));
+				boolean settled = SpaceGravityFrame.approach(orientation, target);
+				// Keep both interpolated frames and the carried roll through the final tick.
+				if (settled && SpaceGravityFrame.sameRotation(orientationO, target)
+					&& SpaceGravityFrame.screenSettled(screenUp, look(player.getYRot(), player.getXRot()),
+						target.transform(new Vector3f(0.0F, 1.0F, 0.0F)))) {
+					gravityView = false;
+				}
+			}
+		}
+		lastGrid = layout;
+		lastRegion = region;
+		lastView.set(viewFrame(player, 1.0F));
+	}
+
+	/** Rebases the local view and velocity before the first frame in the new storage region. */
+	public static void carrySpaceHandoff(LocalPlayer player, CelestialPose from, CelestialPose to, Vec3 oldLocal,
+		Vec3 newLocal, Vec3 velocity, Quaternionf oldView, float oldYaw, float oldPitch) {
+		Quaternionf rotation = new Quaternionf().setFromNormalized(to.localFrom(from)).normalize();
+		orientation.set(oldView).premul(rotation);
+		orientationO.set(orientation);
+		lastView.set(orientation);
+		spaceView = true;
+		gravityView = true;
+		lastGravityPlayer = player;
+		lastGrid = SeamLayout.of(player);
+		lastRegion = SeamLayout.SPACE;
+		lastUpFace = SeamLayout.SPACE;
+		viewFace = SeamLayout.SPACE;
+		viewOffset = Vec3.ZERO;
+		viewOffsetO = Vec3.ZERO;
+		lastPosition = player.position();
+		orientation.transform(lastUp.set(0.0F, 1.0F, 0.0F));
+
+		Vector3f look = rotation.transform(look(oldYaw, oldPitch));
+		float yaw = yaw(look, player.getYRot());
+		float pitch = pitch(look);
+		player.setYRot(yaw);
+		player.setXRot(pitch);
+		player.setOldPosAndRot(player.position(), yaw, pitch);
+		player.yBob = player.yBobO = yaw;
+		player.xBob = player.xBobO = pitch;
+		player.yHeadRot = player.yHeadRotO = yaw;
+		player.yBodyRot = player.yBodyRotO = yaw;
+		syncedLook.set(look);
+		rotation.transform(screenUp);
+		screenUp.fma(-screenUp.dot(look), look);
+		if (screenUp.lengthSquared() < 1.0E-6F || screenUpState == ScreenUp.NONE) {
+			rotation.transform(faceScreenUp(oldYaw, oldPitch), screenUp);
+		}
+		screenUp.normalize();
+		screenUpO.set(screenUp);
+		screenUpState = ScreenUp.TILTED;
+		player.setDeltaMovement(to.toLocalVelocity(newLocal, from.toSpaceVelocity(oldLocal, velocity)));
+	}
+
+	/** Minimum duration for a smoothstep turn with the same peak speed as gravity alignment in space. */
+	public static float spaceTurnTicks(float radians) {
+		return 1.5F * radians / SpaceGravityFrame.MAX_RADIANS_PER_TICK;
+	}
+
+	/** Managed frames already carry the camera's orientation through chart changes. */
+	public static boolean carriesGravityView(Entity entity) {
+		return entity == lastGravityPlayer && gravityView && SeamLayout.of(entity) == lastGrid;
+	}
+
+	static void clearGravityView() {
+		lastGravityPlayer = null;
+		lastGrid = null;
+		lastRegion = -1;
+		lastUpFace = -1;
+		gravityView = false;
+		spaceView = false;
+		screenUpState = ScreenUp.NONE;
+	}
+
+	public static boolean isIdentity(Quaternionf q) {
 		return Math.abs(q.x) < 1.0E-6F && Math.abs(q.y) < 1.0E-6F && Math.abs(q.z) < 1.0E-6F;
 	}
 
@@ -569,13 +668,41 @@ public final class CubeFlight {
 		return new Vector3f((float) look.x, (float) look.y, (float) look.z);
 	}
 
-	/** Yaw of a unit direction, in degrees, near a yaw it continues from. */
+	/**
+	 * Yaw of a unit direction, in degrees, near a yaw it continues from. A look straight down or up keeps the yaw it
+	 * continues from: vanilla stops the pitch at exactly 90 degrees, where the look of a yaw has a level part of about
+	 * 1E-4 that can point back, and the yaw read from it turned the screen half a turn.
+	 */
 	private static float yaw(Vector3f look, float near) {
+		if (look.x * look.x + look.z * look.z < 1.0E-6F) {
+			return near;
+		}
 		return near + Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-look.x, look.z)) - near);
 	}
 
 	private static float pitch(Vector3f look) {
 		return (float) Math.toDegrees(Math.asin(Mth.clamp(-look.y, -1.0F, 1.0F)));
+	}
+
+	private static float pitchFromUp(Vector3f look, Vector3f up) {
+		return (float) Math.toDegrees(Math.asin(Mth.clamp(-look.dot(up), -1.0F, 1.0F)));
+	}
+
+	/**
+	 * A living mount turns into the view frame of its rider about its own feet, as a player on the ground does, and the
+	 * saddle moves with it. Vanilla draws the rider at the saddle of the upright mount. Null when nothing turns.
+	 */
+	public static @Nullable Vec3 seatShift(LocalPlayer player, float partialTicks) {
+		if (!(player.getVehicle() instanceof LivingEntity mount)) {
+			return null;
+		}
+		Quaternionf frame = viewFrame(player, partialTicks);
+		if (isIdentity(frame)) {
+			return null;
+		}
+		Vec3 seat = player.getPosition(partialTicks).subtract(mount.getPosition(partialTicks));
+		Vector3f turned = frame.transform(new Vector3f((float) seat.x, (float) seat.y, (float) seat.z));
+		return new Vec3(turned.x - seat.x, turned.y - seat.y, turned.z - seat.z);
 	}
 
 	/** Yaw and pitch in a frame for a look of yaw and pitch in the face frame. */
@@ -597,6 +724,21 @@ public final class CubeFlight {
 		if (layout == null || entity instanceof LocalPlayer && BarrelRoll.rolling(entity)) {
 			return new Quaternionf();
 		}
+		if (entity == lastGravityPlayer && gravityView && layout == lastGrid) {
+			return gravityFrame(partialTicks);
+		}
+		if (!(entity instanceof LocalPlayer) && HollowTerrain.hasMass(layout) && !GravityLock.locked(entity)) {
+			Vec3 center = entity.getPosition(partialTicks).add(0.0, entity.getBbHeight() / 2.0, 0.0);
+			int region = SeamInteraction.regionFace(layout, center.x, center.z);
+			Vec3 pull = HollowGravity.inStorage(entity.level(), layout, region, center, entity.level().getGameTime());
+			float authority = SpaceGravityFrame.authority(pull);
+			if (authority > 0.0F) {
+				Vec3 down = pull.normalize();
+				return new Quaternionf().slerp(new Quaternionf().rotationTo(0.0F, 1.0F, 0.0F,
+					(float) -down.x, (float) -down.y, (float) -down.z), authority);
+			}
+			return new Quaternionf();
+		}
 		return withLock(layout, entity, partialTicks, () -> freeViewFrame(layout, entity, partialTicks));
 	}
 
@@ -604,12 +746,12 @@ public final class CubeFlight {
 		Vec3 center = entity.getPosition(partialTicks).add(0.0, entity.getBbHeight() / 2.0, 0.0);
 		double base = layout.gravity.turnRadius();
 		if (!(entity instanceof LocalPlayer)) {
-			return frameAt(layout, center, 1.0F, base, false);
+			return frameAt(layout, center, 1.0F, base);
 		}
 		// With the tilt off the view on the ground turns only over the last blocks before the diagonal, so it does not
 		// snap at the crossing.
 		boolean tilt = ClientConfig.edgeCameraTilt();
-		Quaternionf ground = frameAt(layout, center.add(viewOffsetO.lerp(viewOffset, partialTicks)), 1.0F, tilt ? base : TILT_OFF_RADIUS, true);
+		Quaternionf ground = frameAt(layout, center.add(viewOffsetO.lerp(viewOffset, partialTicks)), 1.0F, tilt ? base : TILT_OFF_RADIUS);
 		float wide = Mth.lerp(partialTicks, wideWeightO, wideWeight);
 		float blend = tilt ? wide : flightWeight(partialTicks);
 		if (blend <= 0.0F) {
@@ -617,7 +759,7 @@ public final class CubeFlight {
 		}
 		// The frames blend, not the radius and the point: those two moved the tilt at different rates, and a take-off
 		// whose tilt began and ended the same still swung between.
-		Quaternionf air = frameAt(layout, center, 1.0F, wide > 0.0F ? flightRadiusAt(layout, center, base) : base, true);
+		Quaternionf air = frameAt(layout, center, 1.0F, wide > 0.0F ? flightRadiusAt(layout, center, base) : base);
 		return ground.slerp(air, blend * blend * (3.0F - 2.0F * blend));
 	}
 
@@ -646,7 +788,8 @@ public final class CubeFlight {
 	 */
 	public static boolean turn(LocalPlayer player, double xo, double yo) {
 		Quaternionf frame = viewFrame(player, 1.0F);
-		if (isIdentity(frame)) {
+		// In space the frame can be the storage frame, where vanilla would clamp the pitch.
+		if (isIdentity(frame) && !gravityView) {
 			return false;
 		}
 		// The mouse handler turns the player every frame, also by nothing. The look through the frame and back changes
@@ -659,17 +802,31 @@ public final class CubeFlight {
 		syncScreenUp(player, frame);
 		Vector3f look = look(player.getYRot(), player.getXRot());
 		Vector3f up = frame.transform(new Vector3f(0.0F, 1.0F, 0.0F));
-		// The pitch from the look and the screen up, which goes past 90 where the look went over straight down.
-		float pitch = (float) Math.toDegrees(Math.atan2(-look.dot(up), screenUp.dot(up)));
-		float change = Mth.clamp(pitch + pitchChange, -MAX_PITCH, MAX_PITCH) - pitch;
+		// The visual roll can lag behind the gravity up during a reversal. A lagging screen-up must not
+		// turn a tiny mouse input into a large forced correction from a pitch outside the clamp.
+		float pitch = gravityView ? pitchFromUp(look, up)
+			: (float) Math.toDegrees(Math.atan2(-look.dot(up), screenUp.dot(up)));
+		float basePitch = gravityView ? Mth.clamp(pitch, -MAX_PITCH, MAX_PITCH) : pitch;
+		float change = Mth.clamp(basePitch + pitchChange, -MAX_PITCH, MAX_PITCH) - basePitch;
+		// With weak gravity the pitch can carry the frame over with the look.
+		float over = spaceView
+			? (pitchChange - change) * (1.0F - spaceGravityAuthority)
+			: 0.0F;
+		change += over;
 		// Down about the right of the screen, then right about the up of the frame. Both keep the screen upright. The
 		// last look turns the same way, as vanilla adds the change to both.
+		Vector3f right = new Vector3f(screenUp).cross(look).normalize();
 		Quaternionf turn = new Quaternionf().rotationAxis(-yawChange * Mth.DEG_TO_RAD, up)
-			.mul(new Quaternionf().rotationAxis(change * Mth.DEG_TO_RAD, new Vector3f(screenUp).cross(look).normalize()));
+			.mul(new Quaternionf().rotationAxis(change * Mth.DEG_TO_RAD, right));
 		Vector3f turned = turn.transform(new Vector3f(look));
 		Vector3f oldLook = turn.transform(look(player.yRotO, player.xRotO));
 		turn.transform(screenUp);
 		turn.transform(screenUpO);
+		if (over != 0.0F) {
+			Quaternionf roll = new Quaternionf().rotationAxis(over * Mth.DEG_TO_RAD, right);
+			orientation.premul(roll);
+			orientationO.premul(roll);
+		}
 		float newYRot = yaw(turned, player.getYRot());
 		float newXRot = pitch(turned);
 		// The hand sways by the turn the screen shows, as in vanilla, and not by the larger turn of the yaw near straight down.
@@ -821,7 +978,7 @@ public final class CubeFlight {
 		Entity body = player.isPassenger() ? player.getRootVehicle() : player;
 		Vec3 center = body.getBoundingBox().getCenter();
 		int region = SeamInteraction.regionFace(layout, center.x, center.z);
-		int forced = GravityLock.forcedFace(player);
+		int forced = SeamCrossing.gravityFace(layout, player);
 		int toFace = layout.spaceHandoff(region, center.x, center.y, center.z, GravityLock.lockFace(layout, player), 0.0);
 		if (toFace < 0) {
 			if (region == SeamLayout.SPACE) {
@@ -838,6 +995,11 @@ public final class CubeFlight {
 		if (forced < 0 && !flies && toFace != SeamLayout.SPACE && region != SeamLayout.SPACE
 			&& layout.crossingFace(center.x, center.y, center.z, SeamCrossing.FORCED_MARGIN) < 0
 			&& !SeamCrossing.landsOn(player.level(), body, SeamCrossing.turned(layout, body, toFace).position())) {
+			return;
+		}
+		if (toFace != SeamLayout.SPACE && region != SeamLayout.SPACE && forced >= 0
+			&& SeamCrossing.keepsHollowFrame(layout, player) && !GravityLock.locked(player)
+			&& !SpaceGravityFrame.prefersFace(viewFrame(player, 1.0F), layout.motion(region, toFace))) {
 			return;
 		}
 		if (toFace == SeamLayout.SPACE) {

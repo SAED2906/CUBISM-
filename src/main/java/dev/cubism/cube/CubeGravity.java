@@ -1,5 +1,7 @@
 package dev.cubism.cube;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -9,15 +11,33 @@ import org.jspecify.annotations.Nullable;
  * rounded edges. Above the storage top it blends into the radial field of the solar system.
  */
 public final class CubeGravity {
+	private static final double SURFACE_FIELD_BLEND = 8.0;
+	private static final double BOX_DIAGONAL = Math.sqrt(3.0);
+
 	private final SeamLayout layout;
 	private final SolarSystem solarSystem;
 	private volatile @Nullable TimedSystem recentSystem;
+	private volatile @Nullable FieldSnapshot recentField;
+
+	private record FieldSnapshot(CelestialPose rootPose, List<Source> sources) {}
+
+	private record Source(@Nullable CubeGravity gravity, CelestialPose pose, CelestialBody body) {
+		Vec3 pull(Vec3 position) {
+			Vec3 delta = position.subtract(body.center());
+			if (delta.lengthSqr() >= body.fadeEnd() * body.fadeEnd()) {
+				return Vec3.ZERO;
+			}
+			// The rounded box matters only near the body. The outer field needs no rotation.
+			if (gravity == null || boxLevel(delta) >= gravity.radialTransitionEnd() * BOX_DIAGONAL) {
+				return body.radialPull(position);
+			}
+			return pose.toSpaceDirection(gravity.homePull(pose.toLocalDirection(delta)));
+		}
+	}
+
+	public record Contribution(CelestialBody body, Vec3 pull, double distance) {}
 
 	private record TimedSystem(double ticks, double solarTicks, MoonOrbit.Clock clock, SolarSystem system) {}
-
-	CubeGravity(SeamLayout layout) {
-		this(layout, SolarSystem.forLayout(layout));
-	}
 
 	CubeGravity(SeamLayout layout, SolarSystem solarSystem) {
 		this.layout = layout;
@@ -50,6 +70,12 @@ public final class CubeGravity {
 
 	/** How much wider the turn of the pull gets for each block of height over the ground, for creative and spectator flight. */
 	private static final double FLIGHT_RADIUS_RATE = 0.5;
+	private static final double EXOSPHERE_CORNER_GAP = 20.0;
+
+	/** The camera's free-look boundary beyond the corners of the storage top. */
+	public double exosphereRadius() {
+		return Math.sqrt(3.0) * this.layout.stratosphereTop() + EXOSPHERE_CORNER_GAP;
+	}
 
 	/**
 	 * The radius of the turn of the pull for creative and spectator flight at a level (the box norm of the position,
@@ -115,15 +141,61 @@ public final class CubeGravity {
 		return levelNormal(cx - Math.clamp(cx, -core, core), cy - Math.clamp(cy, -core, core), cz - Math.clamp(cz, -core, core));
 	}
 
-	/** The acceleration at a position in the shared space frame, in units of normal Minecraft gravity. */
 	public Vec3 spacePull(Vec3 position) {
-		return this.spacePull(position, this.turnRadius(), 0.0);
+		return this.spacePull(position, 0.0);
 	}
 
-	private Vec3 spacePull(Vec3 position, double radius, double ticks) {
-		double blend = this.radialBlend(position);
-		Vec3 home = this.homePull(position, radius, blend);
-		return blend > 0.0 ? home.add(this.solarSystem(ticks).companionPull(position).scale(blend)) : home;
+	/** All charts sample the same field in inertial axes, then rotate the acceleration back once. */
+	public Vec3 spacePull(Vec3 position, double ticks) {
+		CelestialPose observer = this.layout.pose(ticks);
+		Vec3 global = observer.toSpace(position);
+		Vec3 sum = Vec3.ZERO;
+		for (Source source : this.sources(ticks)) {
+			Vec3 pull = source.pull(global);
+			if (pull != Vec3.ZERO) {
+				sum = sum.add(pull);
+			}
+		}
+		return observer.toLocalDirection(sum);
+	}
+
+	public List<Contribution> contributions(Vec3 position, double ticks) {
+		CelestialPose observer = this.layout.pose(ticks);
+		Vec3 global = observer.toSpace(position);
+		var contributions = new ArrayList<Contribution>();
+		for (Source source : this.sources(ticks)) {
+			contributions.add(new Contribution(source.body(), observer.toLocalDirection(source.pull(global)),
+				global.distanceTo(source.body().center())));
+		}
+		return contributions;
+	}
+
+	private List<Source> sources(double ticks) {
+		SeamLayout root = this.layout.systemRoot();
+		CubeGravity system = root.gravity;
+		CelestialPose rootPose = root.pose(ticks);
+		FieldSnapshot cached = system.recentField;
+		if (cached != null && cached.rootPose() == rootPose) {
+			return cached.sources();
+		}
+		var sources = new ArrayList<Source>(root.grids().size() + 2);
+		sources.add(system.source(rootPose));
+		for (SeamLayout grid : root.grids()) {
+			if (grid.gravity.solarSystem.home().gravity() != 0.0) {
+				sources.add(grid.gravity.source(grid.pose(ticks)));
+			}
+		}
+		if (root.hasSpace() && CelestialWorlds.SUN != null) {
+			sources.add(new Source(null, CelestialPose.IDENTITY,
+				CelestialWorlds.SUN.body(Vec3.ZERO, rootPose.center().length())));
+		}
+		var snapshot = new FieldSnapshot(rootPose, List.copyOf(sources));
+		system.recentField = snapshot;
+		return snapshot.sources();
+	}
+
+	private Source source(CelestialPose pose) {
+		return new Source(this, pose, this.solarSystem.home().at(pose.center()));
 	}
 
 	/** The home planet's contribution in the shared frame, before summing the other bodies. */
@@ -168,21 +240,24 @@ public final class CubeGravity {
 
 	/** The shared field in the local storage frame, even above a face that still holds the entity. */
 	public @Nullable Vec3 sharedPullAt(int region, double x, double y, double z, double ticks) {
-		return this.sharedPullAt(region, x, y, z, this.turnRadius(), ticks);
-	}
-
-	private @Nullable Vec3 sharedPullAt(int region, double x, double y, double z, double radius, double ticks) {
 		if (region < 0 || !this.layout.hasSpace()) {
 			return null;
 		}
 		Vec3 position = this.layout.cubeOffset(region, x, y, z);
 		if (region == SeamLayout.SPACE) {
-			return this.spacePull(position, radius, ticks);
+			return this.spacePull(position, ticks);
 		}
-		if (boxLevel(position) <= this.radialTransitionStart()) {
+		double altitude = boxLevel(position) - this.radialTransitionStart();
+		boolean gravityStone = HollowTerrain.hasMass(this.layout);
+		if (altitude <= 0.0 && !gravityStone) {
 			return null;
 		}
-		Vec3 pull = this.spacePull(position, radius, ticks);
+		Vec3 pull = this.spacePull(position, ticks);
+		if (!gravityStone && altitude < SURFACE_FIELD_BLEND) {
+			int[] rotation = this.layout.rotation(region);
+			Vec3 down = new Vec3(-rotation[1], -rotation[4], -rotation[7]);
+			pull = down.lerp(pull, CelestialBody.smoothstep(altitude / SURFACE_FIELD_BLEND));
+		}
 		int[] m = this.layout.rotation(region);
 		return new Vec3(
 			m[0] * pull.x + m[3] * pull.y + m[6] * pull.z,
@@ -194,7 +269,7 @@ public final class CubeGravity {
 	/** Down for camera orientation in the current storage frame, or null when no direction is defined. */
 	public @Nullable Vec3 pullAt(double x, double y, double z, double radius, double ticks) {
 		int region = this.layout.regionAt(Mth.floor(x), Mth.floor(z));
-		Vec3 pull = this.sharedPullAt(region, x, y, z, radius, ticks);
+		Vec3 pull = this.sharedPullAt(region, x, y, z, ticks);
 		if (pull != null) {
 			return pull.lengthSqr() < 1.0E-6 ? null : pull.normalize();
 		}

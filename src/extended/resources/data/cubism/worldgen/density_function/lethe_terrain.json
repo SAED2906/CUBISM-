@@ -1,0 +1,60 @@
+{
+  "type": "minecraft:squeeze",
+  "input": {
+    "type": "minecraft:interpolated",
+    "cell_size_xz": 4,
+    "cell_size_y": 8,
+    "input": {
+      "type": "minecraft:min",
+      "left": {
+        "type": "minecraft:lerp",
+        "alpha": {
+          "type": "minecraft:gradient",
+          "axis": "y",
+          "from_coordinate": 4,
+          "to_coordinate": 33,
+          "from_value": 0,
+          "to_value": 1
+        },
+        "first": 2.5,
+        "second": {
+          "type": "minecraft:add",
+          "left": {
+            "type": "minecraft:gradient",
+            "axis": "y",
+            "from_coordinate": 35,
+            "to_coordinate": 103,
+            "from_value": 1.06,
+            "to_value": -1.06
+          },
+          "right": {
+            "type": "minecraft:add",
+            "left": {
+              "type": "minecraft:mul",
+              "left": "minecraft:nether/base_3d_noise",
+              "right": 0.59
+            },
+            "right": {
+              "type": "minecraft:mul",
+              "left": {
+                "type": "minecraft:noise",
+                "noise": "minecraft:nether/temperature",
+                "xz_scale": 0.34,
+                "y_scale": 0
+              },
+              "right": 0.2
+            }
+          }
+        }
+      },
+      "right": {
+        "type": "minecraft:gradient",
+        "axis": "y",
+        "from_coordinate": 92,
+        "to_coordinate": 126,
+        "from_value": 2.5,
+        "to_value": -2.5
+      }
+    }
+  }
+}

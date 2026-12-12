@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class FireStarterItemMixin {
 	@ModifyExpressionValue(method = "useOn", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;relative(Lnet/minecraft/core/Direction;)Lnet/minecraft/core/BlockPos;"))
 	private BlockPos cubism$besideAcrossSeam(BlockPos pos, @Local(argsOnly = true) UseOnContext context) {
-		SeamLayout layout = SeamLayout.of(context.getLevel());
+		SeamLayout layout = SeamLayout.at(context.getLevel(), pos);
 		return layout == null ? pos : SeamInteraction.owner(layout, pos);
 	}
 }

@@ -19,9 +19,20 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class ChunkMapTrackedEntityMixin {
 	@Shadow @Final private Entity entity;
 
+	@ModifyExpressionValue(method = "updatePlayer", at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(II)I"))
+	private int cubism$trackPillarsAcrossTheArena(int range) {
+		if (!(this.entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon)
+			&& !dev.cubism.end.OrbitalPillars.isOrbital(this.entity)) {
+			return range;
+		}
+		SeamLayout layout = SeamLayout.of(this.entity);
+		return layout != null && dev.cubism.end.EndPlanet.isFightEntity(layout, this.entity) ? Math.max(288, range) : range;
+	}
+
 	@ModifyExpressionValue(method = "updatePlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;position()Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$playerInEntityFrame(Vec3 player) {
 		SeamLayout layout = SeamLayout.of(this.entity);
+		if (layout == null) layout = SeamLayout.forTracking(this.entity.level());
 		if (layout == null) {
 			return player;
 		}

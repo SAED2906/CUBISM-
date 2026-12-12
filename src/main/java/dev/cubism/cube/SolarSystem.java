@@ -11,11 +11,11 @@ public record SolarSystem(CelestialBody home, List<CelestialBody> companions) {
 		companions = List.copyOf(companions);
 	}
 
-	static SolarSystem forLayout(SeamLayout layout) {
+	static SolarSystem forLayout(SeamLayout layout, List<CelestialWorlds.Definition> definitions) {
 		double top = layout.stratosphereTop();
 		double transitionEnd = top + RADIAL_TRANSITION_SPAN;
 		List<CelestialBody> companions = layout.hasSpace()
-			? CelestialWorlds.COMPANIONS.stream().map(definition -> definition.body(layout)).toList() : List.of();
+			? definitions.stream().map(definition -> definition.body(layout)).toList() : List.of();
 		double separation = companions.stream().mapToDouble(body -> body.center().length()).max().orElse(3.5 * top + 640.0);
 		int largestCompanion = companions.stream().mapToInt(CelestialBody::radius).max().orElse(96);
 		CelestialBody home = new CelestialBody("home", Vec3.ZERO, layout.radius, 1.0,
@@ -57,11 +57,4 @@ public record SolarSystem(CelestialBody home, List<CelestialBody> companions) {
 		return new SolarSystem(local.home(), others);
 	}
 
-	Vec3 companionPull(Vec3 position) {
-		Vec3 sum = Vec3.ZERO;
-		for (CelestialBody body : this.companions) {
-			sum = sum.add(body.radialPull(position));
-		}
-		return sum;
-	}
 }

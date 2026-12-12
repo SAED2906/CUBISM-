@@ -3,6 +3,7 @@ package dev.cubism.mixin.worldgen;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.worldgen.structure.FeatureTransaction;
+import dev.cubism.core.CoreCavern;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
@@ -23,8 +24,12 @@ public abstract class FeaturePlacerMixin {
 	private boolean cubism$wholeOrNothing(
 		Feature feature, WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin, Operation<Boolean> original
 	) {
-		SeamLayout layout = SeamLayout.of(level.getLevel());
+		SeamLayout layout = SeamLayout.at(level.getLevel(), origin);
 		// Snow and ice cover a whole chunk, one block per column: nothing of it can float.
+		// A flat cube has no features, as vanilla Superflat. Cold biomes still freeze and snow, and the core keeps its cavern.
+		if (layout != null && layout.flat() != null && !(feature instanceof SnowAndFreezeFeature) && !(feature instanceof CoreCavern)) {
+			return false;
+		}
 		if (layout == null || feature instanceof SnowAndFreezeFeature) {
 			return original.call(feature, level, generator, random, origin);
 		}

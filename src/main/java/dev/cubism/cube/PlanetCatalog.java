@@ -1,0 +1,151 @@
+package dev.cubism.cube;
+
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.storage.LevelResource;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Properties;
+
+public final class PlanetCatalog {
+	private static final String DIRECTORY = "cubism/planets";
+	private static volatile List<CelestialWorlds.Definition> serverPlanets = List.of();
+
+	private PlanetCatalog() {}
+
+	public static List<CelestialWorlds.Definition> serverPlanets() {
+		return serverPlanets;
+	}
+
+	public static void clear() {
+		serverPlanets = List.of();
+	}
+
+	public static void load(MinecraftServer server) {
+		clear();
+		if (CelestialWorlds.EXTENSION == null) {
+			return;
+		}
+		var resources = server.getResourceManager().listResources(DIRECTORY, id -> id.getPath().endsWith(".json"));
+		if (resources.size() > PlanetDefinition.MAX_PLANETS) {
+			throw new IllegalArgumentException("Cubism Extended supports up to " + PlanetDefinition.MAX_PLANETS + " custom planets per world");
+		}
+		var definitions = new ArrayList<CelestialWorlds.Definition>();
+		for (var entry : resources.entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).toList()) {
+			Identifier file = entry.getKey();
+			Identifier id = Identifier.fromNamespaceAndPath(file.getNamespace(), file.getPath().substring(DIRECTORY.length() + 1, file.getPath().length() - 5));
+			try (var reader = entry.getValue().openAsReader()) {
+				var settings = PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader)).getOrThrow();
+				definitions.add(CelestialWorlds.Definition.custom(id, settings));
+			} catch (IOException | RuntimeException error) {
+				throw new IllegalArgumentException("Invalid Cubism planet " + id + ": " + error.getMessage(), error);
+			}
+		}
+		List<CelestialWorlds.Definition> planets = validate(definitions);
+		rememberStorage(server, planets);
+		serverPlanets = planets;
+	}
+
+	public static List<CelestialWorlds.Definition> validate(List<CelestialWorlds.Definition> custom) {
+		var all = new ArrayList<>(CelestialWorlds.COMPANIONS);
+		var byId = new HashMap<Identifier, CelestialWorlds.Definition>();
+		all.forEach(definition -> byId.put(definition.id(), definition));
+		var slots = new HashSet<Integer>();
+		for (var definition : custom) {
+			Identifier id = definition.id();
+			var settings = java.util.Objects.requireNonNull(definition.custom());
+			if (id.equals(PlanetDefinition.Orbit.SUN) || id.equals(PlanetDefinition.Orbit.EARTH)
+				|| byId.putIfAbsent(id, definition) != null) {
+				throw new IllegalArgumentException("Reserved or duplicate planet ID: " + id);
+			}
+			if (!slots.add(settings.slot())) {
+				throw new IllegalArgumentException("Duplicate planet storage_slot: " + settings.slot());
+			}
+			if (settings.rounding() >= settings.radius() || settings.gravityRange() <= settings.radius() + 288
+				|| (settings.orbit().radius() > 0.0) == (settings.orbit().earthOrbitScale() > 0.0)) {
+				throw new IllegalArgumentException("Invalid rounding, gravity range, or orbit radius for planet " + id);
+			}
+			settings.terrain().ifPresent(terrain -> {
+				for (var crater : terrain.craters()) {
+					int reach = (int) Math.ceil(crater.radius() * 1.22);
+					if (Math.max(Math.abs(crater.x()), Math.abs(crater.z())) + reach > settings.radius() - settings.rounding()) {
+						throw new IllegalArgumentException("Crater crosses the rounded edge of planet " + id);
+					}
+				}
+			});
+			all.add(definition);
+		}
+		for (var definition : custom) {
+			var seen = new HashSet<Identifier>();
+			var next = definition;
+			while (next != null && next.custom() != null) {
+				if (!seen.add(next.id())) {
+					throw new IllegalArgumentException("Planet orbit cycle involving " + next.id());
+				}
+				Identifier parent = next.custom().orbit().parent();
+				if (parent.equals(PlanetDefinition.Orbit.SUN) || parent.equals(PlanetDefinition.Orbit.EARTH)) {
+					break;
+				}
+				next = byId.get(parent);
+				if (next == null) {
+					throw new IllegalArgumentException("Unknown orbit parent " + parent + " for " + definition.id());
+				}
+			}
+		}
+		return List.copyOf(all);
+	}
+
+	private static void rememberStorage(MinecraftServer server, List<CelestialWorlds.Definition> planets) {
+		var file = server.getWorldPath(LevelResource.ROOT).resolve("cubism-planets.properties");
+		var saved = new Properties();
+		try {
+			if (Files.exists(file)) {
+				try (var input = Files.newInputStream(file)) {
+					saved.load(input);
+				}
+			}
+			boolean changed = false;
+			for (var planet : planets) {
+				if (planet.custom() == null) {
+					continue;
+				}
+				String key = "slot." + planet.custom().slot();
+				String value = planet.id() + "," + planet.radius();
+				String old = saved.getProperty(key);
+				if (old != null && !old.equals(value)) {
+					throw new IllegalArgumentException("Planet storage " + key + " is already reserved for " + old);
+				}
+				for (String previous : saved.stringPropertyNames()) {
+					if (!key.equals(previous) && saved.getProperty(previous).startsWith(planet.id() + ",")) {
+						throw new IllegalArgumentException("Cannot move saved planet " + planet.id() + " to another storage_slot");
+					}
+				}
+				if (old == null) {
+					saved.setProperty(key, value);
+					changed = true;
+				}
+			}
+			if (changed) {
+				var temp = Files.createTempFile(file.getParent(), "cubism-planets-", ".tmp");
+				try {
+					try (var output = Files.newOutputStream(temp)) {
+						saved.store(output, "Reserved Cubism planet terrain storage");
+					}
+					Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+				} finally {
+					Files.deleteIfExists(temp);
+				}
+			}
+		} catch (IOException error) {
+			throw new IllegalStateException("Unable to store Cubism planet layout for this world", error);
+		}
+	}
+}

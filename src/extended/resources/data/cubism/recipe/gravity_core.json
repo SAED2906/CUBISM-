@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DFD",
+    "FFF",
+    "DRD"
+  ],
+  "key": {
+    "D": "minecraft:diamond",
+    "F": "cubism:fractured_gravity_stone",
+    "R": "minecraft:redstone_block"
+  },
+  "result": {
+    "id": "cubism:gravity_core"
+  }
+}

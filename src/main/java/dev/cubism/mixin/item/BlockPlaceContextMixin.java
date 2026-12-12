@@ -10,6 +10,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,6 +19,8 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * Next to a seam, the side of a block can face the cleared air outside the wedge. A block placed there goes to the
  * owner position, where the seam rendering shows it. The look of the player then turns into the frame of that face.
+ * From space, a block goes to the face that stores its position when it is placed against terrain. A block placed
+ * against a block stored in space stays in that same region.
  */
 @Mixin(BlockPlaceContext.class)
 public abstract class BlockPlaceContextMixin {
@@ -25,9 +28,25 @@ public abstract class BlockPlaceContextMixin {
 		method = "<init>(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/phys/BlockHitResult;)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;relative(Lnet/minecraft/core/Direction;)Lnet/minecraft/core/BlockPos;")
 	)
-	private BlockPos cubism$placeAcrossSeam(BlockPos pos, @Local(argsOnly = true) Level level) {
-		SeamLayout layout = SeamLayout.of(level);
-		return layout == null ? pos : SeamInteraction.owner(layout, pos);
+	private BlockPos cubism$placeAcrossSeam(BlockPos pos, @Local(argsOnly = true) Level level, @Local(argsOnly = true) BlockHitResult hit) {
+		SeamLayout layout = SeamLayout.at(level, pos);
+		if (layout == null) {
+			return pos;
+		}
+		BlockPos clicked = hit.getBlockPos();
+		if (layout.inSpace(clicked.getX(), clicked.getZ()) && !level.getBlockState(clicked).isAir()) {
+			return pos;
+		}
+		int[] owner = new int[3];
+		return layout.spaceOwnerStorage(pos.getX(), pos.getY(), pos.getZ(), owner) ? new BlockPos(owner[0], owner[1], owner[2]) : SeamInteraction.owner(layout, pos);
+	}
+
+	@ModifyReturnValue(method = "canPlace", at = @At("RETURN"))
+	private boolean cubism$placeOnlyOnFaces(boolean canPlace) {
+		BlockPlaceContext self = (BlockPlaceContext) (Object) this;
+		BlockPos pos = self.getClickedPos();
+		SeamLayout layout = SeamLayout.at(self.getLevel(), pos);
+		return canPlace && (layout == null || layout.regionAt(pos.getX(), pos.getZ()) >= 0);
 	}
 
 	// The vanilla order comes from the look of the player. Each direction turns into the frame of the clicked position.
@@ -57,9 +76,9 @@ public abstract class BlockPlaceContextMixin {
 
 	private int @Nullable [] cubism$playerMotion() {
 		BlockPlaceContext self = (BlockPlaceContext) (Object) this;
-		SeamLayout layout = SeamLayout.of(self.getLevel());
 		Player player = self.getPlayer();
 		BlockPos pos = self.getClickedPos();
+		SeamLayout layout = SeamLayout.at(self.getLevel(), pos);
 		return layout == null || player == null ? null : SeamInteraction.regionMotion(layout, player.getX(), player.getZ(), pos.getX() + 0.5, pos.getZ() + 0.5);
 	}
 }

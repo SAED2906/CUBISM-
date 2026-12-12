@@ -92,7 +92,8 @@ public final class GravityLock {
 
 	/** True while the down of the entity stays with its face region. Elytra flight ignores the lock. */
 	public static boolean locked(Entity entity) {
-		return entity instanceof LivingEntity living && living.hasEffect(STEADFAST) && !living.isFallFlying();
+		return entity instanceof LivingEntity living && living.hasEffect(STEADFAST) && !living.isFallFlying()
+			|| entity instanceof Player player && GravityContact.touching(SeamLayout.of(player), player) != null;
 	}
 
 	/**
@@ -101,10 +102,16 @@ public final class GravityLock {
 	 * 30 2} keeps a player on the up face, wherever it is. Level 0 keeps the face the entity is on.
 	 */
 	public static int forcedFace(Entity entity) {
-		if (!locked(entity)) {
+		if (entity instanceof Player player) {
+			var contact = GravityContact.touching(SeamLayout.of(player), player);
+			if (contact != null) {
+				return contact.face();
+			}
+		}
+		if (!(entity instanceof LivingEntity living) || living.isFallFlying() || !living.hasEffect(STEADFAST)) {
 			return -1;
 		}
-		int amplifier = ((LivingEntity) entity).getEffect(STEADFAST).getAmplifier();
+		int amplifier = living.getEffect(STEADFAST).getAmplifier();
 		return amplifier < 1 || amplifier > 6 ? -1 : SeamLayout.indexOf(Direction.from3DDataValue(amplifier - 1));
 	}
 

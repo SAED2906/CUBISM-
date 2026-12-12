@@ -18,7 +18,7 @@ public final class UpstreamCompatibility implements PreLaunchEntrypoint {
 				if (expected.isEmpty() || selected == null
 					|| !Arrays.equals(selected.readAllBytes(), Files.readAllBytes(expected.get()))) {
 					throw new IllegalStateException("Cubism Extended could not load its changes. Use the packaged Extended JAR "
-						+ "with Coolpick's Cubism 0.2.0 and Fabric Loader 0.20.1.");
+						+ "with the original Cubism release shown in the add-on's dependencies.");
 				}
 			} catch (IOException error) {
 				throw new IllegalStateException("Cubism Extended could not verify " + name, error);

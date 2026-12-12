@@ -19,11 +19,24 @@ repositories {
 
 loom {
 	splitEnvironmentSourceSets()
+}
 
+sourceSets {
+	iris1117 {
+		compileClasspath +=
+				sourceSets.client.output +
+						sourceSets.client.compileClasspath.filter {
+							file -> !file.name.contains("iris")
+						}
+	}
+}
+
+loom {
 	mods {
 		"cubism" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
+			sourceSet sourceSets.iris1117
 		}
 	}
 }
@@ -34,11 +47,18 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	// Compiled against only. The mod works without them, and their mixins apply only when they are loaded.
 	clientCompileOnly "maven.modrinth:sodium:${project.sodium_version}"
-	clientCompileOnly "maven.modrinth:iris:${project.iris_version}"
 	clientCompileOnly "maven.modrinth:voxy:${project.voxy_version}"
 	compileOnly "maven.modrinth:voxy-worldgen:${project.voxygen_version}"
+	compileOnly "maven.modrinth:lithostitched:${project.lithostitched_version}"
+	compileOnly "maven.modrinth:chunky:${project.chunky_version}"
 	clientCompileOnly "maven.modrinth:entityculling:${project.entityculling_version}"
 	clientCompileOnly "maven.modrinth:xaeros-minimap:${project.xaerominimap_version}"
+	clientCompileOnly "maven.modrinth:flashback:${project.flashback_version}"
+	clientCompileOnly "maven.modrinth:sound-physics-remastered:${project.soundphysics_version}"
+
+	// iris multi versioning support
+	clientCompileOnly "maven.modrinth:iris:${project.iris_version}"
+	iris1117CompileOnly "maven.modrinth:iris:${project.iris_legacy_version}"
 }
 
 processResources {
@@ -61,20 +81,16 @@ java {
 	targetCompatibility = JavaVersion.VERSION_25
 }
 
-// Set cubism.deployDir in ~/.gradle/gradle.properties to copy each build into the mods folder of a test instance.
-def deployDir = providers.gradleProperty('cubism.deployDir')
-if (deployDir.isPresent()) {
-	tasks.register('deployToInstance', Copy) {
-		dependsOn tasks.named('jar')
-		from(tasks.named('jar').flatMap { it.archiveFile })
-		into(deployDir.get())
-	}
-
-	tasks.named('build') {
-		finalizedBy('deployToInstance')
-	}
+// The Iris 1.11.7 bridge and its mixins ship in the same jar; CompatMixinPlugin and IrisLink pick them at runtime.
+tasks.named('jar', Jar) {
+	from sourceSets.iris1117.output
 }
 
+tasks.named('sourcesJar', Jar) {
+	from sourceSets.iris1117.allSource
+}
+
+// Set cubism.deployDir in ~/.gradle/gradle.properties to copy each build into the mods folder of a test instance.
 // Compile the add-on against Cubism's outputs while keeping its classes and resources in a separate jar.
 sourceSets {
 	extended {
@@ -83,14 +99,16 @@ sourceSets {
 }
 
 def addonVersion = project.extended_version
+def upstreamVersion = project.upstream_version
 tasks.named('processExtendedResources') {
 	inputs.property 'version', addonVersion
+	inputs.property 'upstreamVersion', upstreamVersion
 	filesMatching('fabric.mod.json') {
-		expand(version: addonVersion)
+		expand(version: addonVersion, upstreamVersion: upstreamVersion)
 	}
 }
 
-tasks.register('extendedJar', Jar) {
+def addonJar = tasks.register('extendedJar', Jar) {
 	archiveBaseName = 'cubism-extended'
 	archiveVersion = project.extended_version
 	archiveClassifier = 'dev'
@@ -99,5 +117,36 @@ tasks.register('extendedJar', Jar) {
 }
 
 tasks.named('assemble') {
-	dependsOn tasks.named('extendedJar')
+	dependsOn addonJar
+}
+
+def upstreamJar = providers.gradleProperty('cubism.upstreamJar')
+def forkJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+def thinJar = addonJar.flatMap { it.archiveFile }
+def packageScript = layout.projectDirectory.file('tools/package_extended.py')
+def packagedAddon = layout.buildDirectory.file("libs/cubism-extended-${addonVersion}.jar")
+
+def packageExtended = tasks.register('packageExtended', Exec) {
+	group = 'build'
+	description = 'Package the installable add-on against the original Cubism release.'
+	dependsOn tasks.named('jar'), addonJar
+	inputs.files(forkJar, thinJar, packageScript)
+	inputs.file(upstreamJar).optional()
+	outputs.file(packagedAddon)
+	doFirst {
+		if (!upstreamJar.isPresent()) {
+			throw new GradleException('Set -Pcubism.upstreamJar=/absolute/path/to/the/original/cubism.jar')
+		}
+		commandLine 'python3', packageScript.asFile, upstreamJar.get(),
+			forkJar.get().asFile, thinJar.get().asFile, packagedAddon.get().asFile
+	}
+}
+
+def deployDir = providers.gradleProperty('cubism.deployDir')
+if (deployDir.isPresent()) {
+	tasks.register('deployToInstance', Copy) {
+		dependsOn packageExtended
+		from packagedAddon
+		into deployDir.get()
+	}
 }
