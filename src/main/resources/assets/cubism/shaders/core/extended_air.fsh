@@ -43,9 +43,74 @@ vec2 atmosphereInterval(vec3 camera, vec3 direction, float halfExtent) {
     return vec2(max(0.0, max(entry.x, max(entry.y, entry.z))), min(exit.x, min(exit.y, exit.z)));
 }
 
+// Sample a seeded celestial sphere, independent of the player's position.
+float skyHash(vec3 p) {
+    vec3 q = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yxz + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+float skyNoise(vec3 p) {
+    vec3 cell = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 a = vec4(skyHash(cell), skyHash(cell + vec3(1,0,0)), skyHash(cell + vec3(0,1,0)), skyHash(cell + vec3(1,1,0)));
+    vec4 b = vec4(skyHash(cell + vec3(0,0,1)), skyHash(cell + vec3(1,0,1)), skyHash(cell + vec3(0,1,1)), skyHash(cell + vec3(1,1,1)));
+    vec4 corners = mix(a, b, f.z);
+    return mix(mix(corners.x, corners.y, f.x), mix(corners.z, corners.w, f.x), f.y);
+}
+
+vec3 skyStars(vec3 direction, float seed, float scale, float density) {
+    vec3 axis = abs(direction);
+    vec2 plane;
+    float side;
+    if (axis.x >= max(axis.y, axis.z)) {
+        plane = direction.yz / axis.x;
+        side = direction.x > 0.0 ? 1.0 : 2.0;
+    } else if (axis.y >= axis.z) {
+        plane = direction.xz / axis.y;
+        side = direction.y > 0.0 ? 3.0 : 4.0;
+    } else {
+        plane = direction.xy / axis.z;
+        side = direction.z > 0.0 ? 5.0 : 6.0;
+    }
+    vec2 grid = (plane * 0.5 + 0.5) * scale;
+    vec3 id = vec3(floor(grid), side * 37.0 + seed);
+    float presence = skyHash(id);
+    float brightness = skyHash(id + 11.0);
+    vec2 center = 0.25 + 0.5 * vec2(skyHash(id + 21.0), skyHash(id + 31.0));
+    float radius = mix(0.034, 0.148, pow(brightness, 5.0));
+    // Differentiate the ray, since projected atlas coordinates jump between faces.
+    float pixel = clamp(length(fwidth(direction)) * scale * 0.38, 0.015, 0.22);
+    float d = length(fract(grid) - center);
+    float point = 1.0 - smoothstep(max(0.0, radius - pixel), radius + pixel, d);
+    point *= smoothstep(0.0, max(pixel, 0.016), radius) * step(presence, density);
+    float temperature = skyHash(id + 41.0);
+    vec3 color = mix(vec3(1.0, 0.75, 0.55), vec3(0.65, 0.79, 1.0), temperature);
+    color = mix(vec3(1.0), color, 0.54);
+    return color * point * (0.13 + 0.87 * pow(brightness, 4.0));
+}
+
+vec3 proceduralNightSky(vec3 direction, float seed) {
+    vec3 pole = normalize(vec3(0.40, 0.69, -0.60));
+    vec3 galacticCenter = normalize(cross(pole, vec3(0,0,1)));
+    vec3 p = direction + vec3(seed * 0.017, seed * 0.031, seed * 0.007);
+    float latitude = dot(direction, pole);
+    float bulge = pow(max(0.0, dot(direction, galacticCenter)), 6.0);
+    float band = exp(-abs(latitude) * (12.0 - 5.0 * bulge));
+    float dust = skyNoise(p * 13.0) * 0.65 + skyNoise(p * 36.0) * 0.35;
+    float dustLane = exp(-abs(latitude + (dust - 0.5) * 0.21) * 30.0);
+    float clouds = band * (0.24 + 0.85 * dust) * (1.0 - dustLane * 0.70);
+    vec3 haze = mix(vec3(0.28, 0.39, 0.72), vec3(0.84, 0.61, 0.43), bulge);
+    vec3 stars = skyStars(direction, seed, 96.0, 0.085 + band * 0.16);
+    stars += 0.30 * skyStars(direction, seed + 53.0, 240.0, 0.075 + band * 0.29);
+    return haze * clouds * (0.19 + 0.13 * bulge) + stars;
+}
+
 void main() {
     if (CubismAirPass == 0) {
-        fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        vec3 direction = normalize(mat3(CubismFrame) * faceDirection);
+        fragColor = vec4(proceduralNightSky(direction, CubismParameters.x) * CubismParameters.y, 1.0);
         return;
     }
     if (CubismAirPass == 2) {

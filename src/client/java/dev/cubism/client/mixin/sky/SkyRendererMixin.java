@@ -1,7 +1,6 @@
 package dev.cubism.client.mixin.sky;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.VertexBuffer;
 import dev.cubism.client.CubeFlight;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.render.CubeClouds;
@@ -21,7 +20,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -31,7 +29,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LevelRenderer.class)
 public abstract class SkyRendererMixin {
 	@Shadow private ClientLevel level;
-	@Shadow private VertexBuffer starBuffer;
 	@Shadow private boolean doesMobEffectBlockSky(Camera camera) { throw new AssertionError(); }
 
 	@Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)
@@ -87,18 +84,7 @@ public abstract class SkyRendererMixin {
 		RenderSystem.enableBlend();
 		CubeSky.premultipliedBlend();
 		try {
-			CubeSky.renderSpace();
-			float stars = CubeSky.starMax() * (1.0F - this.level.getRainLevel(partialTick));
-			if (stars > 0.0F) {
-				RenderSystem.setShaderColor(stars, stars, stars, stars);
-				FogRenderer.setupNoFog();
-				this.starBuffer.bind();
-				this.starBuffer.drawWithShader(new Matrix4f(modelView).rotate(new Quaternionf().setFromNormalized(celestial)),
-					projection, GameRenderer.getPositionShader());
-				VertexBuffer.unbind();
-				setupFog.run();
-				RenderSystem.setShaderColor(1, 1, 1, 1);
-			}
+			CubeSky.renderSpace(1.0F - this.level.getRainLevel(partialTick));
 			CubeSky.renderAir();
 			CubeSky.renderCelestialBodies(1.0F - this.level.getRainLevel(partialTick));
 		} finally {

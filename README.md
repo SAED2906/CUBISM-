@@ -10,6 +10,8 @@ See the original Cubism [wiki](https://github.com/CoolpickB/Cubism/wiki)!
 
 ## NeoForge 1.21.1 port status
 
+The standalone JAR uses the Celestial Cubism version alone. The 0.5.1 release includes a procedural night sky.
+
 This development branch starts from Celestial Cubism 0.4.0-alpha.12, which includes Coolpick's Cubism 0.4.0.
 The standalone preview targets Minecraft 1.21.1, NeoForge 21.1.268 and Java 21. Build with
 `./gradlew build`, place the JAR in `mods`, and select **Cubism** under **World Type** when creating

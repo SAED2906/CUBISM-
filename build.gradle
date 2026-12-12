@@ -14,7 +14,7 @@ dependencies {
 }
 
 group = 'dev.cubism'
-version = '0.5.0-alpha.1-neoforge-preview.9'
+version = '0.5.1'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
