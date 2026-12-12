@@ -117,8 +117,8 @@ Run `./gradlew compileJava processResources` with a Java 21 JDK to check the por
 
 Build an upright 4-block-wide, 5-block-tall rectangle of titanium blocks, with a clear 2-by-3 opening.
 Use an amethyst shard on the west or north bottom corner. Walk through the opening to travel and use the
-matching gate to return. A linked star collapses after 22 minutes of active server simulation. A shock front
-crosses its sky in the last five seconds. The impact destroys both frames and kills players still in the
+matching gate to return. A linked star collapses after 22 minutes of active server simulation. During the final minute, the star swells and reddens, then collapses to a bright point. A flash and
+layered explosion announce the shock front, which crosses the sky in the final five seconds. The impact destroys both frames and kills players still in the
 expedition dimension. The home sky shows a flash and retains the most recent remnant.
 
 The first expedition destinations are temperate, glacial and arid. Each generates from the save's seed.

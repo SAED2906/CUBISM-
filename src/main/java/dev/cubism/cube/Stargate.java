@@ -35,6 +35,9 @@ import net.minecraft.world.phys.Vec3;
 /** One linked expedition per save. Both endpoints and the blast time survive a server restart. */
 public final class Stargate extends SavedData {
 	public static final int LIFETIME = 22 * 60 * 20;
+	public static final int SWELL_TICKS = 1200;
+	public static final int COLLAPSE_TICKS = 136;
+	public static final int CORE_HOLD_TICKS = 108;
 	public static final int SHOCKWAVE_TICKS = 100;
 	private static final String DESTINATION_PREFIX = "expedition/";
 	private static final ResourceLocation TITANIUM = ResourceLocation.fromNamespaceAndPath("cubism", "titanium_block");
@@ -233,15 +236,28 @@ public final class Stargate extends SavedData {
 						cross(player, away, link.away(), home, link.home(), frameBlock);
 					}
 				}
-				if (now == link.blast() - SHOCKWAVE_TICKS) {
-					for (ServerPlayer player : away.players()) cue(player, SoundEvents.WARDEN_SONIC_BOOM, 1.5F, 0.45F);
-				}
+				playSupernovaCues(away, link.blast() - now);
 			}
 		}
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			if (player.isAlive() && data.state.destroyed().contains(player.level().dimension().location())) player.kill();
 		}
 		if (now % 40 == 0 && (link != null || !data.state.destroyed().isEmpty())) data.broadcast(home);
+	}
+
+	private static void playSupernovaCues(ServerLevel away, long remaining) {
+		if (remaining == SWELL_TICKS) {
+			for (ServerPlayer player : away.players()) cue(player, SoundEvents.BEACON_DEACTIVATE, 0.75F, 0.54F);
+		} else if (remaining == COLLAPSE_TICKS) {
+			for (ServerPlayer player : away.players()) cue(player, SoundEvents.END_PORTAL_SPAWN, 0.7F, 0.70F);
+		} else if (remaining == SHOCKWAVE_TICKS) {
+			for (ServerPlayer player : away.players()) {
+				cue(player, SoundEvents.WARDEN_SONIC_BOOM, 2.4F, 0.85F);
+				cue(player, SoundEvents.LIGHTNING_BOLT_THUNDER, 2.1F, 0.58F);
+			}
+		} else if (remaining == SHOCKWAVE_TICKS - 20) {
+			for (ServerPlayer player : away.players()) cue(player, SoundEvents.LIGHTNING_BOLT_THUNDER, 1.25F, 0.49F);
+		}
 	}
 
 	private static void cue(ServerPlayer player, SoundEvent sound, float volume, float pitch) {

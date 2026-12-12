@@ -35,6 +35,10 @@ public abstract class SkyRendererMixin {
 	@Inject(method = "renderClouds", at = @At("HEAD"), cancellable = true)
 	private void cubism$foldClouds(PoseStack pose, Matrix4f modelView, Matrix4f projection, float partialTick,
 		double x, double y, double z, CallbackInfo ci) {
+		if (NovaSky.expedition()) {
+			ci.cancel();
+			return;
+		}
 		SeamLayout layout = SeamLayout.at(this.level, Mth.floor(x), Mth.floor(z));
 		if (layout != null) {
 			CubeClouds.render(this.level, layout, new Vec3(x, y, z), modelView, projection, partialTick);
