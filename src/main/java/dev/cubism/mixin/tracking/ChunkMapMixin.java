@@ -68,6 +68,7 @@ public abstract class ChunkMapMixin {
 	@Inject(method = "updateChunkTracking", at = @At("HEAD"), cancellable = true)
 	private void cubism$seamTracking(ServerPlayer player, CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of(player);
+		if (layout == null) layout = SeamLayout.forTracking(this.level);
 		if (layout == null) {
 			return;
 		}

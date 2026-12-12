@@ -63,28 +63,35 @@ public class CubismClient implements ClientModInitializer {
 					ClientCommands.argument("face", IntegerArgumentType.integer(-1, 6)).executes(context -> {
 						ClientConfig.voxyOnly = IntegerArgumentType.getInteger(context, "face");
 						return 1;
-					})))));
+					}))).then(ClientCommands.literal("voxel").then(ClientCommands.argument("x", IntegerArgumentType.integer())
+					.then(ClientCommands.argument("y", IntegerArgumentType.integer()).then(ClientCommands.argument("z", IntegerArgumentType.integer())
+					.executes(context -> {
+						// Logged too, so that the lines can be read back from the log.
+						for (String line : dev.cubism.client.compat.voxy.VoxyFaces.describe(IntegerArgumentType.getInteger(context, "x"),
+							IntegerArgumentType.getInteger(context, "y"), IntegerArgumentType.getInteger(context, "z"))) {
+							context.getSource().sendFeedback(net.minecraft.network.chat.Component.literal(line));
+							org.slf4j.LoggerFactory.getLogger("cubism").info("cubevoxy voxel {}", line);
+						}
+						return 1;
+					})))))));
 		}
 
+		net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking.registerGlobalReceiver(CubeNetworking.ProtocolPayload.TYPE, (payload, context) -> {
+			if (payload.version() != CubeNetworking.PROTOCOL_VERSION) {
+				context.responseSender().disconnect(net.minecraft.network.chat.Component.translatable(
+					"cubism.disconnect.protocol", payload.modVersion(), CubeNetworking.modVersion()
+				));
+			}
+		});
+
 		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.SeamPayload.TYPE, (payload, context) -> {
-			if (payload.extended() != (CelestialWorlds.EXTENSION != null)) {
-				context.player().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal(
-					payload.extended() ? "Install Cubism Extended to join this world."
-						: "This world uses the Cubism base without Cubism Extended."));
-				return;
+			if (!payload.equals(SeamClient.seam)) {
+				SeamClient.seam = payload;
+				SeamLayout.setClient(payload.layouts());
 			}
-			CubePlanetMath.setEdgeRounding(payload.edgeRounding());
-			SeamLayout overworld = new SeamLayout(payload.diameterChunks(), payload.deepslateDepth(), payload.coreDepth(),
-				dev.cubism.cube.PlanetCatalog.validate(payload.planets()));
-			Map<ResourceKey<Level>, SeamLayout> companions = new HashMap<>();
-			for (CelestialWorlds.Definition definition : CelestialWorlds.COMPANIONS) {
-				if (overworld.grids().stream().anyMatch(grid -> grid.gridId().equals(definition.id()))) {
-					companions.put(definition.dimension(), SeamLayout.companion(definition, overworld));
-				}
-			}
-			SeamLayout.setClient(overworld, payload.cubeNether() ? SeamLayout.nether(overworld) : null, companions);
 			ClientLevel level = context.client().level;
-			if (level != null) {
+			SeamLayout overworld = SeamLayout.clientOverworld();
+			if (level != null && overworld != null) {
 				overworld.bindSolarLevel(level);
 			}
 			SeamClient.layout = level == null ? null
@@ -154,14 +161,16 @@ public class CubismClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			LoadTrace.end("disconnected");
 			SeamClient.layout = null;
-			SeamLayout.setClient(null, null, Map.of());
+			SeamClient.seam = null;
+			SeamLayout.setClient(null);
 			SeamRenderer.clear();
 		});
 		// A vanilla world once opened with the cube of the world before it, so DISCONNECT alone is not enough. INIT
 		// comes before the server can send the layout of a cube world.
 		ClientPlayConnectionEvents.INIT.register((handler, client) -> {
 			SeamClient.layout = null;
-			SeamLayout.setClient(null, null, java.util.Map.of());
+			SeamClient.seam = null;
+			SeamLayout.setClient(null);
 			SeamRenderer.clear();
 			dev.cubism.client.render.PlanetView.clear();
 		});

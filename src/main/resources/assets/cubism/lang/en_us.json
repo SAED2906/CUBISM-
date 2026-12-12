@@ -68,8 +68,13 @@
   "cubism.customize.biomes.count": "Biomes (%s/%s)",
   "cubism.customize.structures": "Structures",
   "cubism.customize.structures.off": "Structures (off)",
+  "cubism.customize.structures.scanning": "Structures (scanning...)",
   "cubism.customize.structures.count": "Structures (%s/%s)",
   "cubism.customize.presets": "Presets",
+  "cubism.customize.server": "Copy Server Settings",
+  "cubism.customize.server.tooltip": "Lines for server.properties",
+  "cubism.customize.server.copied": "Server settings copied",
+  "cubism.customize.server.copied.detail": "Paste them into server.properties before the server makes its world.",
   "cubism.customize.presets.title": "Cubism Presets",
   "cubism.customize.presets.use": "Use Preset",
   "cubism.customize.presets.name": "Preset name",
@@ -135,5 +140,6 @@
   "effect.cubism.steadfast.south": "Steadfast (South)",
   "effect.cubism.steadfast.west": "Steadfast (West)",
   "effect.cubism.steadfast.east": "Steadfast (East)",
-  "block.cubism.budding_bedrock": "Budding Bedrock"
+  "block.cubism.budding_bedrock": "Budding Bedrock",
+  "cubism.disconnect.protocol": "This server runs Cubism %s, and you have Cubism %s. Install the server's version of Cubism to join."
 }

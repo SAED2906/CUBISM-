@@ -60,7 +60,7 @@ Each integration has its own package and its own mixin config:
 | Helper classes | `src/client/java/dev/cubism/client/compat/<mod id>/` |
 | Mixin config | `src/client/resources/cubism.compat.<mod id>.mixins.json` |
 
-`CompatMixinPlugin` applies a config only when the mod with that id is loaded. It takes the id from the package name, so the package name must be the exact Fabric mod id.
+`CompatMixinPlugin` applies a config only when the mod with that id is loaded. It takes the id from the package name, so the package name must be the Fabric mod id. A package name cannot hold a hyphen, so write an underscore in its place.
 
 To add an integration:
 
@@ -73,13 +73,14 @@ Obey these rules:
 
 - Do not refer to a class in a `mixin` package from outside that package. Mixin does not permit it. Put shared code in the helper package. Accessor interfaces are the exception.
 - Load a class that refers to the classes of another mod only when that mod is loaded.
-- Use `"defaultRequire": 1` in the config. If an injection point does not match, the game crashes when the target class loads. Thus a new version of the mod that changes the target shows at once.
+- Use `"required": false` and `"defaultRequire": 1` in the config. If a new version of the mod changes a target, Mixin logs an error for that mixin and the game still starts. The rest of Cubism works, and only that part of the integration is missing.
+- If a version of the mod is known not to work, add it to `breaks` in `fabric.mod.json`. Fabric then names the mod and the version on launch instead of starting the game with a broken integration.
 
 ## Add support for a shader pack
 
 `IrisFaceUniforms` gives every shader pack the turned matrices of each folded face. Without more work, a pack draws the faces correctly but lights them with a tilted sun.
 
-`CubeShaderPatch` edits the source of Complementary Unbound r5.9.3 as Iris reads it. It adds the sun, sky and clouds of the cube. Each edit replaces an exact piece of text. If a pack does not contain that text, the edit does nothing.
+`CubeShaderPatch` edits the source of Complementary Unbound r5.10.1 as Iris reads it. It adds the sun, sky and clouds of the cube. Each edit replaces an exact piece of text. If a pack does not contain that text, the edit does nothing.
 
 To support another pack:
 

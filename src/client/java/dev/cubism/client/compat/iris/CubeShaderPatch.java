@@ -17,7 +17,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * Edits the source of Complementary Unbound r5.9.3 as Iris reads it, so that it lights with the one real sun of the cube,
+ * Edits the source of Complementary Unbound r5.10.1 as Iris reads it, so that it lights with the one real sun of the cube,
  * takes the sky up from the rounded surface under the camera, and puts its volumetric clouds on a shell around the cube.
  * Every edit replaces an exact piece of text. If a pack does not hold that text, the edit does nothing, and the pack
  * keeps the tilted sun that every pack gets.
@@ -338,9 +338,9 @@ public final class CubeShaderPatch {
 		    #endif
 		    // The time of day where the sky is seen from: the rounded up at the camera for the programs that draw the whole
 		    // view, the up at each point for the programs that draw the ground, and the up of the face for the rest. It follows the height of the sun over that
-		    // up, scaled so that the sun at its highest over the middle of a face is noon. The angle around the axis of the
-		    // sun is not used for it: at the two corners on the axis the sun circles the horizon, and that angle has no
-		    // stable value there. Morning or afternoon comes from the side the sun is on. Same in CubeShaderPatch.java.
+		    // up, against the highest the sun gets there, as CubeTime.offsetTicks takes it. Near the two corners on the axis
+		    // the sun circles the horizon, and the height is taken against 0.5 there, as if the sun rose that high. Morning
+		    // or afternoon comes from the side the sun is on. Same in CubeShaderPatch.java.
 		    float cubismSunAngle() {
 		        if (cubism_active == 0) return sunAngle;
 		        #if defined CUBISM_CAMERA_UP
@@ -352,7 +352,8 @@ public final class CubeShaderPatch {
 		        #endif
 		        vec3 n = normalize(mat3(cubism_cubeFromView) * upView);
 		        vec3 s = normalize(mat3(cubism_cubeFromView) * cubism_sunPosition);
-		        float local = acos(clamp(dot(s, n) / 0.81649658, -1.0, 1.0));
+		        float axial = dot(n, vec3(0.57735027));
+		        float local = acos(clamp(dot(s, n) / max(sqrt(max(1.0 - axial * axial, 0.0)), 0.5), -1.0, 1.0));
 		        if (dot(s, cross(vec3(0.57735027), n)) < 0.0) local = -local;
 		        float d = fract(local / 6.28318531);
 		        float timeOfDay = (2.0 * d + 0.5 - cos(d * 3.14159265) * 0.5) / 3.0;
@@ -579,14 +580,22 @@ public final class CubeShaderPatch {
 		}
 		if (name.endsWith("/lib/atmospherics/nightNebula.glsl")) {
 			source = source.replace("float nebulaFactor = pow2(max0(VdotU) * min1(nightFactor * 2.0))",
-				"float nebulaFactor = mix(pow2(max0(VdotU) * min1(nightFactor * 2.0)), cubismSpace() > 0.0 ? cubismPlanetMiss(viewPos) : 1.0, cubismSpace())");
+				"float nebulaFactor = mix(pow2(max0(VdotU) * min1(nightFactor * 2.0)), cubismSpace() > 0.0 ? cubismPlanetMiss(viewPos) : 1.0, cubismSpace())")
+				// Euphoria Patches.
+				.replace("float nebulaFactor = pow2(VdotUFactor * min1(nightFactor * 2.0));",
+					"float nebulaFactor = mix(pow2(max0(VdotUFactor) * min1(nightFactor * 2.0)), cubismSpace() > 0.0 ? cubismPlanetMiss(viewPos) : 1.0, cubismSpace());");
 		}
 		if (name.endsWith(STARS)) {
 			// In orbit the stars show by day and below the horizon of the ground under the camera. The planet hides them.
 			source = source.replace("    if (VdotU < 0.0) return vec3(0.0);\n", "    if (VdotU < 0.0 && cubismSpace() == 0.0) return vec3(0.0);\n")
 				.replace("    star *= min1(VdotU * 3.0) * max0(", "    star *= mix(min1(max0(VdotU) * 3.0), 1.0, cubismSpace()) * max0(")
 				.replace("    star *= invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility);\n",
-					"    star *= mix(invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility), 1.0, cubismSpace());\n");
+					"    star *= mix(invRainFactor * pow2(pow2(invNoonFactor2)) * (1.0 - 0.5 * sunVisibility), 1.0, cubismSpace());\n")
+				// Euphoria Patches. Its early return below the horizon takes the first replace above.
+				.replace("float starBelowHorizonBrightness = min1(VdotU * 3.0);", "float starBelowHorizonBrightness = mix(min1(max0(VdotU) * 3.0), 1.0, cubismSpace());")
+				.replace("* starBelowHorizonBrightness - horizonFactor * 0.5;", "* starBelowHorizonBrightness - horizonFactor * 0.5 * (1.0 - cubismSpace());")
+				.replace("    star *= GetStarDayFactor();\n", "    star *= mix(GetStarDayFactor(), 1.0, cubismSpace());\n")
+				.replace("        star *= invRainFactorDynamic;\n", "        star *= mix(invRainFactorDynamic, 1.0, cubismSpace());\n");
 			// The stars keep their place on the sky, which turns with the sun. Its pole is the axis of the sun, and the
 			// half of the sky past the equator shows the mirror of the other half, as the projection needs y above 0.
 			return source.replace(

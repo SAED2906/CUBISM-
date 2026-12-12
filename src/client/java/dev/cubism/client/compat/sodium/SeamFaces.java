@@ -106,6 +106,11 @@ public final class SeamFaces {
 		return working >= 0 ? working : primary;
 	}
 
+	/** The folded face that draws now, or -1 outside {@link #drive} and {@link #draw}. */
+	public static int working() {
+		return working;
+	}
+
 	public static void setPrimary(int face) {
 		primary = face;
 	}
@@ -235,6 +240,39 @@ public final class SeamFaces {
 			m[0] * cx + m[3] * cy + m[6] * cz,
 			m[1] * cx + m[4] * cy + m[7] * cz,
 			m[2] * cx + m[5] * cy + m[8] * cz);
+	}
+
+	/** The search distance of the render lists that a folded manager builds now, or 0 when no limit applies. */
+	private static float searchDistance;
+
+	public static void setSearchDistance(float distance) {
+		// The Iris shadow pass draws the sections that cast shadows into view, past the cylinder of the camera.
+		searchDistance = working >= 0 && !(SeamClient.IRIS && IrisLink.shadowsActive()) ? distance : 0.0F;
+	}
+
+	/**
+	 * True when section {@code x y z} of the folded face lies outside the cylinder that Sodium draws about the camera in
+	 * the camera face. The test is the one of Sodium's occlusion culler, on the offset turned into the camera frame: high
+	 * above the ground, the ground of the camera face is past the cylinder while the ground of the next face, which lies
+	 * to the side, is not.
+	 */
+	public static boolean outsideCameraCylinder(int x, int y, int z) {
+		if (working < 0 || searchDistance <= 0.0F || motion[working] == null) {
+			return false;
+		}
+		Vector3d p = position[working];
+		int[] m = motion[working];
+		double dx = nearestOffset(x, p.x), dy = nearestOffset(y, p.y), dz = nearestOffset(z, p.z);
+		double ex = m[0] * dx + m[1] * dy + m[2] * dz;
+		double ey = m[3] * dx + m[4] * dy + m[5] * dz;
+		double ez = m[6] * dx + m[7] * dy + m[8] * dz;
+		return ex * ex + ez * ez >= searchDistance * searchDistance || Math.abs(ey) >= searchDistance;
+	}
+
+	/** Like Sodium, from the camera to the nearest point of the section grown by one block on each side. */
+	private static double nearestOffset(int section, double camera) {
+		double low = (section << 4) - 1 - camera, high = (section << 4) + 17 - camera;
+		return low > 0.0 ? low : high < 0.0 ? high : 0.0;
 	}
 
 	/** Runs the frame of Sodium for every face but the primary one, from the position that the camera has there. */

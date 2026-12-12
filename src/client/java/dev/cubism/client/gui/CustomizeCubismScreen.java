@@ -1,6 +1,7 @@
 package dev.cubism.client.gui;
 
 import dev.cubism.worldgen.FlatLayers;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -12,6 +13,7 @@ import dev.cubism.worldgen.CubeClimate;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.structure.CubeStructureMap;
 import dev.cubism.worldgen.structure.StructureVerifier;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -20,9 +22,12 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
@@ -34,6 +39,7 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -41,6 +47,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
@@ -57,6 +64,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -66,8 +74,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -87,8 +98,6 @@ public class CustomizeCubismScreen extends Screen {
 	private static final int SEARCH_CELLS = 24;
 	private static final int GAP = 4;
 	private static final int PATTERN_WIDTH = 82;
-	/** The climate sliders move in steps of this many hundredths of the climate range. */
-	private static final int CLIMATE_STEP = 5;
 	private static final int ARROW_WIDTH = 14;
 	private static final int SEARCH_WIDTH = 52;
 	/** Searches pick seeds below this, so that they fit in the seed box: at most 7 digits. */
@@ -98,8 +107,15 @@ public class CustomizeCubismScreen extends Screen {
 	private static final int SEARCH_THREADS = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 2));
 	/** A rate shows after this many seeds, before that it is noise. */
 	private static final int MIN_RATE_SAMPLES = 20;
+	/**
+	 * An item holds a search back after this many seeds had all the other items and none had this one. A wrong red only
+	 * lasts until a seed has everything, and then the search ends.
+	 */
+	private static final int MIN_BLOCK_SAMPLES = 10;
 	/** A typed seed loads after this many ticks without a key. */
 	private static final int TYPING_PAUSE_TICKS = 20;
+	/** How long a new map waits for its structures. A slower scan, as with the structures of many mods, shows the map first. */
+	private static final long MAP_WAIT_MILLIS = 1000;
 	private static final float SIDE_SHARE = 0.32F;
 	private static final Identifier COMPASS_ICON = Identifier.withDefaultNamespace("textures/item/compass_16.png");
 	private static final Identifier PICKAXE_ICON = Identifier.withDefaultNamespace("textures/item/iron_pickaxe.png");
@@ -155,6 +171,7 @@ public class CustomizeCubismScreen extends Screen {
 	private final LevelHeightAccessor heights;
 	/** The templates for the generator check, made when the first check needs them. */
 	private @Nullable StructureTemplateManager templates;
+	private final WorldDataConfiguration packs;
 	private final MultiNoiseBiomeSource biomeSource;
 	private final List<Holder<StructureSet>> structureCandidates;
 	private final Set<Holder<Biome>> requiredBiomes = new HashSet<>();
@@ -209,7 +226,21 @@ public class CustomizeCubismScreen extends Screen {
 	private int typingPause;
 
 	/** What a sampling of a seed found. */
-	private record Found(CubeBiomeMap map, Set<Holder<Biome>> biomes, Set<ResourceKey<StructureSet>> structures) {
+	private static final class Found {
+		final CubeBiomeMap map;
+		final Set<Holder<Biome>> biomes;
+		/** Null until the structure scan ends. A slow scan shows the map before it. */
+		volatile @Nullable Set<ResourceKey<StructureSet>> structures;
+		/** The task that scans the structures. When the task number moves on first, the structures never come. */
+		final int task;
+		/** The places of each structure that the player pinned on this seed. A list grows while its scan runs. */
+		final Map<ResourceKey<StructureSet>, List<Vector3f>> pins = new ConcurrentHashMap<>();
+
+		Found(CubeBiomeMap map, Set<Holder<Biome>> biomes, int task) {
+			this.map = map;
+			this.biomes = biomes;
+			this.task = task;
+		}
 	}
 
 	public CustomizeCubismScreen(CreateWorldScreen parent, WorldCreationContext context) {
@@ -222,6 +253,7 @@ public class CustomizeCubismScreen extends Screen {
 		this.noiseSettingsHolder = generator.generatorSettings();
 		this.noiseSettings = this.noiseSettingsHolder.value();
 		this.registries = context.worldgenRegistries().compositeAccess();
+		this.packs = context.dataConfiguration();
 		DimensionType dimension = context.selectedDimensions().get(LevelStem.OVERWORLD).orElseThrow().type().value();
 		this.heights = LevelHeightAccessor.create(dimension.minY(), dimension.height());
 		this.biomeSource = (MultiNoiseBiomeSource) generator.getBiomeSource();
@@ -324,7 +356,8 @@ public class CustomizeCubismScreen extends Screen {
 		LinearLayout topButtons = footer.addChild(LinearLayout.horizontal().spacing(8));
 		LinearLayout bottomButtons = footer.addChild(LinearLayout.horizontal().spacing(8));
 		topButtons.addChild(Button.builder(Component.translatable("cubism.customize.settings"), button ->
-			this.minecraft.gui.setScreen(new CubeSettingsScreen(this, this.settings, settings -> this.settings = settings))
+			this.minecraft.gui.setScreen(new CubeSettingsScreen(this, this.settings, this.seedText.isBlank() ? Long.toString(this.seed) : this.seedText,
+				settings -> this.settings = settings))
 		).build());
 		topButtons.addChild(Button.builder(Component.translatable("cubism.customize.presets"), button ->
 			this.minecraft.gui.setScreen(new PresetScreen(this, PRESETS, this.currentPreset(), this::usePreset))
@@ -350,11 +383,11 @@ public class CustomizeCubismScreen extends Screen {
 		}
 	}
 
-	/** Samples the seed again if the map is out of date. */
+	/** Samples the seed again if the map is out of date, or if its structure scan was stopped before it ended. */
 	private void refresh() {
 		this.refreshClimateButton();
 		this.showFound();
-		if (!this.searching && (this.found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings))) {
+		if (!this.searching && (this.found == null || this.found.structures == null && this.found.task != this.task.get() || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings))) {
 			this.sample();
 		}
 		this.refreshSearchButton();
@@ -543,8 +576,8 @@ public class CustomizeCubismScreen extends Screen {
 		CubeSettings settings = this.settings;
 		SearchStats stats = SearchStats.of(wantedBiomes, wantedStructures);
 		this.stats = stats;
-		this.biomeList.setRates(stats::biomeRate);
-		this.structureList.setRates(this.structuresOff() ? null : stats::structureRate);
+		this.biomeList.setRates(stats::biomeRate, stats::biomeBlocks);
+		this.structureList.setRates(this.structuresOff() ? null : stats::structureRate, stats::structureBlocks);
 		this.searching = true;
 		this.refreshSearchButton();
 		BooleanSupplier halt = () -> stop.getAsBoolean() || stats.finished().get();
@@ -567,13 +600,10 @@ public class CustomizeCubismScreen extends Screen {
 				return;
 			}
 			stats.tried().incrementAndGet();
-			int score = 0;
-			for (Holder<Biome> biome : wantedBiomes) {
-				if (quick.present.contains(biome)) {
-					score++;
-					stats.biomeHits().get(biome).incrementAndGet();
-				}
-			}
+			Set<Holder<Biome>> missingBiomes = new HashSet<>(wantedBiomes);
+			missingBiomes.removeAll(quick.present);
+			SearchStats.count(stats.biomeCounts(), wantedBiomes, missingBiomes);
+			int score = wantedBiomes.size() - missingBiomes.size();
 			// The structures cost much more than the biomes. A seed that cannot beat the best so far is not worth them.
 			// The generator decides if a structure generates, so the hits and the score count only what it makes.
 			StructureVerifier verifier = null;
@@ -581,7 +611,10 @@ public class CustomizeCubismScreen extends Screen {
 				verifier = this.verifier(settings, seed);
 				Set<ResourceKey<StructureSet>> structures = this.structures(sampler, settings, wantedStructures, verifier, quick, halt);
 				stats.structuresChecked().incrementAndGet();
-				structures.forEach(key -> stats.structureHits().get(key).incrementAndGet());
+				Set<ResourceKey<StructureSet>> missingStructures = new HashSet<>(wantedStructures);
+				missingStructures.removeAll(structures);
+				// A seed with all the biomes always gets this check, so only those seeds can tell if a structure holds the search back.
+				SearchStats.count(stats.structureCounts(), wantedStructures, missingBiomes.isEmpty() ? missingStructures : null);
 				score += structures.size();
 			}
 			if (score < stats.total()) {
@@ -598,14 +631,12 @@ public class CustomizeCubismScreen extends Screen {
 			// Both maps are samples of the same world, so a biome in either one is in the world.
 			Set<Holder<Biome>> biomes = new HashSet<>(full.present);
 			biomes.addAll(quick.present);
-			Found result = new Found(full, biomes, this.structures(sampler, settings, null, verifier != null ? verifier : this.verifier(settings, seed), full, stop));
-			this.minecraft.execute(() -> {
-				if (!stop.getAsBoolean()) {
-					this.searching = false;
-					this.showSeed(seed);
-					this.setFound(result, seed, settings);
-					this.refreshSearchButton();
-				}
+			Found result = new Found(full, biomes, this.task.get());
+			this.scanAndShow(result, sampler, settings, verifier != null ? verifier : this.verifier(settings, seed), stop, () -> {
+				this.searching = false;
+				this.showSeed(seed);
+				this.setFound(result, seed, settings);
+				this.refreshSearchButton();
 			});
 			return;
 		}
@@ -637,8 +668,8 @@ public class CustomizeCubismScreen extends Screen {
 
 	private void clearRates() {
 		this.stats = null;
-		this.biomeList.setRates(null);
-		this.structureList.setRates(null);
+		this.biomeList.setRates(null, item -> false);
+		this.structureList.setRates(null, item -> false);
 	}
 
 	/** Samples the shown seed for the preview. The screen keeps showing the last map, its counts and its marks until the new ones come. */
@@ -652,12 +683,44 @@ public class CustomizeCubismScreen extends Screen {
 			CubeBiomeMap.Sampler sampler = this.sampler(settings, seed);
 			CubeBiomeMap map = sampler.sample(PREVIEW_CELLS, null, stop);
 			if (map != null) {
-				Found result = new Found(map, map.present, this.structures(sampler, settings, null, this.verifier(settings, seed), map, stop));
-						this.minecraft.execute(() -> {
-					if (!stop.getAsBoolean()) {
-						this.setFound(result, seed, settings);
-					}
-				});
+				Found result = new Found(map, map.present, id);
+				this.scanAndShow(result, sampler, settings, this.verifier(settings, seed), stop, () -> this.setFound(result, seed, settings));
+			}
+		});
+	}
+
+	/**
+	 * Scans the structures of a map, then runs {@code show} on the render thread. A scan that takes longer than
+	 * {@link #MAP_WAIT_MILLIS} runs {@code show} first, and the structures come when the scan ends.
+	 */
+	private void scanAndShow(
+		Found found, CubeBiomeMap.Sampler sampler, CubeSettings settings, @Nullable StructureVerifier verifier, BooleanSupplier stop, Runnable show
+	) {
+		CompletableFuture.delayedExecutor(MAP_WAIT_MILLIS, TimeUnit.MILLISECONDS, this.minecraft).execute(() -> {
+			if (!stop.getAsBoolean() && found.structures == null) {
+				show.run();
+			}
+		});
+		Set<ResourceKey<StructureSet>> structures;
+		try {
+			structures = this.structures(sampler, settings, null, verifier, found.map, stop);
+		} catch (RuntimeException | OutOfMemoryError e) {
+			LOGGER.error("The structure scan failed", e);
+			structures = Set.of();
+		}
+		// A stopped scan found only part of the structures. The screen scans again when it refreshes.
+		if (stop.getAsBoolean()) {
+			return;
+		}
+		found.structures = structures;
+		this.minecraft.execute(() -> {
+			if (stop.getAsBoolean()) {
+				return;
+			}
+			if (this.found == found) {
+				this.showFound();
+			} else {
+				show.run();
 			}
 		});
 	}
@@ -674,7 +737,7 @@ public class CustomizeCubismScreen extends Screen {
 		try {
 			synchronized (this) {
 				if (this.templates == null) {
-					this.templates = StructureVerifier.templates(this.registries);
+					this.templates = StructureVerifier.templates(this.registries, this.packs);
 				}
 			}
 			return new StructureVerifier(
@@ -719,34 +782,54 @@ public class CustomizeCubismScreen extends Screen {
 			this.pinned = key;
 			this.loadPins();
 		}
-		this.preview.pause();
 		this.showFound();
 	}
 
-	/** Finds the places of the pinned structure on the shown seed. The cube shows no pins until they come. */
+	/**
+	 * Finds the places of the pinned structure on the shown seed. The cube shows each pin when its place is found. The
+	 * places stay with the seed, so that a second click shows them without a new scan.
+	 */
 	private void loadPins() {
 		ResourceKey<StructureSet> key = this.pinned;
 		Found found = this.found;
 		this.pinnedFound = found;
+		List<Vector3f> known = found.pins.get(key);
+		if (known != null) {
+			this.pins = List.copyOf(known);
+			return;
+		}
+		List<Vector3f> points = new CopyOnWriteArrayList<>();
+		found.pins.put(key, points);
 		this.pins = List.of();
 		CubeSettings settings = this.foundSettings;
 		long seed = this.foundSeed;
 		int id = this.task.get();
 		BooleanSupplier stop = () -> this.task.get() != id;
 		run(() -> {
-			List<Vector3f> points;
 			if (key == BuiltinStructureSets.STRONGHOLDS) {
-				points = CubeStructureMap.strongholdPositions(settings, seed);
+				points.addAll(CubeStructureMap.strongholdPositions(settings, seed));
+				this.showPins(points, key, found, stop);
 			} else {
 				Holder<StructureSet> set = this.structureCandidates.stream().filter(candidate -> candidate.is(key)).findFirst().orElseThrow();
-				points = CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed), stop);
+				CubeStructureMap.positions(this.sampler(settings, seed), settings, this.structureSets, this.biomeSource, set, this.verifier(settings, seed), stop,
+					point -> {
+						points.add(point);
+						this.showPins(points, key, found, stop);
+					});
 			}
-			this.minecraft.execute(() -> {
-				if (!stop.getAsBoolean() && this.pinned == key && this.pinnedFound == found) {
-					this.pins = points;
-					this.showFound();
-				}
-			});
+			// A stopped scan has only part of the places, so the next click scans again.
+			if (stop.getAsBoolean()) {
+				found.pins.remove(key, points);
+			}
+		});
+	}
+
+	private void showPins(List<Vector3f> points, ResourceKey<StructureSet> key, Found found, BooleanSupplier stop) {
+		this.minecraft.execute(() -> {
+			if (!stop.getAsBoolean() && this.pinned == key && this.pinnedFound == found) {
+				this.pins = List.copyOf(points);
+				this.showFound();
+			}
 		});
 	}
 
@@ -811,7 +894,13 @@ public class CustomizeCubismScreen extends Screen {
 				int diameter = this.diameter();
 				if (diameter != CustomizeCubismScreen.this.settings.diameterChunks()) {
 					CubeSettings settings = CustomizeCubismScreen.this.settings;
-					CustomizeCubismScreen.this.settings = settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter));
+					CubeSettings sized = settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter));
+					// Layers at the defaults of the old size move to the defaults of the new size.
+					if (Arrays.equals(settings.layerDepths(), CubeSettings.defaultLayerDepths(settings.diameterChunks()))) {
+						int[] depths = CubeSettings.defaultLayerDepths(diameter);
+						sized = sized.withLayerDepths(depths[0], depths[1]);
+					}
+					CustomizeCubismScreen.this.settings = sized;
 					CustomizeCubismScreen.this.refresh();
 				}
 			}
@@ -851,10 +940,12 @@ public class CustomizeCubismScreen extends Screen {
 		this.preview.setPlaceholder(Component.translatable("cubism.customize.preview.loading"));
 		this.preview.setLoading(!this.searching && (found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings)));
 		int[] depths = this.settings.layerDepths();
-		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), depths[0], depths[1]);
+		int[] defaultDepths = CubeSettings.defaultLayerDepths(this.settings.diameterChunks());
+		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), defaultDepths[0], defaultDepths[1], depths[0], depths[1]);
 		this.biomeList.setPresent(
 			found == null ? null : this.editedFace != null ? found.map.presentOnFace.get(SeamLayout.indexOf(this.editedFace)) : found.biomes);
-		this.structureList.setPresent(found == null ? null : found.structures);
+		Set<ResourceKey<StructureSet>> foundStructures = found == null ? null : found.structures;
+		this.structureList.setPresent(foundStructures);
 		int biomes = this.biomeSource.possibleBiomes().size();
 		int structures = this.structureCandidates.size();
 		this.biomeList.setTitle(this.editedFace != null
@@ -865,9 +956,9 @@ public class CustomizeCubismScreen extends Screen {
 		this.structureList.setDisabled(this.structuresOff());
 		this.structureList.setTitle(this.structuresOff()
 			? Component.translatable("cubism.customize.structures.off")
-			: found == null
-			? Component.translatable("cubism.customize.structures")
-			: Component.translatable("cubism.customize.structures.count", found.structures.size() + 1, structures + 1));
+			: foundStructures == null
+			? Component.translatable(found == null ? "cubism.customize.structures" : "cubism.customize.structures.scanning")
+			: Component.translatable("cubism.customize.structures.count", foundStructures.size() + 1, structures + 1));
 	}
 
 	/** The climate row shows the climate of the settings, which a preset can change. */
@@ -927,7 +1018,34 @@ public class CustomizeCubismScreen extends Screen {
 
 		@Override
 		protected void applyValue() {
-			int shift = Math.round((float) (CubeSettings.MIN_CLIMATE_SHIFT + this.value * RANGE) / CLIMATE_STEP) * CLIMATE_STEP;
+			this.set(Math.round(CubeSettings.MIN_CLIMATE_SHIFT + (float) this.value * RANGE));
+		}
+
+		/** Vanilla moves the handle a pixel per arrow key, which skips values when the range is wider than the slider. */
+		@Override
+		public boolean keyPressed(KeyEvent event) {
+			if (this.canChangeValue && (event.isLeft() || event.isRight())) {
+				int shift = Math.clamp(this.current + (event.isLeft() ? -1 : 1), CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT);
+				this.set(shift);
+				this.show(shift);
+				return true;
+			}
+			return super.keyPressed(event);
+		}
+
+		/** A right click puts the shift back to normal, as a right click on a layer puts the layer back. */
+		@Override
+		public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+			if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && this.active && this.isMouseOver(event.x(), event.y())) {
+				Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.6F, 0.2F));
+				this.set(0);
+				this.show(0);
+				return true;
+			}
+			return super.mouseClicked(event, doubleClick);
+		}
+
+		private void set(int shift) {
 			if (shift != this.current) {
 				this.current = shift;
 				this.onChange.accept(shift);
@@ -1042,22 +1160,56 @@ public class CustomizeCubismScreen extends Screen {
 		this.minecraft.gui.setScreen(this.parent);
 	}
 
-	/** The counts of one search, which its threads update. Rates are the share of the tried seeds that had the item. */
+	/**
+	 * The counts of one search, which its threads update. Rates are the share of the tried seeds that had the item. An item
+	 * holds the search back when many seeds had all the other required items and none of them had this one. The rate
+	 * alone cannot show two items that rarely come together, such as a cold and a warm biome on a small cube.
+	 */
 	private record SearchStats(
-		int total, Map<Holder<Biome>, AtomicInteger> biomeHits, Map<ResourceKey<StructureSet>, AtomicInteger> structureHits,
+		int total, Map<Holder<Biome>, Count> biomeCounts, Map<ResourceKey<StructureSet>, Count> structureCounts,
 		AtomicInteger tried, AtomicInteger structuresChecked, AtomicReference<Best> best, AtomicBoolean finished
 	) {
 		/** The most required items that one seed had. Score -1 is no seed yet. */
 		record Best(int score, long seed) {
 		}
 
+		/** Seeds that had this item, seeds that had all the other required items, and of those, the seeds that had this one too. */
+		record Count(AtomicInteger seen, AtomicInteger others, AtomicInteger hits) {
+			Count() {
+				this(new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
+			}
+		}
+
 		static SearchStats of(Set<Holder<Biome>> biomes, Set<ResourceKey<StructureSet>> structures) {
-			Map<Holder<Biome>, AtomicInteger> biomeHits = new ConcurrentHashMap<>();
-			biomes.forEach(biome -> biomeHits.put(biome, new AtomicInteger()));
-			Map<ResourceKey<StructureSet>, AtomicInteger> structureHits = new ConcurrentHashMap<>();
-			structures.forEach(key -> structureHits.put(key, new AtomicInteger()));
-			return new SearchStats(biomes.size() + structures.size(), biomeHits, structureHits, new AtomicInteger(), new AtomicInteger(),
+			Map<Holder<Biome>, Count> biomeCounts = new ConcurrentHashMap<>();
+			biomes.forEach(biome -> biomeCounts.put(biome, new Count()));
+			Map<ResourceKey<StructureSet>, Count> structureCounts = new ConcurrentHashMap<>();
+			structures.forEach(key -> structureCounts.put(key, new Count()));
+			return new SearchStats(biomes.size() + structures.size(), biomeCounts, structureCounts, new AtomicInteger(), new AtomicInteger(),
 				new AtomicReference<>(new Best(-1, 0L)), new AtomicBoolean());
+		}
+
+		/**
+		 * Counts one seed. With none missing, every item had all the others. With one missing, only that one had all the
+		 * others. Null for {@code missing} counts only the items the seed had.
+		 */
+		static <T> void count(Map<T, Count> counts, Set<T> wanted, @Nullable Set<T> missing) {
+			wanted.forEach(item -> {
+				if (missing == null || !missing.contains(item)) {
+					counts.get(item).seen().incrementAndGet();
+				}
+			});
+			if (missing == null) {
+				return;
+			}
+			if (missing.isEmpty()) {
+				counts.values().forEach(count -> {
+					count.others().incrementAndGet();
+					count.hits().incrementAndGet();
+				});
+			} else if (missing.size() == 1) {
+				counts.get(missing.iterator().next()).others().incrementAndGet();
+			}
 		}
 
 		void offer(int score, long seed) {
@@ -1065,15 +1217,27 @@ public class CustomizeCubismScreen extends Screen {
 		}
 
 		double biomeRate(Holder<Biome> biome) {
-			return rate(this.biomeHits.get(biome), this.tried.get());
+			return rate(this.biomeCounts.get(biome), this.tried.get());
 		}
 
 		double structureRate(ResourceKey<StructureSet> key) {
-			return rate(this.structureHits.get(key), this.structuresChecked.get());
+			return rate(this.structureCounts.get(key), this.structuresChecked.get());
 		}
 
-		private static double rate(@Nullable AtomicInteger hits, int seeds) {
-			return hits == null || seeds < MIN_RATE_SAMPLES ? -1.0 : (double) hits.get() / seeds;
+		boolean biomeBlocks(Holder<Biome> biome) {
+			return blocks(this.biomeCounts.get(biome));
+		}
+
+		boolean structureBlocks(ResourceKey<StructureSet> key) {
+			return blocks(this.structureCounts.get(key));
+		}
+
+		private static double rate(@Nullable Count count, int seeds) {
+			return count == null || seeds < MIN_RATE_SAMPLES ? -1.0 : (double) count.seen().get() / seeds;
+		}
+
+		private static boolean blocks(@Nullable Count count) {
+			return count != null && count.others().get() >= MIN_BLOCK_SAMPLES && count.hits().get() == 0;
 		}
 	}
 

@@ -1,8 +1,8 @@
 <p align="center"><img src="src/main/resources/assets/cubism/icon.png" width="160" alt="Cubism logo"></p>
 
-# Cubism Extended
+# Celestial Cubism
 
-Cubism Extended is based on **Cubism by Coolpick**, the Minecraft mod that makes the overworld a finite cube planet in space. [Original Cubism project and downloads](https://www.curseforge.com/minecraft/mc-mods/cubism).
+Celestial Cubism is based on **Cubism by Coolpick**, the Minecraft mod that makes the overworld a finite cube planet in space. [Original Cubism project and downloads](https://www.curseforge.com/minecraft/mc-mods/cubism).
 
 Each of the six faces is a full Minecraft world. When you walk over an edge, gravity turns and you stand on the next face. Above the build height, you can float into space and see the whole planet.
 
@@ -17,13 +17,18 @@ See the original Cubism [wiki](https://github.com/CoolpickB/Cubism/wiki)!
 
 To play, select the **Cubism** world type when you create a world. The mod must be on the server and on each client.
 
-## Install Cubism Extended
+## Versioning
 
-1. Put the Cubism Extended JAR from the GitHub Actions download in the instance's `mods` folder.
-2. Put [Coolpick's original Cubism 0.4.0 for Minecraft 26.3](https://github.com/CoolpickB/Cubism/releases/tag/v0.4.0) in the same folder.
+The Fabric filename ends in `<Celestial Cubism version>-<required Cubism version>`. For example,
+`celestial-cubism-0.5.1-0.5.0.jar` requires Cubism 0.5.0.
+
+## Install Celestial Cubism
+
+1. Put the Celestial Cubism JAR from the GitHub Actions download in the instance's `mods` folder.
+2. Put [Coolpick's original Cubism 0.5.0 for Minecraft 26.3](https://github.com/CoolpickB/Cubism/releases/tag/v0.5.0) in the same folder.
 3. Launch Minecraft. For multiplayer, use the same pair on the server and each client.
 
-Cubism 0.4.0 widens the overworld face strips and changes its generation height. Create a fresh Cubism world for
+Cubism 0.5.0 changes terrain generation. New chunks can meet older terrain unevenly. Create a fresh Cubism world for
 this update. Worlds generated on earlier versions store overworld faces at different coordinates.
 
 When upgrading from an earlier Extended build, remove the old Cubism, Extended and `space-api` JARs before installing the pair.
@@ -115,13 +120,13 @@ Each body definition declares a stable block-storage range and its position in s
 
 1. Install Java 25.
 2. Clone this repository.
-3. Download the original Cubism 0.4.0 JAR linked above. With Python 3 installed, run:
+3. Download the original Cubism 0.5.0 JAR linked above. With Python 3 installed, run:
 
 ```bash
-./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.4.0.jar"
+./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.5.0.jar"
 ```
 
-Copy `build/libs/cubism-extended-0.4.0-alpha.12.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/celestial-cubism-0.5.1-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
 
 ## License
 

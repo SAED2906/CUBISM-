@@ -35,6 +35,7 @@ import org.slf4j.LoggerFactory;
  * along its normal by the height of the ground, so the faces meet at the diagonals without a gap.
  */
 public final class PlanetView {
+
 	/** In the sky pass, drawn after the stars and before the air. */
 	static final RenderPipeline PIPELINE = RenderPipelines.register(
 		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)

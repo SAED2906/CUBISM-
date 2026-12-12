@@ -28,8 +28,14 @@
 		"cubism.compat.voxyworldgenv3.mixins.json",
 		"cubism.compat.lithostitched.mixins.json",
 		"cubism.compat.chunky.mixins.json",
+		"cubism.compat.server_replay.mixins.json",
+		"cubism.compat.voicechat.mixins.json",
 		{
 			"config": "cubism.client.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.fabric_renderer_indigo.mixins.json",
 			"environment": "client"
 		},
 		{
@@ -55,6 +61,22 @@
 		{
 			"config": "cubism.compat.xaeroworldmap.mixins.json",
 			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.flashback.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.client.compat.voicechat.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.sound_physics_remastered.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "cubism.compat.lambdabettergrass.mixins.json",
+			"environment": "client"
 		}
 	],
 	"custom": {
@@ -72,6 +94,9 @@
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.3",
 		"java": ">=25",
-		"fabric-api": "*"
+		"fabric-api": ">=0.165.0"
+	},
+	"breaks": {
+		"iris": "<1.11.7"
 	}
 }

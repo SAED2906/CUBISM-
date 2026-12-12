@@ -3,7 +3,7 @@
 	"id": "celestial_cubism",
 	"provides": ["cubism_extended"],
 	"version": "${version}",
-	"name": "Cubism Extended",
+	"name": "Celestial Cubism",
 	"description": "Adds an orbiting cube Earth and Moon, solar gravity, and a luminous cube Sun to Cubism.",
 	"contributors": ["Coolpick (original Cubism)"],
 	"contact": {

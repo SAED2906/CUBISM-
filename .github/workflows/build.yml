@@ -14,7 +14,7 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v4
-      - name: Package Extended against Coolpick's original Cubism
+      - name: Package Celestial Cubism against Coolpick's original Cubism
         run: |
           upstream_version="$(sed -n 's/^upstream_version=//p' gradle.properties)"
           curl --fail --location --retry 2 --max-time 45 \
@@ -22,8 +22,8 @@ jobs:
           extended_version="$(sed -n 's/^extended_version=//p' gradle.properties)"
           ./gradlew build packageExtended -Pcubism.upstreamJar="$RUNNER_TEMP/cubism.jar"
           mkdir -p dist
-          cp "build/libs/cubism-extended-${extended_version}.jar" dist/
+          cp "build/libs/celestial-cubism-${extended_version}-${upstream_version}.jar" dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: cubism-extended
+          name: celestial-cubism-fabric
           path: dist/

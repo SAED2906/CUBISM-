@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.compat.sodium.SeamFaces;
+import net.caffeinemc.mods.sodium.client.util.FogParameters;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.compile.executor.ChunkBuilder;
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkVertexType;
@@ -66,5 +67,14 @@ public abstract class RenderSectionManagerMixin {
 		}
 		this.cubism$previous = now;
 		return this.cubism$sync;
+	}
+
+	/** The render lists follow right after this call. {@link VisibleChunkCollectorMixin} measures them with this distance. */
+	@WrapOperation(method = {"readRenderListFromTree", "renderOutOfGraph"}, at = @At(value = "INVOKE",
+		target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/RenderSectionManager;getSearchDistance(Lnet/caffeinemc/mods/sodium/client/util/FogParameters;)F"))
+	private float cubism$keepSearchDistance(RenderSectionManager manager, FogParameters fog, Operation<Float> original) {
+		float distance = original.call(manager, fog);
+		SeamFaces.setSearchDistance(distance);
+		return distance;
 	}
 }

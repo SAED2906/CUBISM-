@@ -11,6 +11,7 @@ import dev.cubism.seam.SeamCrossing;
 import dev.cubism.seam.SeamLight;
 import dev.cubism.seam.SeamTrackingView;
 import dev.cubism.worldgen.CubePregen;
+import dev.cubism.worldgen.structure.LegLanding;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
@@ -79,7 +80,7 @@ public class CubismMod implements ModInitializer {
 		3L * SeamTrackingView.REFRESH_TICKS, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION
 	);
 
-	/** Added to every biome. The feature acts only in the overworld cube. */
+	/** Added to every biome. The feature acts only in the overworld and Nether of a cube world. */
 	public static final ResourceKey<PlacedFeature> CORE_CAVERN = ResourceKey.create(
 		Registries.PLACED_FEATURE,
 		Identifier.fromNamespaceAndPath(MOD_ID, "core_cavern")
@@ -108,6 +109,7 @@ public class CubismMod implements ModInitializer {
 		ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
 			SeamLight.onChunkLoad(level, chunk);
 			dev.cubism.worldgen.PlanetSurvey.chunkLoaded(level, chunk);
+			LegLanding.onChunkLoad(level, chunk.getPos());
 		});
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			SeamCrossing.tick(level);

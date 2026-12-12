@@ -1,6 +1,7 @@
 package dev.cubism.client.mixin.world;
 
 import dev.cubism.client.debug.LoadTraceClient;
+import dev.cubism.client.SeamChunkCacheAccess;
 import dev.cubism.client.SeamChunkStorageAccess;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.SeamRenderer;
@@ -29,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * player that vanilla stores, so vanilla would ignore them.
  */
 @Mixin(ClientChunkCache.class)
-public abstract class ClientChunkCacheMixin {
+public abstract class ClientChunkCacheMixin implements SeamChunkCacheAccess {
 	@Shadow @Final ClientLevel level;
 
 	// Section compile workers read chunks while the client thread adds and drops them. Keyed by cubism$key.
@@ -48,15 +49,33 @@ public abstract class ClientChunkCacheMixin {
 		return it.unimi.dsi.fastutil.HashCommon.mix(pos);
 	}
 
-	@Inject(method = "<init>", at = @At("TAIL"))
-	private void cubism$initRange(ClientLevel level, int serverChunkRadius, CallbackInfo ci) {
-		this.cubism$updateRadius(serverChunkRadius, ci);
+	@Override
+	public java.util.Collection<LevelChunk> cubism$seamChunks() {
+		return this.seamChunks.values();
 	}
 
-	@Inject(method = "updateViewRadius", at = @At("TAIL"))
-	private void cubism$updateRadius(int viewRange, CallbackInfo ci) {
+	@Inject(method = "<init>", at = @At("TAIL"))
+	private void cubism$initRange(ClientLevel level, int serverChunkRadius, CallbackInfo ci) {
+		this.storageRadius = Math.max(2, serverChunkRadius) + 3;
+		SeamClient.serverViewRadius = serverChunkRadius;
+	}
+
+	/**
+	 * Vanilla makes a new storage for the new radius and copies only the chunks inside it. The rest were lost without
+	 * an unload, so Sodium kept them as drawn, and the server, which sends each chunk once, did not send them again: a
+	 * strip of terrain stayed empty until the player went far away. They move to the seam store first.
+	 */
+	@Inject(method = "updateViewRadius", at = @At("HEAD"))
+	private void cubism$keepChunksOnResize(int viewRange, CallbackInfo ci) {
 		this.storageRadius = Math.max(2, viewRange) + 3;
 		SeamClient.serverViewRadius = viewRange;
+		this.cubism$moveToSeamStore();
+	}
+
+	/** A larger square takes in seam chunks, which lookups now seek in the vanilla store. */
+	@Inject(method = "updateViewRadius", at = @At("TAIL"))
+	private void cubism$takeSeamChunksOnResize(int viewRange, CallbackInfo ci) {
+		this.cubism$moveToVanillaStore();
 	}
 
 	/**
@@ -74,12 +93,18 @@ public abstract class ClientChunkCacheMixin {
 			SeamRenderer.clear();
 			SeamClient.layout = grid;
 		}
-		if (grid == null) {
+		this.cubism$moveToSeamStore();
+		this.cubism$moveToVanillaStore();
+	}
+
+	@Unique
+	private void cubism$moveToSeamStore() {
+		if (SeamClient.layout == null) {
 			return;
 		}
 		SeamChunkStorageAccess access = this.cubism$storage();
 		for (int index = 0; index < access.cubism$slotCount(); index++) {
-			LevelChunk chunk = access.cubism$detachIfSeam(index, x, z, this.storageRadius);
+			LevelChunk chunk = access.cubism$detachIfSeam(index, this.centerX, this.centerZ, this.storageRadius);
 			if (chunk != null) {
 				LoadTraceClient.count("chunk.toSeam");
 				this.seamChunks.put(cubism$key(chunk.getPos().pack()), chunk);
@@ -87,6 +112,14 @@ public abstract class ClientChunkCacheMixin {
 				SeamRenderer.onChunkLoaded(chunk.getPos());
 			}
 		}
+	}
+
+	@Unique
+	private void cubism$moveToVanillaStore() {
+		if (SeamClient.layout == null) {
+			return;
+		}
+		SeamChunkStorageAccess access = this.cubism$storage();
 		var iterator = this.seamChunks.values().iterator();
 		while (iterator.hasNext()) {
 			LevelChunk chunk = iterator.next();

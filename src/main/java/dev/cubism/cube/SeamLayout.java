@@ -57,11 +57,16 @@ public final class SeamLayout {
 	private static final double STRIP_LEAVE_MARGIN = 8.0;
 	private static final double STRIP_RETURN_MARGIN = 16.0;
 
-	private static volatile @Nullable SeamLayout clientOverworld;
-	private static volatile @Nullable SeamLayout clientNether;
-	private static volatile Map<ResourceKey<Level>, SeamLayout> clientCompanions = Map.of();
+	/** The cube levels that the server sent to this client, by dimension, or null before the first seam payload. */
+	private static volatile @Nullable Map<ResourceKey<Level>, SeamLayout> clientLevels;
 	/** The cube levels of the running server. Filled as each level is made, emptied when the server stops. */
 	private static final Map<ResourceKey<Level>, SeamLayout> SERVER_LEVELS = new ConcurrentHashMap<>();
+	/**
+	 * Layouts of levels that hold a recorded cube without its generator, such as the levels of a Flashback replay. Only
+	 * the tracking of chunks and entities across seams reads them, see {@link #forTracking}. Copied on write: the reads
+	 * are frequent and the writes rare.
+	 */
+	private static volatile Map<ServerLevel, SeamLayout> recorded = Map.of();
 	private static final ThreadLocal<Scope> SCOPE = new ThreadLocal<>();
 
 	/** The layout that {@link #withActive} set for this thread. A null layout says that the code works for a generator without a cube. */
@@ -101,6 +106,7 @@ public final class SeamLayout {
 	private final int spaceHalf;
 	private final List<SeamLayout> grids;
 	private final int firstEmbeddedX;
+	private final int edgeRounding;
 	public final SeamFold fold;
 	public final CubeGravity gravity;
 	public final int innerBedrockRadius;
@@ -110,6 +116,7 @@ public final class SeamLayout {
 	/** Distance between region centers. A wedge is 2(R + open height) + 1 blocks wide at the top, and region edges are chunk-aligned. */
 	public final int spacing;
 	private int overworldRadius;
+	private Shape shape;
 	/** The land setting of the cube, see {@link CubeSettings#land}. The Nether has no sea, so it keeps 0. */
 	private int land;
 	/** The blocks of a flat cube, or null for the terrain of the noise. */
@@ -119,21 +126,37 @@ public final class SeamLayout {
 	/** Filled on first use. The search over the 48 rotations ran for each block a collision read across a seam (#19). */
 	private final @Nullable OctahedralGroup[][] blockRotations = new OctahedralGroup[FACES.length + 1][FACES.length + 1];
 
-	/** The overworld cube of a size with the default layers. */
+	/** The overworld cube of a size with the default rounding and layers. */
 	public SeamLayout(int diameterChunks) {
-		this(diameterChunks, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH);
+		this(diameterChunks, CubePlanetMath.DEFAULT_EDGE_ROUNDING, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH);
 	}
 
-	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth) {
-		this(diameterChunks, deepslateDepth, coreDepth, CelestialWorlds.COMPANIONS);
+	public SeamLayout(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth) {
+		this(diameterChunks, edgeRounding, deepslateDepth, coreDepth, CelestialWorlds.COMPANIONS);
 	}
 
-	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth, List<CelestialWorlds.Definition> definitions) {
+	public SeamLayout(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, List<CelestialWorlds.Definition> definitions) {
 		this(
 			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y,
 			CubePlanetMath.BUILD_TOP_Y - CubePlanetMath.TOP_SURFACE_Y,
-			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, false, null, null, 0, definitions
+			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, edgeRounding, false, null, null, 0, definitions
 		);
+		this.shape = new Shape(diameterChunks, edgeRounding, deepslateDepth, coreDepth, false);
+	}
+
+	/**
+	 * What a client needs to build the same layout as the server: the size, rounding and layers of an overworld cube,
+	 * and whether the layout is the Nether made from that cube. The land and flat settings only shape generation.
+	 */
+	public record Shape(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth, boolean nether) {}
+
+	public static SeamLayout of(Shape shape) {
+		SeamLayout cube = new SeamLayout(shape.diameterChunks(), shape.edgeRounding(), shape.deepslateDepth(), shape.coreDepth());
+		return shape.nether() ? nether(cube) : cube;
+	}
+
+	public Shape shape() {
+		return this.shape;
 	}
 
 	public static SeamLayout of(CubeSettings settings) {
@@ -142,17 +165,20 @@ public final class SeamLayout {
 
 	public static SeamLayout of(CubeSettings settings, List<CelestialWorlds.Definition> definitions) {
 		int[] depths = settings.layerDepths();
-		SeamLayout layout = new SeamLayout(settings.diameterChunks(), depths[0], depths[1], definitions);
+		SeamLayout layout = new SeamLayout(settings.diameterChunks(), settings.edgeRounding(), depths[0], depths[1], definitions);
 		// A flat cube has no sea, so the land setting would only move the ocean biomes.
 		layout.land = settings.flat().isPresent() ? 0 : settings.land();
 		layout.flat = settings.flat().orElse(null);
 		return layout;
 	}
 
-	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, boolean nether,
+	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, int edgeRounding, boolean nether,
 		CelestialWorlds.@Nullable Definition celestialWorld, @Nullable SeamLayout home, int firstFaceX, List<CelestialWorlds.Definition> definitions) {
 		this.nether = nether;
 		this.celestialWorld = celestialWorld;
+		// The lower bound keeps the vanilla sea level, one block under the surface, on the rounded part of the contour,
+		// where seaLevelAt can solve it.
+		this.edgeRounding = Math.clamp(edgeRounding, CubePlanetMath.MIN_EDGE_ROUNDING, CubePlanetMath.MAX_EDGE_ROUNDING);
 		this.radius = radius;
 		this.overworldRadius = radius;
 		this.surfaceY = surfaceY;
@@ -193,7 +219,7 @@ public final class SeamLayout {
 	/** A companion stores its own six wedges and uses the same space axes as the overworld. */
 	public static SeamLayout companion(CelestialWorlds.Definition definition, SeamLayout home) {
 		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, COMPANION_OPEN_HEIGHT,
-			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, 0, List.of());
+			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, definition.rounding(), false, definition, home, 0, List.of());
 	}
 
 	private static SeamLayout embedded(CelestialWorlds.Definition definition, SeamLayout home) {
@@ -205,7 +231,7 @@ public final class SeamLayout {
 			storageX += 8_388_608;
 		}
 		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, COMPANION_OPEN_HEIGHT,
-			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, storageX, List.of());
+			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, definition.rounding(), false, definition, home, storageX, List.of());
 	}
 
 	public CelestialWorlds.@Nullable Definition celestialDefinition() {
@@ -326,8 +352,10 @@ public final class SeamLayout {
 	 */
 	public static SeamLayout nether(SeamLayout overworld) {
 		int radius = Math.max(MIN_NETHER_RADIUS, overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL);
-		SeamLayout nether = new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, Math.max(1, radius - NETHER_DEPTH_SPAN), NETHER_DEPTH_SPAN / 2, true, null, null, 0, List.of());
+		SeamLayout nether = new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, Math.max(1, radius - NETHER_DEPTH_SPAN), NETHER_DEPTH_SPAN / 2, CubePlanetMath.MIN_EDGE_ROUNDING, true, null, null, 0, List.of());
 		nether.overworldRadius = overworld.radius;
+		Shape cube = overworld.shape;
+		nether.shape = new Shape(cube.diameterChunks(), cube.edgeRounding(), cube.deepslateDepth(), cube.coreDepth(), true);
 		return nether;
 	}
 
@@ -355,13 +383,18 @@ public final class SeamLayout {
 	 * the overworld face. The exit is then moved in to the edge, as vanilla moves an exit in to the world border.
 	 */
 	public BlockPos portalExit(SeamLayout from, double x, double y, double z) {
-		int face = from.faceIndexAt(Mth.floor(x));
+		return BlockPos.containing(this.portalPosition(from, x - 0.5, y, z - 0.5).add(0.5, 0.0, 0.5));
+	}
+
+	/** The exact position that {@link #portalExit} maps to, for a position of {@code from} that is not a block. */
+	public Vec3 portalPosition(SeamLayout from, double x, double y, double z) {
+		int face = from.faceIndexAt(Mth.floor(x + 0.5));
 		double scale = this.nether ? 1.0 / NETHER_SCALE : NETHER_SCALE;
 		// The face width at the lava sea, which is also where most portals in the Nether stand.
 		double limit = (this.nether ? this.radius + NETHER_LAVA_LEVEL : this.radius) - PORTAL_EDGE_MARGIN;
-		double u = Math.clamp((x - from.offsetX(face) - 0.5) * scale, -limit, limit);
-		double v = Math.clamp((z - 0.5) * scale, -limit, limit);
-		return BlockPos.containing(this.offsetX(face) + 0.5 + u, y, 0.5 + v);
+		double u = Math.clamp((x - from.offsetX(face)) * scale, -limit, limit);
+		double v = Math.clamp(z * scale, -limit, limit);
+		return new Vec3(this.offsetX(face) + u, y, v);
 	}
 
 	/**
@@ -430,17 +463,47 @@ public final class SeamLayout {
 	public static void clearServerLevels() {
 		SERVER_LEVELS.clear();
 		GridWorldgen.clear();
+		recorded = Map.of();
 	}
 
-	/** The layouts that the server sent to this client, or null. The client sets them on join and clears them on leave. */
-	public static void setClient(@Nullable SeamLayout overworld, @Nullable SeamLayout nether, Map<ResourceKey<Level>, SeamLayout> companions) {
-		clientOverworld = overworld;
-		clientNether = nether;
-		clientCompanions = Map.copyOf(companions);
+	/**
+	 * The layout for the tracking of chunks and entities across seams: that of the level, or a recorded one. A replay
+	 * sends the recorded chunks of every face, and its levels have no cube generator. The rest of the server code also
+	 * reads the generator, so it keeps to {@link #of(ServerLevel)}.
+	 */
+	public static @Nullable SeamLayout forTracking(Level level) {
+		SeamLayout layout = of(level);
+		if (layout != null || !(level instanceof ServerLevel serverLevel)) {
+			return layout;
+		}
+		Map<ServerLevel, SeamLayout> recorded = SeamLayout.recorded;
+		return recorded.isEmpty() ? null : recorded.get(serverLevel);
 	}
 
+	/** Sets the layout of a level that holds a recorded cube, or removes it with null. See {@link #forTracking}. */
+	public static synchronized void setRecorded(ServerLevel level, @Nullable SeamLayout layout) {
+		Map<ServerLevel, SeamLayout> next = new java.util.HashMap<>(recorded);
+		if (layout == null) {
+			next.remove(level);
+		} else {
+			next.put(level, layout);
+		}
+		recorded = Map.copyOf(next);
+	}
+
+	/** The cube levels that the server sent to this client, or null. The client sets them on join and clears them on leave. */
+	public static void setClient(@Nullable Map<ResourceKey<Level>, SeamLayout> levels) {
+		clientLevels = levels == null ? null : Map.copyOf(levels);
+	}
+
+	/** True once this client knows every cube level of the server, so a client level without a layout has no cube. */
 	public static @Nullable SeamLayout clientOverworld() {
-		return clientOverworld;
+		var levels = clientLevels;
+		return levels == null ? null : levels.get(Level.OVERWORLD);
+	}
+
+	public static boolean clientLevelsKnown() {
+		return clientLevels != null;
 	}
 
 	/** The layout of a server or client level, or null when the level has no seams. */
@@ -451,8 +514,8 @@ public final class SeamLayout {
 		if (!level.isClientSide()) {
 			return null;
 		}
-		ResourceKey<Level> dimension = level.dimension();
-		return dimension == Level.OVERWORLD ? clientOverworld : dimension == Level.NETHER ? clientNether : clientCompanions.get(dimension);
+		Map<ResourceKey<Level>, SeamLayout> levels = clientLevels;
+		return levels == null ? null : levels.get(level.dimension());
 	}
 
 	public static @Nullable SeamLayout of(Entity entity) {
@@ -585,6 +648,16 @@ public final class SeamLayout {
 		int half = this.spacing / 2;
 		int start = this.firstFaceX - half;
 		return storageX >= start && storageX < start + FACES.length * this.spacing && storageZ > -half && storageZ < half;
+	}
+
+	/**
+	 * Writes the point of the rounded cube surface over a storage column into {@code out}, centered on the cube. Noise
+	 * that vanilla reads at the x and z of a column reads here instead, so that it goes on across an edge.
+	 */
+	public void surfacePoint(int storageX, int storageZ, double[] out) {
+		int[] cube = new int[3];
+		this.toCube(this.faceIndexAt(storageX), storageX, this.surfaceY, storageZ, cube);
+		CubePlanetMath.roundedCubeSurfacePoint(cube[0], cube[1] - this.centerY, cube[2], this.radius, this.edgeRounding(), out);
 	}
 
 	/** Writes the cube position of a storage position of the given face into {@code out}. */
@@ -1073,8 +1146,7 @@ public final class SeamLayout {
 	 * storage Y 0. A rounded Nether needs storage below its floor, as the overworld has under its surface.
 	 */
 	public int edgeRounding() {
-		return this.nether ? CubePlanetMath.MIN_EDGE_ROUNDING
-			: this.celestialWorld == null ? CubePlanetMath.edgeRounding() : this.celestialWorld.rounding();
+		return this.edgeRounding;
 	}
 
 	/** True when the storage position maps to a cube position below the rounded cube surface. */
@@ -1102,6 +1174,25 @@ public final class SeamLayout {
 	/** True when a storage column lies over the rounded part of an edge, where {@link #seaLevelAt} drops with the column. */
 	public boolean inRoundedEdgeBand(int sx, int sz) {
 		return this.nearEdge(sx, sz, this.edgeRounding());
+	}
+
+	/**
+	 * True when a storage position lies within {@code reach} blocks of the diagonal of its face, measured along the face
+	 * at its own height. At the surface this is the column band of {@link #nearEdge}. That band widens by a block for
+	 * each block of height, to 34 blocks at the lava sea of the Nether, and this one does not.
+	 */
+	public boolean nearDiagonal(int sx, int sy, int sz, int reach) {
+		if (!this.inRegion(sx, sz)) {
+			return false;
+		}
+		int[] cube = new int[3];
+		this.toCube(this.faceIndexAt(sx), sx, sy, sz, cube);
+		int a = Math.abs(cube[0]);
+		int b = Math.abs(cube[1] - this.centerY);
+		int c = Math.abs(cube[2]);
+		int high = Math.max(a, Math.max(b, c));
+		int middle = a + b + c - high - Math.min(a, Math.min(b, c));
+		return high - middle <= reach;
 	}
 
 	/** True when a storage column lies within {@code reach} blocks of an edge of its face, measured along the face. */

@@ -1,5 +1,6 @@
 package dev.cubism.mixin.worldgen;
 
+import com.mojang.serialization.JsonOps;
 import dev.cubism.debug.LoadTrace;
 import dev.cubism.worldgen.CubePregen;
 import dev.cubism.worldgen.CubeSettings;
@@ -90,6 +91,8 @@ public abstract class MinecraftServerMixin {
 		if (layout != null) {
 			CubeSettings settings = CubeSettings.of(this.overworld().getChunkSource().getGenerator());
 			LoadTrace.event("server: createLevels done, cube " + settings + ", spawn " + this.selectLevelLoadFocusPos().pos());
+			// In the form of generator-settings. A world keeps the settings it was made with, whatever server.properties says now.
+			cubism$LOGGER.info("Cube world settings: {}", CubeSettings.CODEC.encodeStart(JsonOps.INSTANCE, settings).getOrThrow());
 		} else {
 			LoadTrace.event("server: createLevels done, not a cube world");
 		}
@@ -106,7 +109,7 @@ public abstract class MinecraftServerMixin {
 		if (layout == null) {
 			return;
 		}
-		// The map of the planet for the view from space is made on its own thread while the chunks load. A new world
+		// The map of the planet for the view from space is made on its own threads while the chunks load. A new world
 		// waits for it, so the planet shows from the first join.
 		CompletableFuture<byte[]> planet = PlanetMap.of(level);
 		if (!this.cubism$newWorld) {
