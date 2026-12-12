@@ -141,6 +141,7 @@ public final class CubeSky {
 	private static final Vector3f SUN = new Vector3f();
 	private static final Vector3f AIR_SUN = new Vector3f();
 	private static Vec3 spaceCamera = Vec3.ZERO;
+	private static int skySeed;
 	private static CelestialPose cameraPose = CelestialPose.IDENTITY;
 	private static double orbitTicks;
 	private static final Matrix4f AIR_FRAME = new Matrix4f();
@@ -478,6 +479,7 @@ public final class CubeSky {
 		SeamLayout layout = SeamLayout.at(level, Mth.floor(camera.x), Mth.floor(camera.z));
 		CubeTime.State time = ((CubeTimeLevel) level).cubism$cubeTime();
 		cameraGrid = layout;
+		skySeed = level.dimension().identifier().toString().hashCode();
 		active = layout != null && time != null;
 		if (!active) {
 			return;
@@ -667,9 +669,10 @@ public final class CubeSky {
 		PlanetView.prepareMesh(layout);
 	}
 
-	/** Draws black space, for the stars that the caller draws next. */
+	/** Draws the seeded star field in the inertial frame before the atmosphere. */
 	public static void renderSpace(RenderPass renderPass) {
-		draw(renderPass, SPACE, "Cube space", FRAME, new Vector4f(), SUN);
+		var skyFrame = CelestialPose.IDENTITY.localFrom(cameraPose).mul(FRAME);
+		draw(renderPass, SPACE, "Procedural night sky", skyFrame, new Vector4f(skySeed & 4095, Math.min(1.0F, 2.0F * starMax()), 0, 0), SUN);
 	}
 
 	private static void renderSolarGlow(RenderPass pass, SolarPrimary sun, float exposure, float visibility) {

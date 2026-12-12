@@ -84,8 +84,6 @@ public abstract class SkyRendererMixin {
 	@Final
 	private RenderTarget renderTarget;
 
-	@Shadow
-	private void renderStars(RenderPass renderPass, float starBrightness, PoseStack poseStack) {}
 
 	@Inject(
 		method = "render",
@@ -118,9 +116,6 @@ public abstract class SkyRendererMixin {
 			return;
 		}
 		CubeSky.renderSpace(renderPass);
-		PoseStack poseStack = new PoseStack();
-		poseStack.rotate(new Quaternionf().setFromNormalized(celestial));
-		this.renderStars(renderPass, CubeSky.starMax(), poseStack);
 		CubeSky.renderAir(renderPass);
 	}
 

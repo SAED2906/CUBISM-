@@ -98,7 +98,7 @@ sourceSets {
 	}
 }
 
-def addonVersion = project.extended_version
+def addonVersion = "${project.extended_version}-${project.upstream_version}"
 def upstreamVersion = project.upstream_version
 tasks.named('processExtendedResources') {
 	inputs.property 'version', addonVersion
@@ -109,8 +109,8 @@ tasks.named('processExtendedResources') {
 }
 
 def addonJar = tasks.register('extendedJar', Jar) {
-	archiveBaseName = 'cubism-extended'
-	archiveVersion = project.extended_version
+	archiveBaseName = 'celestial-cubism'
+	archiveVersion = addonVersion
 	archiveClassifier = 'dev'
 	from sourceSets.extended.output
 	from 'LICENSE'
@@ -124,7 +124,7 @@ def upstreamJar = providers.gradleProperty('cubism.upstreamJar')
 def forkJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
 def thinJar = addonJar.flatMap { it.archiveFile }
 def packageScript = layout.projectDirectory.file('tools/package_extended.py')
-def packagedAddon = layout.buildDirectory.file("libs/cubism-extended-${addonVersion}.jar")
+def packagedAddon = layout.buildDirectory.file("libs/celestial-cubism-${addonVersion}.jar")
 
 def packageExtended = tasks.register('packageExtended', Exec) {
 	group = 'build'

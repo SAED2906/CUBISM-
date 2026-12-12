@@ -17,11 +17,11 @@ public final class UpstreamCompatibility implements PreLaunchEntrypoint {
 				var expected = addon.findPath(name);
 				if (expected.isEmpty() || selected == null
 					|| !Arrays.equals(selected.readAllBytes(), Files.readAllBytes(expected.get()))) {
-					throw new IllegalStateException("Cubism Extended could not load its changes. Use the packaged Extended JAR "
+					throw new IllegalStateException("Celestial Cubism could not load its changes. Use the packaged Celestial Cubism JAR "
 						+ "with the original Cubism release shown in the add-on's dependencies.");
 				}
 			} catch (IOException error) {
-				throw new IllegalStateException("Cubism Extended could not verify " + name, error);
+				throw new IllegalStateException("Celestial Cubism could not verify " + name, error);
 			}
 		}
 	}
