@@ -4,12 +4,10 @@ import com.ibm.icu.text.Collator;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.CommonInputs;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jspecify.annotations.Nullable;
@@ -70,7 +68,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		this.names = names;
 		this.swatches = swatches;
 		this.onChange = onChange;
-		this.addEntry(new Heading(), minecraft.font.lineHeight + 8);
+		this.addEntry(new Heading());
 		Collator collator = Collator.getInstance(Locale.getDefault());
 		items.stream().map(Row::new).sorted(Comparator.comparing(row -> row.name.getString(), collator)).forEach(this::addEntry);
 	}
@@ -134,8 +132,8 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 
 	/** The scrollbar sits inside the right edge of the list, and the rows stop before it. */
 	@Override
-	protected int scrollBarX() {
-		return this.getRight() - this.scrollbarWidth() - 1;
+	protected int getScrollbarPosition() {
+		return this.getRight() - 6 - 1;
 	}
 
 	@Override
@@ -145,7 +143,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 
 	@Override
 	public int getRowWidth() {
-		return this.width - 4 - this.scrollbarWidth() - 1 - 4;
+		return this.width - 4 - 6 - 1 - 4;
 	}
 
 	private final class Heading extends Row {
@@ -154,21 +152,21 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		}
 
 		@Override
-		public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
+		public void render(GuiGraphics graphics, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovered, float a) {
 			Font font = FilterList.this.minecraft.font;
-			graphics.text(
-				font, FilterList.this.title.copy().withStyle(ChatFormatting.UNDERLINE), this.getContentX(), this.getContentY() + 4,
+			graphics.drawString(
+				font, FilterList.this.title.copy().withStyle(ChatFormatting.UNDERLINE), left, top + 4,
 				FilterList.this.disabled ? ABSENT_COLOR : PRESENT_COLOR
 			);
 		}
 
 		@Override
-		public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		public boolean mouseClicked(double mouseX, double mouseY, int button) {
 			return false;
 		}
 
 		@Override
-		public boolean keyPressed(KeyEvent event) {
+		public boolean keyPressed(int key, int scanCode, int modifiers) {
 			return false;
 		}
 
@@ -215,13 +213,13 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		}
 
 		@Override
-		public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
+		public void render(GuiGraphics graphics, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovered, float a) {
 			Font font = FilterList.this.minecraft.font;
 			int box = Checkbox.getBoxSize(font);
-			int x = this.getContentX();
-			int y = this.getContentYMiddle();
+			int x = left;
+			int y = (top + height / 2);
 			graphics.blitSprite(
-				RenderPipelines.GUI_TEXTURED, this.fixed || FilterList.this.checked().contains(this.item) ? CHECKBOX_SELECTED : CHECKBOX, x, y - box / 2, box, box
+				this.fixed || FilterList.this.checked().contains(this.item) ? CHECKBOX_SELECTED : CHECKBOX, x, y - box / 2, box, box
 			);
 			x += box + 4;
 			ToIntFunction<T> swatches = FilterList.this.swatches;
@@ -232,7 +230,7 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 			}
 			Set<T> present = FilterList.this.present;
 			boolean has = !FilterList.this.disabled && present != null && (this.fixed || present.contains(this.item));
-			int right = this.getContentRight() - 10;
+			int right = (left + width) - 10;
 			String rate = null;
 			double share = -1.0;
 			ToDoubleFunction<T> rates = FilterList.this.rates;
@@ -245,9 +243,9 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 			}
 			String shown = fit(font, this.name.getString(), right - x);
 			boolean locked = FilterList.this.disabled || FilterList.this.edited != null && !FilterList.this.editable.test(this.item);
-			graphics.text(font, shown, x, y - 4, !locked && (present == null || has) ? PRESENT_COLOR : ABSENT_COLOR);
+			graphics.drawString(font, shown, x, y - 4, !locked && (present == null || has) ? PRESENT_COLOR : ABSENT_COLOR);
 			if (rate != null) {
-				graphics.text(font, rate, right + 4, y - 4, share == 0.0 ? NO_HITS_COLOR : RATE_COLOR);
+				graphics.drawString(font, rate, right + 4, y - 4, share == 0.0 ? NO_HITS_COLOR : RATE_COLOR);
 				right += font.width(rate) + 4;
 			}
 			this.markX = has ? right + 2 : -1;
@@ -268,15 +266,15 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 					lines.add(ids.apply(this.item).copy().withStyle(ChatFormatting.GRAY));
 				}
 				if (!lines.isEmpty()) {
-					graphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
+					FilterList.this.minecraft.screen.setTooltipForNextRenderPass(lines.stream().map(Component::getVisualOrderText).toList());
 				}
 			}
 		}
 
 		@Override
-		public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		public boolean mouseClicked(double mouseX, double mouseY, int button) {
 			Consumer<T> markAction = FilterList.this.markAction;
-			if (markAction != null && this.item != null && this.markX >= 0 && event.x() >= this.markX - 3 && event.x() <= this.markX + 9) {
+			if (markAction != null && this.item != null && this.markX >= 0 && mouseX >= this.markX - 3 && mouseX <= this.markX + 9) {
 				markAction.accept(this.item);
 				return true;
 			}
@@ -286,12 +284,12 @@ final class FilterList<T> extends ObjectSelectionList<FilterList<T>.Row> {
 		}
 
 		@Override
-		public boolean keyPressed(KeyEvent event) {
-			if (event.isSelection()) {
+		public boolean keyPressed(int key, int scanCode, int modifiers) {
+			if (CommonInputs.selected(key)) {
 				this.toggle();
 				return true;
 			}
-			return super.keyPressed(event);
+			return super.keyPressed(key, scanCode, modifiers);
 		}
 
 		@Override

@@ -7,6 +7,10 @@
 	},
 	"client": [
 		"gui.AccessibilityOptionsScreenMixin",
+		"gui.CreateWorldScreenMixin",
+		"gui.LevelLoadingScreenAccessor",
+		"gui.LevelLoadingScreenMixin",
+		"gui.WorldTabMixin",
 		"player.CameraMixin",
 		"player.EntityMovementAccessor",
 		"player.EntityPickMixin",

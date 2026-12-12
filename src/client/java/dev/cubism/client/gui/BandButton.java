@@ -1,10 +1,9 @@
 package dev.cubism.client.gui;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -26,16 +25,16 @@ final class BandButton extends AbstractButton {
 	}
 
 	@Override
-	public void onPress(InputWithModifiers input) {
+	public void onPress() {
 		this.onPress.run();
 	}
 
 	@Override
-	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-		this.extractDefaultSprite(graphics);
-		graphics.fakeItem(BlockPickerScreen.icon(this.block), this.getX() + 2, this.getY() + 2);
-		graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE)
-			.acceptScrollingWithDefaultCenter(this.getMessage(), this.getX() + 20, this.getX() + this.getWidth() - 2, this.getY(), this.getY() + this.getHeight());
+	protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float a) {
+		graphics.blitSprite(SPRITES.get(this.active, this.isHoveredOrFocused()), this.getX(), this.getY(), this.width, this.height);
+		graphics.renderFakeItem(BlockPickerScreen.icon(this.block), this.getX() + 2, this.getY() + 2);
+		renderScrollingString(graphics, net.minecraft.client.Minecraft.getInstance().font, this.getMessage(),
+			this.getX() + 20, this.getY(), this.getRight() - 2, this.getBottom(), 0xFFFFFFFF);
 	}
 
 	@Override

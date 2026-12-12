@@ -1,11 +1,10 @@
 package dev.cubism.client.gui;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -35,17 +34,23 @@ final class IconToggle extends AbstractWidget {
 	}
 
 	@Override
-	public void onClick(MouseButtonEvent event, boolean doubleClick) {
+	public void onClick(double mouseX, double mouseY) {
 		this.on = !this.on;
 		this.onChange.accept(this.on);
 	}
 
 	@Override
-	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float a) {
 		int x = this.getX();
 		int y = this.getY();
-		int tint = this.on ? 0xFFFFFFFF : this.isHovered() ? 0xFFB0B0B0 : 0xFF707070;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, this.icon, x + 2, y + 2, 0.0F, 0.0F, 16, 16, 16, 16, tint);
+		float tint = this.on ? 1.0F : this.isHovered() ? 0.69F : 0.44F;
+		graphics.flush();
+		RenderSystem.setShaderColor(tint, tint, tint, 1.0F);
+		try {
+			graphics.blit(this.icon, x + 2, y + 2, 0.0F, 0.0F, 16, 16, 16, 16);
+		} finally {
+			RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+		}
 	}
 
 	@Override

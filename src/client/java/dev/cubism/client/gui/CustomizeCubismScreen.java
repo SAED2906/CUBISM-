@@ -12,7 +12,7 @@ import dev.cubism.worldgen.CubeClimate;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.structure.CubeStructureMap;
 import dev.cubism.worldgen.structure.StructureVerifier;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -22,7 +22,6 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
@@ -129,7 +128,7 @@ public class CustomizeCubismScreen extends Screen {
 		Preset.faces("polar_planet", Items.BLUE_ICE, CubeSettings.ClimateMode.POLES, Map.of()),
 		Preset.of("wonderland", Items.CHERRY_SAPLING, List.of("cherry_grove", "flower_forest", "sunflower_plains", "meadow"), List.of()),
 		Preset.of("mushroom_island", Items.RED_MUSHROOM_BLOCK, List.of("mushroom_fields"), List.of()),
-		Preset.of("haunted_woods", Items.PALE_OAK_SAPLING, List.of("dark_forest", "pale_garden", "swamp"), List.of()),
+		Preset.of("haunted_woods", Items.DARK_OAK_SAPLING, List.of("dark_forest", "pale_garden", "swamp"), List.of()),
 		Preset.of("giant_trees", Items.SPRUCE_LOG, List.of("old_growth_pine_taiga", "old_growth_spruce_taiga", "old_growth_birch_forest", "bamboo_jungle"), List.of()),
 		Preset.planet("desert_planet", Items.SAND, 60, -50, List.of("desert")),
 		Preset.planet("frozen_planet", Items.PACKED_ICE, -70, 0, List.of("snowy_plains", "snowy_taiga", "ice_spikes", "frozen_peaks")),
@@ -147,7 +146,7 @@ public class CustomizeCubismScreen extends Screen {
 
 	private final CreateWorldScreen parent;
 	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 33, 64);
-	private final HolderGetter<NormalNoise> noises;
+	private final HolderGetter<NormalNoise.NoiseParameters> noises;
 	private final HolderLookup<StructureSet> structureSets;
 	private final NoiseGeneratorSettings noiseSettings;
 	private final Holder<NoiseGeneratorSettings> noiseSettingsHolder;
@@ -248,10 +247,14 @@ public class CustomizeCubismScreen extends Screen {
 		this.structureList.addFixed(BuiltinStructureSets.STRONGHOLDS);
 		this.biomeList.setMarkAction(this::highlight);
 		this.structureList.setMarkAction(this::pin);
+		boolean showDirections = this.compass == null || this.compass.on();
+		boolean showLayers = this.layers != null && this.layers.on();
 		this.preview = this.addRenderableWidget(new CubePreviewWidget());
-		this.compass = this.addRenderableWidget(new IconToggle(COMPASS_ICON, "cubism.customize.compass", true, this.preview::setShowDirections));
+		this.preview.setShowDirections(showDirections);
+		this.preview.setCutaway(showLayers);
+		this.compass = this.addRenderableWidget(new IconToggle(COMPASS_ICON, "cubism.customize.compass", showDirections, this.preview::setShowDirections));
 		this.preview.addOverlay(this.compass);
-		this.layers = this.addRenderableWidget(new IconToggle(PICKAXE_ICON, "cubism.customize.layers", false, cutaway -> {
+		this.layers = this.addRenderableWidget(new IconToggle(PICKAXE_ICON, "cubism.customize.layers", showLayers, cutaway -> {
 			this.preview.setCutaway(cutaway);
 			this.refreshClimateButton();
 		}));
@@ -287,7 +290,7 @@ public class CustomizeCubismScreen extends Screen {
 			Component name = Component.translatable("cubism.customize.flat.band." + band);
 			this.bandButtons[i] = this.addRenderableWidget(new BandButton(name, () -> {
 				FlatLayers flat = this.settings.flat().orElse(FlatLayers.DEFAULT);
-				this.minecraft.gui.setScreen(new BlockPickerScreen(this, Component.translatable("cubism.customize.flat.pick", name), flat.band(band), block -> {
+				this.minecraft.setScreen(new BlockPickerScreen(this, Component.translatable("cubism.customize.flat.pick", name), flat.band(band), block -> {
 					this.settings = this.settings.withFlat(Optional.of(flat.withBand(band, block)));
 				}));
 			}));
@@ -324,10 +327,10 @@ public class CustomizeCubismScreen extends Screen {
 		LinearLayout topButtons = footer.addChild(LinearLayout.horizontal().spacing(8));
 		LinearLayout bottomButtons = footer.addChild(LinearLayout.horizontal().spacing(8));
 		topButtons.addChild(Button.builder(Component.translatable("cubism.customize.settings"), button ->
-			this.minecraft.gui.setScreen(new CubeSettingsScreen(this, this.settings, settings -> this.settings = settings))
+			this.minecraft.setScreen(new CubeSettingsScreen(this, this.settings, settings -> this.settings = settings))
 		).build());
 		topButtons.addChild(Button.builder(Component.translatable("cubism.customize.presets"), button ->
-			this.minecraft.gui.setScreen(new PresetScreen(this, PRESETS, this.currentPreset(), this::usePreset))
+			this.minecraft.setScreen(new PresetScreen(this, PRESETS, this.currentPreset(), this::usePreset))
 		).build());
 		bottomButtons.addChild(Button.builder(CommonComponents.GUI_DONE, button -> {
 			this.applySettings();
@@ -366,10 +369,12 @@ public class CustomizeCubismScreen extends Screen {
 		this.layout.arrangeElements();
 		int top = this.layout.getHeaderHeight();
 		int height = this.layout.getContentHeight();
-		int side = Math.round(this.width * SIDE_SHARE);
+		int side = this.sideWidth();
 		int middle = this.width - 2 * side;
-		this.biomeList.updateSizeAndPosition(side, height, 0, top);
-		this.structureList.updateSizeAndPosition(side, height, this.width - side, top);
+		this.biomeList.updateSizeAndPosition(side, height, top);
+		this.biomeList.setX(0);
+		this.structureList.updateSizeAndPosition(side, height, top);
+		this.structureList.setX(this.width - side);
 
 		int left = side + GAP;
 		int inner = middle - 2 * GAP;
@@ -401,16 +406,16 @@ public class CustomizeCubismScreen extends Screen {
 	}
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-		super.extractBackground(graphics, mouseX, mouseY, a);
+	public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float a) {
+		super.renderBackground(graphics, mouseX, mouseY, a);
 		// The lists draw their own background and separators. This is the same for the middle column.
-		int side = Math.round(this.width * SIDE_SHARE);
+		int side = this.sideWidth();
 		int top = this.layout.getHeaderHeight();
 		int height = this.layout.getContentHeight();
 		int middle = this.width - 2 * side;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, LIST_BACKGROUND, side, top, (float) side, (float) top, middle, height, 32, 32);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.HEADER_SEPARATOR, side, top - 2, 0.0F, 0.0F, middle, 2, 32, 2);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, side, top + height, 0.0F, 0.0F, middle, 2, 32, 2);
+		graphics.blit(LIST_BACKGROUND, side, top, (float) side, (float) top, middle, height, 32, 32);
+		graphics.blit(Screen.HEADER_SEPARATOR, side, top - 2, 0.0F, 0.0F, middle, 2, 32, 2);
+		graphics.blit(Screen.FOOTER_SEPARATOR, side, top + height, 0.0F, 0.0F, middle, 2, 32, 2);
 	}
 
 	@Override
@@ -995,8 +1000,12 @@ public class CustomizeCubismScreen extends Screen {
 
 	/** The widest the search button gets: the seed box keeps room for 7 digits. */
 	private int searchMaxWidth() {
-		int middle = this.width - 2 * Math.round(this.width * SIDE_SHARE);
+		int middle = this.width - 2 * this.sideWidth();
 		return Math.max(SEARCH_WIDTH, middle - 2 * GAP - 2 * ARROW_WIDTH - 2 - 2 * GAP - this.font.width("0000000") - 10);
+	}
+
+	private int sideWidth() {
+		return Math.min(Math.round(this.width * SIDE_SHARE), (this.width - 172) / 2);
 	}
 
 	private static Component structureName(ResourceKey<StructureSet> key) {
@@ -1039,7 +1048,7 @@ public class CustomizeCubismScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		this.minecraft.gui.setScreen(this.parent);
+		this.minecraft.setScreen(this.parent);
 	}
 
 	/** The counts of one search, which its threads update. Rates are the share of the tried seeds that had the item. */

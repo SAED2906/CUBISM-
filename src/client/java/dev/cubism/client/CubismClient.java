@@ -2,6 +2,8 @@ package dev.cubism.client;
 
 import dev.cubism.client.debug.GravityHud;
 import dev.cubism.client.debug.LoadTraceClient;
+import dev.cubism.client.gui.CustomizeCubismScreen;
+import dev.cubism.CubismMod;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.render.EndPillarRenderer;
 import dev.cubism.client.render.SeamTerrainRenderer;
@@ -25,6 +27,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import net.neoforged.neoforge.client.event.RegisterPresetEditorsEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -54,6 +57,8 @@ public class CubismClient {
 
 	public CubismClient(IEventBus bus) {
 		GravityHud.register(bus);
+		bus.addListener((RegisterPresetEditorsEvent event) ->
+			event.register(CubismMod.CUBE_PRESET, CustomizeCubismScreen::new));
 		bus.addListener((RegisterShadersEvent event) -> {
 			try {
 				CelestialShaders.register(event);

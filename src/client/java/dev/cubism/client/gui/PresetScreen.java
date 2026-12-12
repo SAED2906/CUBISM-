@@ -1,11 +1,11 @@
 package dev.cubism.client.gui;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -76,11 +76,11 @@ final class PresetScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-		super.extractRenderState(graphics, mouseX, mouseY, a);
-		graphics.centeredText(this.font, this.title, this.width / 2, 8, 0xFFFFFFFF);
-		graphics.text(this.font, SHARE_TEXT, 51, 30, LABEL_COLOR);
-		graphics.text(this.font, LIST_TEXT, 51, 68, LABEL_COLOR);
+	public void render(GuiGraphics graphics, int mouseX, int mouseY, float a) {
+		super.render(graphics, mouseX, mouseY, a);
+		graphics.drawCenteredString(this.font, this.title, this.width / 2, 8, 0xFFFFFFFF);
+		graphics.drawString(this.font, SHARE_TEXT, 51, 30, LABEL_COLOR);
+		graphics.drawString(this.font, LIST_TEXT, 51, 68, LABEL_COLOR);
 	}
 
 	private void updateButtons() {
@@ -138,7 +138,7 @@ final class PresetScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		this.minecraft.gui.setScreen(this.parent);
+		this.minecraft.setScreen(this.parent);
 	}
 
 	private final class PresetList extends ObjectSelectionList<PresetList.Row> {
@@ -149,13 +149,14 @@ final class PresetScreen extends Screen {
 		/** Lists the presets again, with {@code selected} selected. */
 		void fill(CustomizeCubismScreen.@Nullable Preset selected) {
 			this.clearEntries();
+			this.setScrollAmount(0.0);
 			PresetScreen.this.builtIn.forEach(preset -> this.addEntry(new Row(preset, false)));
 			for (CustomizeCubismScreen.Preset preset : PresetScreen.this.saved) {
 				Row row = new Row(preset, true);
 				this.addEntry(row);
 				if (preset == selected) {
 					super.setSelected(row);
-					this.scrollToEntry(row);
+					this.ensureVisible(row);
 				}
 			}
 			if (selected == null) {
@@ -175,6 +176,7 @@ final class PresetScreen extends Screen {
 		}
 
 		final class Row extends ObjectSelectionList.Entry<Row> {
+			private long lastClick;
 			private final CustomizeCubismScreen.Preset preset;
 			private final boolean saved;
 
@@ -184,13 +186,16 @@ final class PresetScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a) {
-				BlockPickerScreen.drawRow(graphics, PresetScreen.this.font, this.getContentX(), this.getContentY(), new ItemStack(this.preset.icon()), this.preset.name());
+			public void render(GuiGraphics graphics, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovered, float a) {
+				BlockPickerScreen.drawRow(graphics, PresetScreen.this.font, left, top, new ItemStack(this.preset.icon()), this.preset.name());
 			}
 
 			@Override
-			public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+			public boolean mouseClicked(double mouseX, double mouseY, int button) {
 				PresetList.this.setSelected(this);
+				long now = Util.getMillis();
+				boolean doubleClick = this.lastClick != 0 && now - this.lastClick < 250L;
+				this.lastClick = now;
 				if (doubleClick) {
 					PresetScreen.this.use();
 				}

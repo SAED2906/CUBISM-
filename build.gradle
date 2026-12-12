@@ -14,7 +14,7 @@ dependencies {
 }
 
 group = 'dev.cubism'
-version = '0.4.0-alpha.12-neoforge-preview.6'
+version = '0.4.0-alpha.12-neoforge-preview.7'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -23,6 +23,7 @@ def clientMixinConfig = file('src/client/resources/cubism.client.mixins.json')
 def clientMixins = new JsonSlurper().parse(clientMixinConfig).client
 def supportedClientSources = fileTree(clientSource) {
 	include 'dev/cubism/client/*.java', 'dev/cubism/client/compat/BarrelRoll.java'
+	include 'dev/cubism/client/gui/*.java'
 	include 'dev/cubism/client/debug/DebugTrace.java', 'dev/cubism/client/debug/GravityHud.java',
 		'dev/cubism/client/debug/LoadTraceClient.java'
 	clientMixins.each { include "dev/cubism/client/mixin/${it.replace('.', '/')}.java" }
