@@ -69,7 +69,7 @@ public final class CubeDensityFunctions {
 					return new SurfaceNoise(noise, noise.noise(), noise.xzScale(), noise.shiftX(), noise.shiftY(), noise.shiftZ(), layout, storage);
 				}
 				if (storage && function instanceof BlendedNoise) {
-					return new SeamDensity(function, layout, layout.nether);
+					return new SeamDensity(function, layout, true);
 				}
 				return function;
 			}

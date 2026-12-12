@@ -19,6 +19,7 @@ import java.util.function.Supplier;
 public final class CubeTime {
 	public static final int DAY_TICKS = 24000;
 	private static final int NOON = 6000;
+	private static final double CORNER_REACH = 0.5;
 	/**
 	 * Over this many blocks before an edge, the local time blends toward the time of the neighbor face. It is half way
 	 * at the diagonal, where the camera crosses, so the sky has no step there.
@@ -43,16 +44,33 @@ public final class CubeTime {
 	}
 
 	public static int offsetTicks(SeamLayout layout, double x, double y, double z, double orbitTicks) {
+		return offsetTicks(layout, x, y, z, orbitTicks, layout.solarTicks(orbitTicks));
+	}
+
+	public static int offsetTicks(SeamLayout layout, double x, double y, double z, double orbitTicks, double clockTicks) {
 		int face = layout.regionOrFace(Mth.floor(x), Mth.floor(z));
 		double[] e = surfaceNormal(layout, x, y, z);
 		double ex = e[0], ey = e[1], ez = e[2];
 		int[] m = layout.rotation(face);
 		Vec3 local = new Vec3(m[0] * ex + m[1] * ey + m[2] * ez,
 			m[3] * ex + m[4] * ey + m[5] * ez, m[6] * ex + m[7] * ey + m[8] * ez);
+
 		if (!layout.isCompanion()) {
-			double phase = Math.atan2(local.x * V[0] + local.y * V[1] + local.z * V[2],
-				local.x * U[0] + local.y * U[1] + local.z * U[2]);
-			return (int) Math.round(-phase / (2.0 * Math.PI) * DAY_TICKS);
+			ex = local.x;
+			ey = local.y;
+			ez = local.z;
+			double u = ex * U[0] + ey * U[1] + ez * U[2];
+			double v = ex * V[0] + ey * V[1] + ez * V[2];
+			double phase = Math.atan2(v, u);
+			double offset = -phase / (2.0 * Math.PI) * DAY_TICKS;
+			double reach = Math.sqrt((u * u + v * v) / (ex * ex + ey * ey + ez * ez));
+			if (reach < CORNER_REACH) {
+				// The height of the sun is reach * cos(fromNoon). The time with the same height, if the sun rose to CORNER_REACH.
+				double fromNoon = Math.toRadians(Mth.wrapDegrees((clockTicks + offset - NOON) / DAY_TICKS * 360.0));
+				double localAngle = Math.copySign(Math.acos(reach / CORNER_REACH * Math.cos(fromNoon)), fromNoon);
+				offset += (localAngle - fromNoon) / (2.0 * Math.PI) * DAY_TICKS;
+			}
+			return (int) Math.round(offset);
 		}
 		var pose = layout.pose(orbitTicks);
 		Vec3 normal = pose.toSpaceDirection(local).normalize();
@@ -118,7 +136,7 @@ public final class CubeTime {
 
 	/** Ticks until the next local morning at a position, when sleepers wake. */
 	public static int ticksToMorning(SeamLayout layout, long clockTicks, Vec3 pos, long gameTime) {
-		return Math.floorMod(-(clockTicks + offsetTicks(layout, pos.x, pos.y, pos.z, gameTime)), DAY_TICKS);
+		return Math.floorMod(-(clockTicks + offsetTicks(layout, pos.x, pos.y, pos.z, gameTime, clockTicks)), DAY_TICKS);
 	}
 
 	/** Runs an action with the sky darkening of the level at the local time of a position. */
@@ -141,7 +159,7 @@ public final class CubeTime {
 		if (layout == null) {
 			return action.get();
 		}
-		int offset = offsetTicks(layout, x, y, z, level.getGameTime());
+		int offset = offsetTicks(layout, x, y, z, level.getGameTime(), level.getLevelData().getDayTime());
 		int previous = access.cubism$skyDarken();
 		access.cubism$setSkyDarken(state.darken(offset));
 		try {
@@ -155,7 +173,7 @@ public final class CubeTime {
 	public static int darkenAt(Level level, double x, double y, double z) {
 		State state = ((CubeTimeLevel) level).cubism$cubeTime();
 		SeamLayout layout = state == null ? null : SeamLayout.at(level, Mth.floor(x), Mth.floor(z));
-		return layout == null ? level.getSkyDarken() : state.darken(offsetTicks(layout, x, y, z, level.getGameTime()));
+		return layout == null ? level.getSkyDarken() : state.darken(offsetTicks(layout, x, y, z, level.getGameTime(), level.getLevelData().getDayTime()));
 	}
 
 	public static final class State {

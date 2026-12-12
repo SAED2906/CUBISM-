@@ -7,7 +7,6 @@ import dev.cubism.CubismMod;
 import dev.cubism.client.render.CubeSky;
 import dev.cubism.client.render.EndPillarRenderer;
 import dev.cubism.client.render.SeamTerrainRenderer;
-import dev.cubism.cube.CubePlanetMath;
 import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.debug.LoadTrace;
@@ -162,8 +161,7 @@ public class CubismClient {
 					: "This world uses the Cubism base without Cubism Extended."));
 			return;
 		}
-		CubePlanetMath.setEdgeRounding(payload.edgeRounding());
-		SeamLayout overworld = new SeamLayout(payload.diameterChunks(), payload.deepslateDepth(), payload.coreDepth(),
+		SeamLayout overworld = new SeamLayout(payload.diameterChunks(), payload.edgeRounding(), payload.deepslateDepth(), payload.coreDepth(),
 			dev.cubism.cube.PlanetCatalog.validate(payload.planets()));
 		Map<ResourceKey<Level>, SeamLayout> companions = new HashMap<>();
 		for (CelestialWorlds.Definition definition : CelestialWorlds.COMPANIONS) {

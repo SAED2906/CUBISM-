@@ -33,6 +33,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Aquifer;
+import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -317,12 +318,42 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 			return state;
 		}
 
-		// The aquifer cell at the edge reaches one cell in from the band, and its low level left air under the sea there.
+		return this.cubism$seaAtCarvedPosition(generator, layout, x, y, z, state);
+	}
+
+	/** The carvers need the sea of the current column rather than the fluid level of an aquifer cell across the edge. */
+	@ModifyExpressionValue(method = "applyCarvers", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/levelgen/NoiseChunk;aquifer()Lnet/minecraft/world/level/levelgen/Aquifer;"))
+	private Aquifer cubism$seaInCarvedCells(Aquifer aquifer) {
+		var generator = (NoiseBasedChunkGenerator) (Object) this;
+		var layout = SeamLayout.of(generator);
+		if (layout == null || layout.isCompanion() || layout.nether) {
+			return aquifer;
+		}
+		return new Aquifer() {
+			@Override
+			public @Nullable BlockState computeSubstance(DensityFunction.FunctionContext point, double density) {
+				BlockState state = aquifer.computeSubstance(point, density);
+				if (density <= 0.0 && state != null && state.isAir()) {
+					return cubism$seaAtCarvedPosition(generator, layout, point.blockX(), point.blockY(), point.blockZ(), state);
+				}
+				return state;
+			}
+
+			@Override
+			public boolean shouldScheduleFluidUpdate() {
+				return aquifer.shouldScheduleFluidUpdate();
+			}
+		};
+	}
+
+	@Unique
+	private @Nullable BlockState cubism$seaAtCarvedPosition(NoiseBasedChunkGenerator generator, SeamLayout layout,
+		int x, int y, int z, @Nullable BlockState state) {
 		if (!layout.nearEdge(x, z, layout.edgeRounding() + AQUIFER_CELL_WIDTH)) {
 			return state;
 		}
 		Aquifer.FluidStatus sea = this.globalFluidPicker.get().computeFluid(x, y, z);
-		// Above the flat sea level and deeper than the surface layer, the aquifer keeps its own water and dry caves.
 		return y >= sea.fluidLevel - SEA_SURFACE_DEPTH && y < generator.generatorSettings().value().seaLevel() ? sea.at(y) : state;
 	}
 

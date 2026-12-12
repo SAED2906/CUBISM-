@@ -407,7 +407,7 @@ public final class CubeSky {
 		double y = camera.y - layout.offsetY(face) - 0.5;
 		double z = camera.z - layout.offsetZ(face) - 0.5;
 		// The fog of vanilla at the camera follows the local time there, which the shader needs to match the horizon.
-		long cameraTicks = Math.floorMod((long) ticks + CubeTime.offsetTicks(layout, body.x, body.y, body.z, orbitTicks), CubeTime.DAY_TICKS);
+		long cameraTicks = Math.floorMod((long) ticks + CubeTime.offsetTicks(layout, body.x, body.y, body.z, orbitTicks, ticks), CubeTime.DAY_TICKS);
 		double cubeX = m[0] * x + m[1] * y + m[2] * z;
 		double cubeY = m[3] * x + m[4] * y + m[5] * z;
 		double cubeZ = m[6] * x + m[7] * y + m[8] * z;
@@ -503,7 +503,7 @@ public final class CubeSky {
 		Vec3 sampleFog = sampleBiomeFog(level, sample);
 		Vec3 planetFog = blendPlanet ? sampleBiomeFog(level, planet) : sampleFog;
 		for (int i = 0; i < TABLE_SIZE; i++) {
-			long sampleTicks = (long) i * CubeTime.DAY_TICKS / TABLE_SIZE;
+			long sampleTicks = (2L * i + 1) * CubeTime.DAY_TICKS / (2 * TABLE_SIZE);
 			SkySample colors = time.sampleAt(sampleTicks, () -> {
 				SkySample cameraColors = SkySample.read(level, sample, sampleFog);
 				return blendPlanet ? cameraColors.blend(SkySample.read(level, planet, planetFog), airOrbit) : cameraColors;

@@ -1,7 +1,11 @@
 package dev.cubism.client.gui;
 
 import dev.cubism.worldgen.FlatLayers;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.logging.LogUtils;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.cubism.CubismMod;
@@ -56,6 +60,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -86,8 +91,6 @@ public class CustomizeCubismScreen extends Screen {
 	private static final int SEARCH_CELLS = 24;
 	private static final int GAP = 4;
 	private static final int PATTERN_WIDTH = 82;
-	/** The climate sliders move in steps of this many hundredths of the climate range. */
-	private static final int CLIMATE_STEP = 5;
 	private static final int ARROW_WIDTH = 14;
 	private static final int SEARCH_WIDTH = 52;
 	/** Searches pick seeds below this, so that they fit in the seed box: at most 7 digits. */
@@ -816,7 +819,13 @@ public class CustomizeCubismScreen extends Screen {
 				int diameter = this.diameter();
 				if (diameter != CustomizeCubismScreen.this.settings.diameterChunks()) {
 					CubeSettings settings = CustomizeCubismScreen.this.settings;
-					CustomizeCubismScreen.this.settings = settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter));
+					CubeSettings sized = settings.withDiameterChunks(diameter).withPregen(defaultPregen(diameter));
+					// Layers at the defaults of the old size move to the defaults of the new size.
+					if (Arrays.equals(settings.layerDepths(), CubeSettings.defaultLayerDepths(settings.diameterChunks()))) {
+						int[] depths = CubeSettings.defaultLayerDepths(diameter);
+						sized = sized.withLayerDepths(depths[0], depths[1]);
+					}
+					CustomizeCubismScreen.this.settings = sized;
 					CustomizeCubismScreen.this.refresh();
 				}
 			}
@@ -856,7 +865,8 @@ public class CustomizeCubismScreen extends Screen {
 		this.preview.setPlaceholder(Component.translatable("cubism.customize.preview.loading"));
 		this.preview.setLoading(!this.searching && (found == null || this.foundSeed != this.seed || !sameMap(this.settings, this.foundSettings)));
 		int[] depths = this.settings.layerDepths();
-		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), depths[0], depths[1]);
+		int[] defaultDepths = CubeSettings.defaultLayerDepths(this.settings.diameterChunks());
+		this.preview.setLayers(CubePlanetMath.getRadiusBlocks(this.settings.diameterChunks()), defaultDepths[0], defaultDepths[1], depths[0], depths[1]);
 		this.biomeList.setPresent(
 			found == null ? null : this.editedFace != null ? found.map.presentOnFace.get(SeamLayout.indexOf(this.editedFace)) : found.biomes);
 		this.structureList.setPresent(found == null ? null : found.structures);
@@ -932,7 +942,33 @@ public class CustomizeCubismScreen extends Screen {
 
 		@Override
 		protected void applyValue() {
-			int shift = Math.round((float) (CubeSettings.MIN_CLIMATE_SHIFT + this.value * RANGE) / CLIMATE_STEP) * CLIMATE_STEP;
+			this.set(Math.round(CubeSettings.MIN_CLIMATE_SHIFT + (float) this.value * RANGE));
+		}
+
+		@Override
+		public boolean keyPressed(int key, int scanCode, int modifiers) {
+			if (this.isFocused() && this.active && (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT)) {
+				int shift = Math.clamp(this.current + (key == InputConstants.KEY_LEFT ? -1 : 1),
+					CubeSettings.MIN_CLIMATE_SHIFT, CubeSettings.MAX_CLIMATE_SHIFT);
+				this.set(shift);
+				this.show(shift);
+				return true;
+			}
+			return super.keyPressed(key, scanCode, modifiers);
+		}
+
+		@Override
+		public boolean mouseClicked(double x, double y, int button) {
+			if (button == InputConstants.MOUSE_BUTTON_RIGHT && this.active && this.isMouseOver(x, y)) {
+				Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.6F, 0.2F));
+				this.set(0);
+				this.show(0);
+				return true;
+			}
+			return super.mouseClicked(x, y, button);
+		}
+
+		private void set(int shift) {
 			if (shift != this.current) {
 				this.current = shift;
 				this.onChange.accept(shift);

@@ -89,6 +89,7 @@ public final class SeamLayout {
 	public final int openHeight;
 	/** True for the Nether, whose 3D terrain noise is read in the frame of each face, see {@link SeamDensity}. */
 	public final boolean nether;
+	private final int edgeRounding;
 	private final CelestialWorlds.@Nullable Definition celestialWorld;
 	private final int firstFaceX;
 	private final @Nullable SeamLayout homeGrid;
@@ -121,18 +122,16 @@ public final class SeamLayout {
 
 	/** The overworld cube of a size with the default layers. */
 	public SeamLayout(int diameterChunks) {
-		this(diameterChunks, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, CubePlanetMath.DEFAULT_CORE_DEPTH);
+		this(diameterChunks, CubePlanetMath.DEFAULT_EDGE_ROUNDING, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH,
+			CubePlanetMath.DEFAULT_CORE_DEPTH, CelestialWorlds.COMPANIONS);
 	}
 
-	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth) {
-		this(diameterChunks, deepslateDepth, coreDepth, CelestialWorlds.COMPANIONS);
-	}
-
-	public SeamLayout(int diameterChunks, int deepslateDepth, int coreDepth, List<CelestialWorlds.Definition> definitions) {
+	public SeamLayout(int diameterChunks, int edgeRounding, int deepslateDepth, int coreDepth,
+		List<CelestialWorlds.Definition> definitions) {
 		this(
 			CubePlanetMath.getRadiusBlocks(diameterChunks), CubePlanetMath.TOP_SURFACE_Y,
 			CubePlanetMath.BUILD_TOP_Y - CubePlanetMath.TOP_SURFACE_Y,
-			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, false, null, null, 0, definitions
+			CubePlanetMath.getInnerBedrockRadius(diameterChunks, coreDepth), deepslateDepth, edgeRounding, false, null, null, 0, definitions
 		);
 	}
 
@@ -142,16 +141,17 @@ public final class SeamLayout {
 
 	public static SeamLayout of(CubeSettings settings, List<CelestialWorlds.Definition> definitions) {
 		int[] depths = settings.layerDepths();
-		SeamLayout layout = new SeamLayout(settings.diameterChunks(), depths[0], depths[1], definitions);
+		SeamLayout layout = new SeamLayout(settings.diameterChunks(), settings.edgeRounding(), depths[0], depths[1], definitions);
 		// A flat cube has no sea, so the land setting would only move the ocean biomes.
 		layout.land = settings.flat().isPresent() ? 0 : settings.land();
 		layout.flat = settings.flat().orElse(null);
 		return layout;
 	}
 
-	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, boolean nether,
+	private SeamLayout(int radius, int surfaceY, int openHeight, int innerBedrockRadius, int deepslateDepth, int edgeRounding, boolean nether,
 		CelestialWorlds.@Nullable Definition celestialWorld, @Nullable SeamLayout home, int firstFaceX, List<CelestialWorlds.Definition> definitions) {
 		this.nether = nether;
+		this.edgeRounding = Math.clamp(edgeRounding, CubePlanetMath.MIN_EDGE_ROUNDING, CubePlanetMath.MAX_EDGE_ROUNDING);
 		this.celestialWorld = celestialWorld;
 		this.radius = radius;
 		this.overworldRadius = radius;
@@ -193,7 +193,7 @@ public final class SeamLayout {
 	/** A companion stores its own six wedges and uses the same space axes as the overworld. */
 	public static SeamLayout companion(CelestialWorlds.Definition definition, SeamLayout home) {
 		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, COMPANION_OPEN_HEIGHT,
-			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, 0, List.of());
+			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, definition.rounding(), false, definition, home, 0, List.of());
 	}
 
 	private static SeamLayout embedded(CelestialWorlds.Definition definition, SeamLayout home) {
@@ -205,7 +205,7 @@ public final class SeamLayout {
 			storageX += 8_388_608;
 		}
 		return new SeamLayout(definition.radius(), CubePlanetMath.TOP_SURFACE_Y, COMPANION_OPEN_HEIGHT,
-			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, false, definition, home, storageX, List.of());
+			1, CubePlanetMath.DEFAULT_DEEPSLATE_DEPTH, definition.rounding(), false, definition, home, storageX, List.of());
 	}
 
 	public CelestialWorlds.@Nullable Definition celestialDefinition() {
@@ -321,7 +321,7 @@ public final class SeamLayout {
 	 */
 	public static SeamLayout nether(SeamLayout overworld) {
 		int radius = Math.max(MIN_NETHER_RADIUS, overworld.radius / NETHER_SCALE - NETHER_LAVA_LEVEL);
-		SeamLayout nether = new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, Math.max(1, radius - NETHER_DEPTH_SPAN), NETHER_DEPTH_SPAN / 2, true, null, null, 0, List.of());
+		SeamLayout nether = new SeamLayout(radius, 0, NETHER_CAVE_HEIGHT, Math.max(1, radius - NETHER_DEPTH_SPAN), NETHER_DEPTH_SPAN / 2, CubePlanetMath.MIN_EDGE_ROUNDING, true, null, null, 0, List.of());
 		nether.overworldRadius = overworld.radius;
 		return nether;
 	}
@@ -1082,8 +1082,7 @@ public final class SeamLayout {
 	 * storage Y 0. A rounded Nether needs storage below its floor, as the overworld has under its surface.
 	 */
 	public int edgeRounding() {
-		return this.nether ? CubePlanetMath.MIN_EDGE_ROUNDING
-			: this.celestialWorld == null ? CubePlanetMath.edgeRounding() : this.celestialWorld.rounding();
+		return this.edgeRounding;
 	}
 
 	/** True when the storage position maps to a cube position below the rounded cube surface. */

@@ -14,6 +14,10 @@ This development branch starts from Celestial Cubism 0.4.0-alpha.12, which inclu
 The standalone preview targets Minecraft 1.21.1, NeoForge 21.1.268 and Java 21. Build with
 `./gradlew build`, place the JAR in `mods`, and select **Cubism** under **World Type** when creating
 a world. The JAR bundles the base mod and expansion under one mod ID.
+This preview backports selected Cubism 0.5.0 changes, including face-aligned terrain noise, surface-based polar
+climates, fixed budding bedrock spots, per-cube edge rounding, and finer climate controls. New terrain can meet
+older chunks unevenly.
+
 Select **Customize** to preview the seed and set the cube size, climate, terrain layers and biome filters.
 New worlds generate as you explore by default. **Cube Settings** offers optional pre-generation for supported sizes.
 
