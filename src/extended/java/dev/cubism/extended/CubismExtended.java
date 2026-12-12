@@ -43,6 +43,14 @@ public final class CubismExtended implements CelestialExtension, ModInitializer 
 					materials.forEach(output::accept);
 					gravityStone.forEach(output::accept);
 				}).build());
+		net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+			if (hand == net.minecraft.world.InteractionHand.MAIN_HAND && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer
+				&& !player.isSpectator() && level instanceof net.minecraft.server.level.ServerLevel serverLevel
+				&& dev.cubism.cube.Stargate.activate(serverLevel, serverPlayer, hit.getBlockPos(), player.getItemInHand(hand))) {
+				return net.minecraft.world.InteractionResult.SUCCESS;
+			}
+			return net.minecraft.world.InteractionResult.PASS;
+		});
 		MoonOrbit.register();
 		PlanetTeleport.register();
 		EndPlanet.register();

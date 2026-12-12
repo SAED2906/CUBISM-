@@ -114,6 +114,7 @@ public class CubismMod implements ModInitializer {
 		ServerTickEvents.END_LEVEL_TICK.register(level -> {
 			SeamCrossing.tick(level);
 			CelestialTravel.tick(level);
+			dev.cubism.cube.Stargate.tick(level);
 			if (dev.cubism.cube.CelestialWorlds.SUN != null) {
 				dev.cubism.cube.CelestialWorlds.SUN.heatPlayers(level);
 			}

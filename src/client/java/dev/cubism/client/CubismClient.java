@@ -4,6 +4,7 @@ import dev.cubism.client.debug.DebugLight;
 import dev.cubism.client.debug.GravityHud;
 import dev.cubism.client.debug.LoadTraceClient;
 import dev.cubism.client.render.CubeSky;
+import dev.cubism.client.render.NovaSky;
 import dev.cubism.client.render.EndPillarRenderer;
 import dev.cubism.client.render.SeamRenderer;
 import dev.cubism.cube.CubePlanetMath;
@@ -41,6 +42,11 @@ public class CubismClient implements ClientModInitializer {
 		CubeSky.init();
 		EndPillarRenderer.init();
 		GravityHud.register();
+		net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.attachElementBefore(
+			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CHAT,
+			net.minecraft.resources.Identifier.fromNamespaceAndPath("cubism", "nova"), NovaSky::hud);
+		ClientPlayNetworking.registerGlobalReceiver(CubeNetworking.NovaPayload.TYPE, (payload, context) ->
+			context.client().execute(() -> NovaSky.set(payload)));
 		ClientTickEvents.END_CLIENT_TICK.register(GravityHud::tick);
 		// Debug: writes a trace of the next seconds to logs/cubism-load-<time>.log, with the lines of DebugTrace.
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
@@ -162,6 +168,7 @@ public class CubismClient implements ClientModInitializer {
 			LoadTrace.end("disconnected");
 			SeamClient.layout = null;
 			SeamClient.seam = null;
+			NovaSky.clear();
 			SeamLayout.setClient(null);
 			SeamRenderer.clear();
 		});
@@ -170,6 +177,7 @@ public class CubismClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.INIT.register((handler, client) -> {
 			SeamClient.layout = null;
 			SeamClient.seam = null;
+			NovaSky.clear();
 			SeamLayout.setClient(null);
 			SeamRenderer.clear();
 			dev.cubism.client.render.PlanetView.clear();

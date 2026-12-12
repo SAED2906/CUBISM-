@@ -147,6 +147,22 @@ public final class CubeNetworking {
 		}
 	}
 
+	public record NovaPayload(long blast, long lastBlast, int remnantSeed) implements CustomPacketPayload {
+		public static final Type<NovaPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "nova"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, NovaPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.VAR_LONG, NovaPayload::blast, ByteBufCodecs.VAR_LONG, NovaPayload::lastBlast,
+			ByteBufCodecs.VAR_INT, NovaPayload::remnantSeed, NovaPayload::new);
+
+		@Override
+		public Type<NovaPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public static void sendNova(ServerPlayer player, NovaPayload payload) {
+		if (ServerPlayNetworking.canSend(player, NovaPayload.TYPE)) ServerPlayNetworking.send(player, payload);
+	}
+
 	public record MoonClockPayload(MoonOrbit.Clock clock) implements CustomPacketPayload {
 		public static final Type<MoonClockPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath(CubismMod.MOD_ID, "moon_clock"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, MoonClockPayload> CODEC = StreamCodec.composite(
@@ -325,6 +341,7 @@ public final class CubeNetworking {
 		ServerPlayNetworking.registerGlobalReceiver(ItemEyePayload.TYPE, (payload, context) -> ItemAim.receive(context.player(), payload.sequence(), payload.offset()));
 		PayloadTypeRegistry.clientboundPlay().register(SeamPayload.TYPE, SeamPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(BodyTransferPayload.TYPE, BodyTransferPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(NovaPayload.TYPE, NovaPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MoonClockPayload.TYPE, MoonClockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(MovingBlockPayload.TYPE, MovingBlockPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PlanetPayload.TYPE, PlanetPayload.CODEC);
@@ -350,6 +367,7 @@ public final class CubeNetworking {
 		});
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			dev.cubism.cube.Stargate.sync(server.overworld(), handler.getPlayer());
 			SeamLayout root = SeamLayout.of(server.overworld());
 			if (root != null) {
 				boolean extended = CelestialWorlds.EXTENSION != null;

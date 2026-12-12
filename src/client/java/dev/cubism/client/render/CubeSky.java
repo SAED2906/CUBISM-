@@ -672,7 +672,11 @@ public final class CubeSky {
 	/** Draws the seeded star field in the inertial frame before the atmosphere. */
 	public static void renderSpace(RenderPass renderPass) {
 		var skyFrame = CelestialPose.IDENTITY.localFrom(cameraPose).mul(FRAME);
-		draw(renderPass, SPACE, "Procedural night sky", skyFrame, new Vector4f(skySeed & 4095, Math.min(1.0F, 2.0F * starMax()), 0, 0), SUN);
+		draw(renderPass, SPACE, "Procedural night sky", skyFrame, new Vector4f(skySeed & 4095, Math.min(1.0F, 2.0F * starMax()), NovaSky.remnant(), NovaSky.flash()), SUN);
+	}
+
+	public static void renderExpedition(RenderPass pass) {
+		draw(pass, SPACE, "Expedition sky", new Matrix4f(), new Vector4f(NovaSky.expeditionSeed(), 1, 0, -1 - NovaSky.expansion()), SUN);
 	}
 
 	private static void renderSolarGlow(RenderPass pass, SolarPrimary sun, float exposure, float visibility) {

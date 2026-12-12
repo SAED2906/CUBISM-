@@ -106,10 +106,57 @@ vec3 proceduralNightSky(vec3 direction, float seed) {
 }
 #endif
 
+// The shock front is a shell in angular coordinates. A turbulent rim and trailing
+// filaments have separate widths, so the edge remains legible as the sky brightens.
+vec3 expeditionSky(vec3 ray, float seed, float mode) {
+    float progress = clamp(-mode - 1.0, 0.0, 1.0);
+    vec3 star = normalize(vec3(-0.54, 0.48, -0.69));
+    float angle = acos(clamp(dot(ray, star), -1.0, 1.0));
+    float shimmer = skyNoise(ray * 31.0 + seed * 0.021);
+    vec3 tint = mix(vec3(0.08, 0.16, 0.28), vec3(0.26, 0.09, 0.19), fract(seed * 0.131));
+    vec3 sky = tint * (0.32 + 0.68 * exp(-abs(ray.y) * 3.0));
+    sky += proceduralNightSky(ray, seed) * 0.80;
+    float photosphere = (1.0 - smoothstep(0.035, 0.044, angle)) * (0.86 + 0.14 * shimmer);
+    sky += vec3(1.0, 0.61, 0.31) * (photosphere + 0.30 * exp(-7.5 * angle));
+    if (progress > 0.0) {
+        float radius = 0.026 + pow(progress, 1.12) * 3.35;
+        float offset = angle - radius + (shimmer - 0.5) * (0.02 + 0.08 * progress);
+        float rim = exp(-abs(offset) * 46.0);
+        float bow = exp(-abs(offset) * 9.0);
+        float ejecta = (0.35 + 0.65 * shimmer) * exp(-abs(offset + 0.11) * 13.0);
+        float inside = 1.0 - smoothstep(-0.23, 0.05, offset);
+        float ignition = smoothstep(0.0, 0.14, progress);
+        sky *= 1.0 - 0.76 * ignition;
+        sky += ignition * (rim * vec3(1.0, 0.93, 0.99) * 1.3 + bow * vec3(0.32, 0.37, 0.94)
+            + ejecta * vec3(0.70, 0.20, 0.56) + inside * vec3(0.29, 0.40, 0.76));
+        sky += smoothstep(0.70, 1.0, progress) * vec3(0.73, 0.77, 0.90);
+    }
+    return sky;
+}
+
+vec3 novaRemnant(vec3 ray, float seed, float flash) {
+    if (seed <= 0.0) return vec3(0.0);
+    float azimuth = 6.2831853 * fract(seed * 0.618034);
+    vec3 center = normalize(vec3(cos(azimuth), 0.43, sin(azimuth)));
+    float angle = acos(clamp(dot(ray, center), -1.0, 1.0));
+    if (angle > 0.25 + 0.30 * flash) return vec3(0.0);
+    float turbulence = skyNoise(ray * 43.0 + seed * 0.031);
+    float strands = skyNoise(ray * 114.0 + seed * 0.057);
+    float radius = angle + (turbulence - 0.5) * 0.074;
+    float shell = exp(-abs(radius - 0.093) * 27.0) * (0.18 + 0.82 * strands * strands);
+    float inner = exp(-angle * 23.0) * (0.2 + 0.8 * turbulence);
+    vec3 color = mix(vec3(0.20, 0.50, 0.96), vec3(0.93, 0.29, 0.42), turbulence);
+    return color * (shell * 0.60 + inner * 0.27)
+        + vec3(0.74, 0.85, 1.0) * flash * (2.4 * exp(-17.0 * angle) + 0.80 * exp(-6.0 * angle));
+}
+
 void main() {
 #ifdef SPACE
     vec3 direction = normalize(mat3(TextureMat) * faceDirection);
-    fragColor = vec4(proceduralNightSky(direction, ColorModulator.x) * ColorModulator.y, 1.0);
+    vec4 sky = ColorModulator;
+    vec3 radiance = sky.w < 0.0 ? expeditionSky(direction, sky.x, sky.w) :
+        proceduralNightSky(direction, sky.x) * sky.y + novaRemnant(direction, sky.z, sky.w);
+    fragColor = vec4(radiance, 1.0);
 #elif defined(SUN_GLOW)
     vec3 ray = normalize(faceDirection);
     float spread = 0.012 + 1.35 * ColorModulator.x;

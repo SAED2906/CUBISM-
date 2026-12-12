@@ -10,6 +10,7 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.cubism.client.SeamClient;
 import dev.cubism.client.render.CubeSky;
+import dev.cubism.client.render.NovaSky;
 import dev.cubism.client.compat.iris.CubeShaderPatch;
 import dev.cubism.client.compat.iris.IrisLink;
 import dev.cubism.time.CubeTime;
@@ -54,6 +55,7 @@ public abstract class SkyRendererMixin {
 		SeamLayout layout = SeamLayout.at(level, Mth.floor(camera.position().x), Mth.floor(camera.position().z));
 		cubism$celestial = null;
 		CubeSky.setCelestial(null);
+		if (NovaSky.expedition()) state.shouldRenderDarkDisc = false;
 		if (layout == null || state.skybox != DimensionType.Skybox.OVERWORLD) {
 			return;
 		}
@@ -75,7 +77,7 @@ public abstract class SkyRendererMixin {
 
 	@Inject(method = "render", at = @At("HEAD"))
 	private void cubism$prepareSkyResources(com.mojang.renderpearl.api.buffers.GpuBufferSlice fog, SkyRenderState state, CallbackInfo ci) {
-		if (state.skybox == DimensionType.Skybox.OVERWORLD && cubism$celestial != null && CubeSky.active()) {
+		if (state.skybox == DimensionType.Skybox.OVERWORLD && (NovaSky.expedition() || cubism$celestial != null && CubeSky.active())) {
 			CubeSky.prepareRender();
 		}
 	}
@@ -109,6 +111,10 @@ public abstract class SkyRendererMixin {
 	/** In place of the flat sky color of vanilla: space, then the stars, then the air over them. */
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSkyDisc(Lcom/mojang/renderpearl/api/commands/RenderPass;Lorg/joml/Vector3fc;)V"))
 	private void cubism$renderAir(SkyRenderer renderer, RenderPass renderPass, Vector3fc skyColor, Operation<Void> original) {
+		if (NovaSky.expedition() && !(SeamClient.IRIS && CubeShaderPatch.packInUse())) {
+			CubeSky.renderExpedition(renderPass);
+			return;
+		}
 		Matrix3f celestial = cubism$celestial;
 		// A shader pack draws its own sky, and Iris has no program for the pipelines of the cube sky.
 		if (celestial == null || !CubeSky.active() || !CubeSky.customSky() || SeamClient.IRIS && CubeShaderPatch.packInUse()) {
@@ -129,6 +135,7 @@ public abstract class SkyRendererMixin {
 		SkyRenderer renderer, RenderPass renderPass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle, MoonPhase moonPhase,
 		float rainBrightness, float starBrightness, Operation<Void> original
 	) {
+		if (NovaSky.expedition() && !(SeamClient.IRIS && CubeShaderPatch.packInUse())) return;
 		original.call(renderer, renderPass, poseStack, sunAngle, moonAngle, starAngle, moonPhase, rainBrightness, starBrightness);
 		if (cubism$celestial != null && CubeSky.active()) {
 			if (SeamClient.IRIS && CubeShaderPatch.packInUse() && !CubeSky.hasAtmosphere()) {
@@ -205,7 +212,8 @@ public abstract class SkyRendererMixin {
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SkyRenderer;renderSunriseAndSunset(Lcom/mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/blaze3d/vertex/PoseStack;FLorg/joml/Vector4fc;)V"))
 	private void cubism$skipGlowFan(SkyRenderer renderer, RenderPass renderPass, PoseStack poseStack, float sunAngle, Vector4fc color, Operation<Void> original) {
 		if (cubism$celestial == null || !CubeSky.active() || !CubeSky.customSky()) {
-			original.call(renderer, renderPass, poseStack, sunAngle, color);
+			if (NovaSky.expedition() && !(SeamClient.IRIS && CubeShaderPatch.packInUse())) return;
+		original.call(renderer, renderPass, poseStack, sunAngle, color);
 		}
 	}
 }
