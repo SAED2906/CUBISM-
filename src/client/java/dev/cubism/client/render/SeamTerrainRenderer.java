@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.cubism.client.SeamClient;
+import dev.cubism.client.FaceLightmapAccess;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.seam.SeamInteraction;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -331,12 +332,27 @@ public final class SeamTerrainRenderer {
 			position.set(0.0F, 0.0F, 0.0F);
 			position.upload();
 		}
+		var layout = SeamClient.layout;
+		var lightmaps = (FaceLightmapAccess) Minecraft.getInstance().gameRenderer.lightTexture();
+		int vanillaLight = RenderSystem.getShaderTexture(2);
+		int currentFace = layout == null ? -1 : SeamInteraction.regionFace(layout, camera.x, camera.z);
+		int boundLight = layout == null ? -1 : lightmaps.cubism$terrainLightmap(layout, currentFace);
+		if (boundLight < 0) boundLight = vanillaLight;
 		try {
 			for (int i = 0; i < visible.size(); i++) {
 				Visible draw = visible.get(reverse ? visible.size() - i - 1 : i);
 				Section section = draw.section();
 				if (section.getCompiled().isEmpty(layer)) {
 					continue;
+				}
+				var storage = section.getOrigin();
+				int face = layout == null ? -1 : SeamInteraction.regionFace(layout, storage.getX() + 8.0, storage.getZ() + 8.0);
+				int faceLight = layout == null ? -1 : lightmaps.cubism$terrainLightmap(layout, face);
+				if (faceLight < 0) faceLight = vanillaLight;
+				if (faceLight != boundLight) {
+					shader.setSampler("Sampler2", faceLight);
+					shader.apply();
+					boundLight = faceLight;
 				}
 				Vec3 origin = draw.origin();
 				int[] r = draw.motion();
@@ -350,6 +366,10 @@ public final class SeamTerrainRenderer {
 				buffer.draw();
 			}
 		} finally {
+			if (boundLight != vanillaLight) {
+				shader.setSampler("Sampler2", vanillaLight);
+				shader.apply();
+			}
 			transform.set(modelView);
 			transform.upload();
 		}

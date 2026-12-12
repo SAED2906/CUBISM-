@@ -16,10 +16,11 @@ The standalone preview targets Minecraft 1.21.1, NeoForge 21.1.268 and Java 21. 
 a world. The JAR bundles the base mod and expansion under one mod ID.
 New worlds generate the cube as you explore. The preset no longer pre-generates the entire cube before first join.
 
-The preview renders mobs and block entities across cube seams and uses a shared frame clock for the End's
-orbiting pillars and crystals. It still uses the vanilla world creation interface. The Cubism customization
-screens, per-face lighting, and shader and LOD integrations still need porting. The features below describe
-the source release that this branch is porting.
+The preview renders mobs, block entities and particles across cube seams, positions sounds across those
+seams, and uses a shared frame clock for the End's orbiting pillars and crystals. Cube terrain uses each face's
+daylight in orbit. The Accessibility menu includes the edge camera tilt option. The Cubism world customization
+screens, per-pixel terrain light blending at seams, and shader and LOD integrations still need porting.
+The features below describe the source release that this branch is porting.
 
 ## Client options
 

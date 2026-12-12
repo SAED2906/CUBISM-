@@ -8,16 +8,19 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.cubism.client.SeamClient;
+import dev.cubism.client.FaceLightmapAccess;
 import dev.cubism.client.render.EndCloak;
 import dev.cubism.client.render.SeamTerrainRenderer;
 import dev.cubism.seam.SeamInteraction;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -48,6 +51,20 @@ public abstract class SeamTerrainMixin {
 		if (EndCloak.useSkyMesh(new Vec3(x, y, z))) {
 			ci.cancel();
 		}
+	}
+
+	@WrapOperation(method = "renderSectionLayer", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/renderer/ShaderInstance;apply()V"))
+	private void cubism$lightCameraFace(ShaderInstance shader, Operation<Void> original,
+		@Local(argsOnly = true, ordinal = 0) double x, @Local(argsOnly = true, ordinal = 2) double z) {
+		var layout = SeamClient.layout;
+		if (layout != null) {
+			int face = SeamInteraction.regionFace(layout, x, z);
+			var access = (FaceLightmapAccess) Minecraft.getInstance().gameRenderer.lightTexture();
+			int id = access.cubism$terrainLightmap(layout, face);
+			if (id >= 0) shader.setSampler("Sampler2", id);
+		}
+		original.call(shader);
 	}
 
 	@Inject(method = "renderSectionLayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ShaderInstance;clear()V"))

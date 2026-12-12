@@ -11,7 +11,6 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.resources.sounds.TickableSoundInstance;
 import net.minecraft.client.sounds.ChannelAccess;
 import net.minecraft.client.sounds.SoundEngine;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,13 +28,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class SoundEngineMixin {
 	@Shadow @Final private Map<SoundInstance, ChannelAccess.ChannelHandle> instanceToChannel;
 	@Unique private int cubism$cameraFace = -1;
+	@Unique private SeamLayout cubism$lastLayout;
 
 	@ModifyExpressionValue(method = "play", at = @At(value = "NEW", target = "(DDD)Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$playAcrossSeam(Vec3 position, @Local(argsOnly = true) SoundInstance instance) {
 		return cubism$heardAt(position, instance);
 	}
 
-	@ModifyExpressionValue(method = "tickInGameSound", at = @At(value = "NEW", target = "(DDD)Lnet/minecraft/world/phys/Vec3;"))
+	@ModifyExpressionValue(method = "tickNonPaused", at = @At(value = "NEW", target = "(DDD)Lnet/minecraft/world/phys/Vec3;"))
 	private Vec3 cubism$tickAcrossSeam(Vec3 position, @Local TickableSoundInstance instance) {
 		return cubism$heardAt(position, instance);
 	}
@@ -47,11 +47,13 @@ public abstract class SoundEngineMixin {
 	@Inject(method = "updateSource", at = @At("TAIL"))
 	private void cubism$replaceOnCrossing(Camera camera, CallbackInfo ci) {
 		SeamLayout layout = SeamClient.layout;
-		int face = layout == null || !camera.isInitialized() ? -1 : layout.regionOfX(Mth.floor(camera.position().x));
-		if (face == this.cubism$cameraFace) {
+		Vec3 listener = camera.getPosition();
+		int face = layout == null || !camera.isInitialized() ? -1 : SeamInteraction.regionFace(layout, listener.x, listener.z);
+		if (face == this.cubism$cameraFace && layout == this.cubism$lastLayout) {
 			return;
 		}
 		this.cubism$cameraFace = face;
+		this.cubism$lastLayout = layout;
 		this.instanceToChannel.forEach((instance, handle) -> {
 			Vec3 position = cubism$heardAt(new Vec3(instance.getX(), instance.getY(), instance.getZ()), instance);
 			handle.execute(channel -> channel.setSelfPosition(position));

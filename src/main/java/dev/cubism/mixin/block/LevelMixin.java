@@ -42,6 +42,9 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndTintGetter, S
 	@Shadow
 	private int skyDarken;
 
+	@Shadow
+	public abstract long getDayTime();
+
 	@Unique
 	private CubeTime.@Nullable State cubism$cubeTime;
 
@@ -56,6 +59,11 @@ public abstract class LevelMixin implements CubeTimeLevel, BlockAndTintGetter, S
 	@ModifyReturnValue(method = "getDayTime", at = @At("RETURN"))
 	private long cubism$dayTimeInScope(long vanilla) {
 		return this.cubism$cubeTime == null ? vanilla : this.cubism$cubeTime.dayTime(vanilla);
+	}
+
+	// LevelTimeAccess uses this method for the vanilla sky angle and moon phase.
+	public long dayTime() {
+		return this.getDayTime();
 	}
 
 	@Override
