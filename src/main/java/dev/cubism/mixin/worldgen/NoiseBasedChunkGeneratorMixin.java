@@ -488,7 +488,7 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		PlanetTerrain terrain = grid.planetTerrain();
 		if (terrain != null && grid.inRegion(x, z)) {
 			GridWorldgen binding = GridWorldgen.of(grid);
-			long seed = carverRegion != null ? carverRegion.getSeed() : binding == null ? 0 : binding.seed();
+			long seed = binding != null ? binding.seed() : carverRegion == null ? 0 : carverRegion.getSeed();
 			var shelf = terrain.iceShelf().orElse(null);
 			if (HollowTerrain.hasMass(grid)) {
 				HollowTerrain.fill(chunk, grid);

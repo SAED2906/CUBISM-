@@ -10,8 +10,12 @@ import java.util.Optional;
 
 /** Data-pack settings. The resource location of the file supplies the planet's stable ID. */
 public record PlanetDefinition(int slot, int radius, int rounding, double polarScale, Orbit orbit, Optional<Double> gravity, double gravityRange,
-	Identifier noiseSettings, JsonElement biomeSource, Optional<Atmosphere> atmosphere, Optional<PlanetTerrain> terrain, Optional<Rings> rings) {
+	Identifier noiseSettings, JsonElement biomeSource, Optional<Atmosphere> atmosphere, Optional<PlanetTerrain> terrain, Optional<Rings> rings,
+	Optional<String> displayName, Optional<Long> seed) {
 	public static final int MAX_PLANETS = 33;
+	private static final Codec<String> NAME_CODEC = Codec.STRING.validate(name -> !name.isBlank() && name.length() <= 48
+		? com.mojang.serialization.DataResult.success(name)
+		: com.mojang.serialization.DataResult.error(() -> "display_name must contain 1 to 48 characters"));
 
 	public static final Codec<PlanetDefinition> CODEC = RecordCodecBuilder.create(i -> i.group(
 		Codec.intRange(0, MAX_PLANETS - 1).fieldOf("storage_slot").forGetter(PlanetDefinition::slot),
@@ -25,7 +29,9 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 		ExtraCodecs.JSON.fieldOf("biome_source").forGetter(PlanetDefinition::biomeSource),
 		Atmosphere.CODEC.optionalFieldOf("atmosphere").forGetter(PlanetDefinition::atmosphere),
 		PlanetTerrain.CODEC.optionalFieldOf("terrain").forGetter(PlanetDefinition::terrain),
-		Rings.CODEC.optionalFieldOf("rings").forGetter(PlanetDefinition::rings)
+		Rings.CODEC.optionalFieldOf("rings").forGetter(PlanetDefinition::rings),
+		NAME_CODEC.optionalFieldOf("display_name").forGetter(PlanetDefinition::displayName),
+		Codec.LONG.optionalFieldOf("seed").forGetter(PlanetDefinition::seed)
 	).apply(i, PlanetDefinition::new));
 
 	PlanetDefinition withOrbitScale(double scale) {
@@ -34,7 +40,7 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 		// Server overrides must also fit the codec used to send planet definitions to clients.
 		Orbit.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, adjusted).getOrThrow();
 		return new PlanetDefinition(this.slot, this.radius, this.rounding, this.polarScale, adjusted,
-			this.gravity, this.gravityRange, this.noiseSettings, this.biomeSource, this.atmosphere, this.terrain, this.rings);
+			this.gravity, this.gravityRange, this.noiseSettings, this.biomeSource, this.atmosphere, this.terrain, this.rings, this.displayName, this.seed);
 	}
 
 	public int storageX() {

@@ -71,7 +71,8 @@ public final class PlanetMap {
 			// An authored height profile needs no chunk or noise reads. Publish it without waiting behind the
 			// noise maps, so a newly joined player can see the destination while Earth's map is still sampling.
 			if (terrain != null) {
-				return CompletableFuture.completedFuture(buildProfile(key, terrain, level.getSeed()));
+				var binding = GridWorldgen.of(key);
+				return CompletableFuture.completedFuture(buildProfile(key, terrain, binding == null ? level.getSeed() : binding.seed()));
 			}
 			PlanetMapCache cache = PlanetMapCache.forWorld(level, key);
 			return CompletableFuture.supplyAsync(() -> {

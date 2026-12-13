@@ -20,7 +20,7 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 ## Versioning
 
 The Fabric filename ends in `<Celestial Cubism version>-<required Cubism version>`. For example,
-`celestial-cubism-0.5.5-0.5.0.jar` requires Cubism 0.5.0.
+`celestial-cubism-0.5.6-0.5.0.jar` requires Cubism 0.5.0.
 
 ## Install Celestial Cubism
 
@@ -126,7 +126,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.5.0.jar"
 ```
 
-Copy `build/libs/celestial-cubism-0.5.5-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/celestial-cubism-0.5.6-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
 
 Surface gravity scales with body radius, from 0.25× to 2× normal Minecraft gravity.
 A standard Earth with a radius of 192 blocks has 1× gravity. The Moon always has half the current
@@ -163,6 +163,13 @@ Add a datapack to the Cubism world's `datapacks` folder. Define each planet in
 above defines the planet ID `<namespace>:<name>`. Clients receive planet
 definitions from the server. Install any mods that supply biomes, terrain
 blocks or worldgen codecs on both sides when those mods require it.
+
+Use `/planet` to list bodies with their gravity and your current distance to each centre. An operator
+can use `/planet <id-or-number>` or `/planet tp <id-or-number>` to land on the selected body.
+
+A planet definition accepts an optional `display_name` for the directory and a signed 64-bit `seed` for
+its terrain, biome sampling and orbital preview. Definitions without a seed inherit the world's seed.
+Choose seeds before generating a planet. Chunks already saved keep their terrain when the seed changes.
 
 Each planet has six playable faces. The orbit moves the planet through space
 while a fixed chunk range stores its terrain and builds. Use a unique
