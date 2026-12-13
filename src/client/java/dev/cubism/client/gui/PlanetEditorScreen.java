@@ -6,6 +6,10 @@ import com.mojang.serialization.JsonOps;
 import dev.cubism.cube.PlanetDefinition;
 import dev.cubism.cube.CelestialWorlds;
 import dev.cubism.cube.PlanetCatalog;
+import dev.cubism.worldgen.CubeClimate;
+import dev.cubism.worldgen.CubeSettings;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.world.level.biome.BiomeSource;
 import java.util.ArrayList;
 import java.util.HashSet;
 import net.minecraft.resources.Identifier;
@@ -41,21 +45,28 @@ public final class PlanetEditorScreen extends Screen {
 		List.of(new Field("Air color (hex)", "atmosphere", "color", Kind.COLOR), new Field("Air density", "atmosphere", "density", Kind.DECIMAL),
 			new Field("Air height", "atmosphere", "height", Kind.INTEGER), new Field("Clouds (true/false)", "atmosphere", "clouds", Kind.BOOLEAN)),
 		List.of(new Field("Inner radius", "rings", "inner_radius", Kind.DECIMAL), new Field("Outer radius", "rings", "outer_radius", Kind.DECIMAL),
-			new Field("Tilt (degrees)", "rings", "tilt_degrees", Kind.DECIMAL), new Field("Ring color (hex)", "rings", "color", Kind.COLOR))
+			new Field("Tilt (degrees)", "rings", "tilt_degrees", Kind.DECIMAL), new Field("Ring color (hex)", "rings", "color", Kind.COLOR)),
+		List.of(new Field("Temperature", "climate", "temperature", Kind.INTEGER),
+			new Field("Humidity", "climate", "humidity", Kind.INTEGER),
+			new Field("Land / ocean", "climate", "land", Kind.INTEGER),
+			new Field("Surface biomes", "climate", "biomes", Kind.BIOMES))
 	);
-	private static final List<String> TABS = List.of("Body", "Orbit", "Atmosphere", "Rings");
+	private static final List<String> TABS = List.of("Body", "Orbit", "Atmosphere", "Rings", "Terrain");
+	private static final int TERRAIN_PAGE = 4;
 
 	public interface Host {
 		Path cubism$editorPack() throws IOException;
 		void cubism$enableEditorPack(Runnable applyCubeSettings) throws IOException;
 	}
 
-	private enum Kind { TEXT, INTEGER, LONG, DECIMAL, COLOR, BOOLEAN }
+	private enum Kind { TEXT, INTEGER, LONG, DECIMAL, COLOR, BOOLEAN, BIOMES }
 	private record Field(String label, String section, String key, Kind kind) {}
 
 	private final CreateWorldScreen parent;
 	private final Screen back;
 	private final Runnable applyCubeSettings;
+	private final CubeSettings earthSettings;
+	private final long worldSeed;
 	private final List<String> bodies = new ArrayList<>(BUILT_IN);
 	private final Map<String, JsonObject> edits = new LinkedHashMap<>();
 	private final Map<String, JsonObject> originals = new LinkedHashMap<>();
@@ -66,11 +77,13 @@ public final class PlanetEditorScreen extends Screen {
 	private int top;
 	private String error = "";
 
-	public PlanetEditorScreen(CreateWorldScreen parent, Screen back, Runnable applyCubeSettings) {
+	public PlanetEditorScreen(CreateWorldScreen parent, Screen back, Runnable applyCubeSettings, CubeSettings earthSettings, long worldSeed) {
 		super(Component.literal("Celestial Cubism · Planet Workshop"));
 		this.parent = parent;
 		this.back = back;
 		this.applyCubeSettings = applyCubeSettings;
+		this.earthSettings = earthSettings;
+		this.worldSeed = worldSeed;
 		try {
 			for (String id : BUILT_IN) {
 				try (var stream = PlanetEditorScreen.class.getResourceAsStream("/" + path(id))) {
@@ -112,28 +125,49 @@ public final class PlanetEditorScreen extends Screen {
 		button("›", left + 274, top, 24, () -> switchTo((body + 1) % bodies.size(), page));
 		for (int i = 0; i < TABS.size(); i++) {
 			int next = i;
-			button(TABS.get(i), left + i * 75, top + 25, 73, () -> switchTo(body, next)).active = i != page;
+			button(TABS.get(i), left + i * 60, top + 25, 58, () -> switchTo(body, next)).active = i != page;
 		}
-		button("Add planet", left, top + 48, 98, () -> addBody(false));
-		button("Add moon", left + 100, top + 48, 98, () -> addBody(true));
-		button("Remove", left + 200, top + 48, 98, this::removeBody).active = !BUILT_IN.contains(bodies.get(body));
 		JsonObject planet = selected();
+		button("Add planet", left, top + 48, 73, () -> addBody(false));
+		button("Add moon", left + 75, top + 48, 73, () -> addBody(true));
+		button("Remove", left + 150, top + 48, 73, this::removeBody).active = !BUILT_IN.contains(bodies.get(body));
+		button("3D terrain", left + 225, top + 48, 73, this::previewTerrain).active = supportsClimate(planet);
+		boolean editableTerrain = supportsClimate(planet);
 		int row = 0;
 		for (Field field : PAGES.get(page)) {
 			JsonObject section = field.section().isEmpty() ? planet : planet.getAsJsonObject(field.section());
 			var box = new EditBox(font, left + 133, top + 71 + row++ * 22, 164, 20, Component.literal(field.label()));
-			box.setMaxLength(48);
+			box.setMaxLength(field.kind() == Kind.BIOMES ? 2048 : 48);
 			if (section != null && section.has(field.key())) {
 				var value = section.get(field.key());
-				box.setValue(field.kind() == Kind.COLOR ? String.format(java.util.Locale.ROOT, "%06X", value.getAsInt()) : value.getAsString());
+				box.setValue(switch (field.kind()) {
+					case COLOR -> String.format(java.util.Locale.ROOT, "%06X", value.getAsInt());
+					case BIOMES -> java.util.stream.StreamSupport.stream(value.getAsJsonArray().spliterator(), false)
+						.map(com.google.gson.JsonElement::getAsString).collect(java.util.stream.Collectors.joining(", "));
+					default -> value.getAsString();
+				});
 			}
-			box.setEditable(!field.key().equals("radius") || !field.section().isEmpty() || !BUILT_IN.contains(bodies.get(body)));
+			box.setEditable((page != TERRAIN_PAGE || editableTerrain)
+				&& (!field.key().equals("radius") || !field.section().isEmpty() || !BUILT_IN.contains(bodies.get(body))));
 			boxes.put(field, addRenderableWidget(box));
 		}
-		if (page >= 2) {
+		if (page == 2 || page == 3) {
 			String section = page == 2 ? "atmosphere" : "rings";
 			button(planet.has(section) ? "Remove " + TABS.get(page) : "Add " + TABS.get(page),
 				left + 93, top + 178, 112, () -> toggle(section));
+		}
+		if (page == 0 && !planet.has("terrain")) {
+			boolean starting = isStartingWorld(planet);
+			button(starting ? "Restore Earth spawn" : "Start on this body", left + 93, top + 178, 112, () -> setStartingWorld(starting));
+		}
+		if (page == TERRAIN_PAGE) {
+			if (editableTerrain) {
+				var climate = planet.getAsJsonObject("climate");
+				boolean poles = climate != null && climate.has("mode") && climate.get("mode").getAsString().equals("poles");
+				button(poles ? "Climate: polar" : "Climate: even", left + 93, top + 178, 112, () -> togglePoles(poles));
+			} else if (!BUILT_IN.contains(bodies.get(body))) {
+				button("Use mixed terrain", left + 93, top + 178, 112, this::useMixedTerrain);
+			}
 		}
 		button("Apply to world", left + 209, top + 178, 89, this::save);
 	}
@@ -219,6 +253,62 @@ public final class PlanetEditorScreen extends Screen {
 		PlanetCatalog.validate(definitions);
 	}
 
+	private void previewTerrain() {
+		if (!capture()) return;
+		var definition = PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, selected()).getOrThrow();
+		var id = Identifier.fromNamespaceAndPath("cubism", bodies.get(body));
+		minecraft.gui.setScreen(new PlanetTerrainPreviewScreen(this, parent.getUiState().getSettings().worldgenLoadContext(),
+			CelestialWorlds.Definition.custom(id, definition), earthSettings, worldSeed));
+	}
+
+	private static boolean isStartingWorld(JsonObject planet) {
+		return planet.has("starting_world") && planet.get("starting_world").getAsBoolean();
+	}
+
+	private void setStartingWorld(boolean restoreEarth) {
+		if (!capture()) return;
+		String selectedId = bodies.get(body);
+		for (String id : bodies) {
+			var planet = edits.getOrDefault(id, originals.get(id));
+			boolean starting = !restoreEarth && id.equals(selectedId);
+			if (isStartingWorld(planet) == starting) continue;
+			var edited = planet.deepCopy();
+			if (starting) edited.addProperty("starting_world", true);
+			else edited.remove("starting_world");
+			if (edited.equals(originals.get(id))) edits.remove(id);
+			else edits.put(id, edited);
+		}
+		rebuildWidgets();
+	}
+
+	private static boolean supportsClimate(JsonObject planet) {
+		return !planet.has("terrain") && planet.getAsJsonObject("biome_source").get("type").getAsString().equals("minecraft:multi_noise");
+	}
+
+	private void togglePoles(boolean poles) {
+		if (!capture()) return;
+		var planet = selected().deepCopy();
+		var climate = planet.getAsJsonObject("climate");
+		if (climate == null) {
+			climate = new JsonObject();
+			planet.add("climate", climate);
+		}
+		climate.addProperty("mode", poles ? "even" : "poles");
+		edits.put(bodies.get(body), planet);
+		rebuildWidgets();
+	}
+
+	private void useMixedTerrain() {
+		var planet = selected().deepCopy();
+		var source = new JsonObject();
+		source.addProperty("type", "minecraft:multi_noise");
+		source.addProperty("preset", "minecraft:overworld");
+		planet.add("biome_source", source);
+		edits.put(bodies.get(body), planet);
+		error = "";
+		rebuildWidgets();
+	}
+
 	private void toggle(String key) {
 		JsonObject planet = selected().deepCopy();
 		if (planet.has(key)) {
@@ -244,6 +334,10 @@ public final class PlanetEditorScreen extends Screen {
 				Field field = entry.getKey();
 				String text = entry.getValue().getValue().strip();
 				JsonObject section = field.section().isEmpty() ? planet : planet.getAsJsonObject(field.section());
+				if (section == null && !text.isEmpty() && field.section().equals("climate")) {
+					section = new JsonObject();
+					planet.add("climate", section);
+				}
 				if (section == null) {
 					if (text.isEmpty()) continue;
 					throw new IllegalArgumentException("Add " + field.section() + " before editing its values.");
@@ -254,6 +348,15 @@ public final class PlanetEditorScreen extends Screen {
 				}
 				switch (field.kind()) {
 					case TEXT -> section.addProperty(field.key(), text);
+					case BIOMES -> {
+						var biomes = new com.google.gson.JsonArray();
+						for (String name : text.split(",", -1)) {
+							var biome = Identifier.tryParse(name.strip());
+							if (name.isBlank() || biome == null) throw new IllegalArgumentException("Enter comma-separated biome IDs.");
+							biomes.add(biome.toString());
+						}
+						section.add(field.key(), biomes);
+					}
 					case INTEGER -> section.addProperty(field.key(), Integer.parseInt(text));
 					case LONG -> section.addProperty(field.key(), Long.parseLong(text));
 					case DECIMAL -> {
@@ -269,7 +372,17 @@ public final class PlanetEditorScreen extends Screen {
 					}
 				}
 			}
-			PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, planet).getOrThrow();
+			var climate = planet.getAsJsonObject("climate");
+			if (climate != null && climate.isEmpty()) planet.remove("climate");
+			var definition = PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, planet).getOrThrow();
+			if (definition.climate().isPresent()) {
+				var registries = parent.getUiState().getSettings().worldgenLoadContext();
+				var biomes = BiomeSource.CODEC.parse(RegistryOps.create(JsonOps.INSTANCE, registries), definition.biomeSource()).getOrThrow();
+				if (!supportsClimate(planet) || !(biomes instanceof CubeClimate.Source source)) {
+					throw new IllegalArgumentException("Terrain settings require a mixed biome source.");
+				}
+				definition.climate().orElseThrow().settings(source);
+			}
 			if (!planet.equals(originals.get(id))) edits.put(id, planet);
 			else edits.remove(id);
 			error = "";
@@ -346,7 +459,12 @@ public final class PlanetEditorScreen extends Screen {
 		for (Field field : boxes.keySet()) {
 			graphics.text(font, field.label(), left, top + 77 + row++ * 22, 0xFFB6CEE5);
 		}
-		String hint = error.isEmpty() ? "Blank optional fields use their defaults" : error;
+		String hint = error;
+		if (hint.isEmpty()) {
+			hint = page != TERRAIN_PAGE ? "Blank optional fields use their defaults"
+				: !supportsClimate(selected()) ? "This body uses a fixed terrain profile"
+				: "Shifts: −100 to 100 · Separate biome IDs with commas";
+		}
 		graphics.centeredText(font, font.plainSubstrByWidth(hint, Math.max(40, width - 14)), width / 2, top + 162,
 			error.isEmpty() ? 0xFF9DACC1 : 0xFFFF8484);
 	}

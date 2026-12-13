@@ -364,7 +364,7 @@ public class CustomizeCubismScreen extends Screen {
 		).build());
 		if (dev.cubism.cube.CelestialWorlds.EXTENSION != null) {
 			footer.addChild(Button.builder(Component.literal("Planet Workshop"), button ->
-				this.minecraft.gui.setScreen(new PlanetEditorScreen(this.parent, this, this::applySettings))).build());
+				this.minecraft.gui.setScreen(new PlanetEditorScreen(this.parent, this, this::applySettings, this.settings, this.seed))).build());
 		}
 		bottomButtons.addChild(Button.builder(CommonComponents.GUI_DONE, button -> {
 			this.applySettings();

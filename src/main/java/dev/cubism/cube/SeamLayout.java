@@ -176,6 +176,9 @@ public final class SeamLayout {
 		CelestialWorlds.@Nullable Definition celestialWorld, @Nullable SeamLayout home, int firstFaceX, List<CelestialWorlds.Definition> definitions) {
 		this.nether = nether;
 		this.celestialWorld = celestialWorld;
+		if (celestialWorld != null && celestialWorld.custom() != null) {
+			this.land = celestialWorld.custom().climate().map(dev.cubism.worldgen.PlanetClimate::land).orElse(0);
+		}
 		// The lower bound keeps the vanilla sea level, one block under the surface, on the rounded part of the contour,
 		// where seaLevelAt can solve it.
 		this.edgeRounding = Math.clamp(edgeRounding, CubePlanetMath.MIN_EDGE_ROUNDING, CubePlanetMath.MAX_EDGE_ROUNDING);

@@ -94,7 +94,9 @@ public final class CubePregen {
 		if (settings.pregen() == CubeSettings.Pregen.OFF || !supports(settings)) {
 			return null;
 		}
-		return new CubePregen(level, columns(layout, settings.pregen(), layout.faceIndexAt(spawn.getMiddleBlockX())));
+		int x = spawn.getMiddleBlockX();
+		int face = layout.gridAt(x, spawn.getMiddleBlockZ()) == layout ? layout.faceIndexAt(x) : settings.spawnFaceIndex();
+		return new CubePregen(level, columns(layout, settings.pregen(), face));
 	}
 
 	/** Columns that a new world with these settings generates first. */
