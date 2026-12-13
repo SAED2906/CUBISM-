@@ -54,7 +54,12 @@ final class PlanetRings {
 			.m23((float) Math.toRadians(rings.tiltDegrees())).m33((float) (layout.radius * layout.polarScale()));
 		int color = rings.color();
 		var tint = new Vector4f((ARGB32.red(color) / 255.0F), (ARGB32.green(color) / 255.0F), (ARGB32.blue(color) / 255.0F), foreground ? 1.0F : -1.0F);
-		var program = CelestialShaders.RINGS.bind(modelView, projection, ringFrame, tint, sun, null);
+		var shader = CelestialShaders.RINGS;
+		var program = shader.bind(modelView, projection, ringFrame, tint, sun, null);
+		program.safeGetUniform("RingInnerColor").set(tint(rings.innerColor().orElse(color), rings.innerColor().isPresent()));
+		program.safeGetUniform("RingOuterColor").set(tint(rings.outerColor().orElse(color), rings.outerColor().isPresent()));
+		program.safeGetUniform("RingAppearance").set(rings.opacity(), rings.fill(), 0.0F, 0.0F);
+		program.apply();
 		try {
 			vertices.bind();
 			vertices.draw(0, VERTICES);
@@ -62,5 +67,10 @@ final class PlanetRings {
 			CelestialMesh.unbind();
 			program.clear();
 		}
+	}
+
+	private static Vector4f tint(int color, boolean specified) {
+		return new Vector4f(ARGB32.red(color) / 255.0F, ARGB32.green(color) / 255.0F, ARGB32.blue(color) / 255.0F,
+			specified ? 1.0F : 0.0F);
 	}
 }

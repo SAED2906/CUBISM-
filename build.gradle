@@ -14,7 +14,7 @@ dependencies {
 }
 
 group = 'dev.cubism'
-version = '0.5.11'
+version = '0.5.12'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 

@@ -53,11 +53,16 @@ public final class PlanetEditorScreen extends Screen {
 		List.of(new Field("Starting angle (°)", "orbit", "phase_degrees", Kind.DECIMAL),
 			new Field("Inclination (°)", "orbit", "inclination_degrees", Kind.DECIMAL),
 			new Field("Eccentricity", "orbit", "eccentricity", Kind.DECIMAL),
-			new Field("Rotation (ticks)", "orbit", "rotation_ticks", Kind.INTEGER))
+			new Field("Rotation (ticks)", "orbit", "rotation_ticks", Kind.INTEGER)),
+		List.of(new Field("Inner color (hex)", "rings", "inner_color", Kind.COLOR),
+			new Field("Outer color (hex)", "rings", "outer_color", Kind.COLOR),
+			new Field("Band opacity", "rings", "opacity", Kind.DECIMAL),
+			new Field("Band fill", "rings", "fill", Kind.DECIMAL))
 	);
 	private static final List<String> TABS = List.of("Body", "Orbit", "Atmosphere", "Rings", "Terrain");
 	private static final int TERRAIN_PAGE = 4;
 	private static final int ORBIT_SHAPE_PAGE = 5;
+	private static final int RING_STYLE_PAGE = 6;
 
 	public interface Host {
 		Path cubism$editorPack() throws IOException;
@@ -130,7 +135,7 @@ public final class PlanetEditorScreen extends Screen {
 		button("›", left + 274, top, 24, () -> switchTo((body + 1) % bodies.size(), page));
 		for (int i = 0; i < TABS.size(); i++) {
 			int next = i;
-			button(TABS.get(i), left + i * 60, top + 25, 58, () -> switchTo(body, next)).active = i != (page == ORBIT_SHAPE_PAGE ? 1 : page);
+			button(TABS.get(i), left + i * 60, top + 25, 58, () -> switchTo(body, next)).active = i != (page == ORBIT_SHAPE_PAGE ? 1 : page) && (page != RING_STYLE_PAGE || i != 3);
 		}
 		JsonObject planet = selected();
 		button("Add planet", left, top + 48, 73, () -> addBody(false));
@@ -177,6 +182,11 @@ public final class PlanetEditorScreen extends Screen {
 				edits.put(bodies.get(body), edited);
 				rebuildWidgets();
 			});
+		}
+		if (page == 3 && planet.has("rings") || page == RING_STYLE_PAGE) {
+			boolean style = page == RING_STYLE_PAGE;
+			button(style ? "Ring dimensions" : "Ring appearance", left + 209, top + 201, 102,
+				() -> switchTo(body, style ? 3 : RING_STYLE_PAGE));
 		}
 		if (page == 1 || page == ORBIT_SHAPE_PAGE) {
 			boolean shape = page == ORBIT_SHAPE_PAGE;
@@ -298,7 +308,7 @@ public final class PlanetEditorScreen extends Screen {
 		if (!capture()) return;
 		var section = selected().getAsJsonObject(field.section());
 		int original = section.has(field.key()) ? section.get(field.key()).getAsInt()
-			: field.section().equals("rings") ? 0xDCC9A2 : 0xFFFFFF;
+			: field.section().equals("rings") ? section.has("color") ? section.get("color").getAsInt() : 0xDCC9A2 : 0xFFFFFF;
 		minecraft.setScreen(new PlanetColorPickerScreen(this, field.label(), original, color -> {
 			var planet = selected().deepCopy();
 			planet.getAsJsonObject(field.section()).addProperty(field.key(), color);
@@ -504,7 +514,8 @@ public final class PlanetEditorScreen extends Screen {
 		}
 		String hint = error;
 		if (hint.isEmpty()) {
-			hint = page != TERRAIN_PAGE ? "Blank optional fields use their defaults"
+			hint = page == RING_STYLE_PAGE ? "Opacity and fill range from 0 to 1"
+				: page != TERRAIN_PAGE ? "Blank optional fields use their defaults"
 				: !supportsClimate(selected()) ? "This body uses a fixed terrain profile"
 				: "Shifts: −100 to 100 · Separate biome IDs with commas";
 		}

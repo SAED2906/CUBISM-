@@ -90,6 +90,9 @@
       "values": [
         0
       ]
-    }
+    },
+    {"name": "RingInnerColor", "type": "float", "count": 4, "values": [0]},
+    {"name": "RingOuterColor", "type": "float", "count": 4, "values": [0]},
+    {"name": "RingAppearance", "type": "float", "count": 4, "values": [0]}
   ]
 }
