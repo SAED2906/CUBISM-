@@ -149,6 +149,13 @@ above defines the planet ID `<namespace>:<name>`. Clients receive planet
 definitions from the server. Install any mods that supply biomes, terrain
 blocks or worldgen codecs on both sides when those mods require it.
 
+Use `/planet` to list bodies with their gravity and your current distance to each centre. An operator
+can use `/planet <id-or-number>` or `/planet tp <id-or-number>` to land on the selected body.
+
+A planet definition accepts an optional `display_name` for the directory and a signed 64-bit `seed` for
+its terrain, biome sampling and orbital preview. Definitions without a seed inherit the world's seed.
+Choose seeds before generating a planet. Chunks already saved keep their terrain when the seed changes.
+
 Each planet has six playable faces. The orbit moves the planet through space
 while a fixed chunk range stores its terrain and builds. Use a unique
 `storage_slot` from 0 through 31. A save reserves each planet's ID, slot and

@@ -1,6 +1,8 @@
 package dev.cubism.cube;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.Locale;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -30,15 +32,55 @@ public final class PlanetTeleport {
 
 	public static void register() {
 		NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> event.getDispatcher().register(
-			Commands.literal("planet")
-				.requires(source -> source.hasPermission(2))
-				.then(Commands.literal("tp").then(Commands.argument("destination", ResourceLocationArgument.id())
-					.suggests((context, builder) -> {
-						SeamLayout root = SeamLayout.of(context.getSource().getServer().overworld());
-						return SharedSuggestionProvider.suggest(root == null ? Stream.empty()
-							: Stream.concat(Stream.of("earth"), root.grids().stream().map(PlanetTeleport::commandName)), builder);
-					})
-					.executes(context -> teleport(context.getSource(), ResourceLocationArgument.getId(context, "destination")))))));
+			Commands.literal("planet").executes(context -> list(context.getSource()))
+				.then(Commands.literal("tp").requires(source -> source.hasPermission(2)).then(destinationArgument()))
+				.then(destinationArgument().requires(source -> source.hasPermission(2)))));
+	}
+
+	private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, ResourceLocation> destinationArgument() {
+		return Commands.argument("destination", ResourceLocationArgument.id())
+			.suggests((context, builder) -> {
+				SeamLayout root = SeamLayout.of(context.getSource().getServer().overworld());
+				if (root == null) return builder.buildFuture();
+				var names = Stream.concat(Stream.of("earth"), root.grids().stream().map(PlanetTeleport::commandName));
+				var numbers = IntStream.rangeClosed(1, root.grids().size() + 1).mapToObj(Integer::toString);
+				return SharedSuggestionProvider.suggest(Stream.concat(names, numbers), builder);
+			})
+			.executes(context -> teleport(context.getSource(), ResourceLocationArgument.getId(context, "destination")));
+	}
+
+	private static int list(CommandSourceStack source) {
+		ServerLevel home = source.getServer().overworld();
+		SeamLayout root = SeamLayout.of(home);
+		if (root == null) {
+			source.sendFailure(Component.literal("The planet directory requires a Cubism overworld."));
+			return 0;
+		}
+		var bodies = Stream.concat(Stream.of(root), root.grids().stream()).toList();
+		Vec3 origin = null;
+		double tick = home.getGameTime();
+		if (source.getLevel() == home) {
+			Vec3 position = source.getPosition();
+			SeamLayout current = root.gridAt(net.minecraft.util.Mth.floor(position.x), net.minecraft.util.Mth.floor(position.z));
+			int region = current.regionAt(net.minecraft.util.Mth.floor(position.x), net.minecraft.util.Mth.floor(position.z));
+			if (region >= 0) origin = current.pose(tick).toSpace(current.cubeOffset(region, position.x, position.y, position.z));
+		}
+		for (int i = 0; i < bodies.size(); i++) {
+			SeamLayout grid = bodies.get(i);
+			String distance = origin == null ? "" : String.format(Locale.ROOT, " • %,.0f blocks to centre", origin.distanceTo(grid.pose(tick).center()));
+			String id = grid == root ? "earth" : commandName(grid);
+			String line = String.format(Locale.ROOT, "%d. %s [%s] • %.2f g%s", i + 1, displayName(root, grid), id,
+				grid.gravity.surfaceGravity(), distance);
+			source.sendSuccess(() -> Component.literal(line), false);
+		}
+		return bodies.size();
+	}
+
+	private static String displayName(SeamLayout root, SeamLayout grid) {
+		if (grid == root) return "Earth";
+		var definition = grid.celestialDefinition();
+		return definition != null && definition.custom() != null
+			? definition.custom().displayName().orElseGet(() -> commandName(grid)) : commandName(grid);
 	}
 
 	private static String commandName(SeamLayout grid) {
@@ -49,6 +91,15 @@ public final class PlanetTeleport {
 	private static @Nullable SeamLayout body(SeamLayout root, ResourceLocation id) {
 		if (id.equals(EARTH) || id.equals(root.gridId())) {
 			return root;
+		}
+		if (id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)) {
+			try {
+				int number = Integer.parseInt(id.getPath());
+				if (number == 1) return root;
+				if (number > 1 && number <= root.grids().size() + 1) return root.grids().get(number - 2);
+			} catch (NumberFormatException ignored) {
+				// A resource ID is also accepted.
+			}
 		}
 		ResourceLocation cubismId = id.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)
 			? ResourceLocation.fromNamespaceAndPath("cubism", id.getPath()) : id;
@@ -87,7 +138,7 @@ public final class PlanetTeleport {
 			source.sendFailure(Component.literal("Could not teleport to " + destination.gridId()));
 			return 0;
 		}
-		source.sendSuccess(() -> Component.literal("Arrived on " + (destination == root ? "Earth" : destination.gridId())), false);
+		source.sendSuccess(() -> Component.literal("Arrived on " + displayName(root, destination)), false);
 		return 1;
 	}
 

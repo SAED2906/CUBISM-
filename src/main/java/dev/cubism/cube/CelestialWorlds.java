@@ -41,7 +41,11 @@ public final class CelestialWorlds {
 
 		private static final StreamCodec<ByteBuf, PlanetDefinition> SETTINGS_CODEC = ByteBufCodecs.stringUtf8(32_768)
 			.map(json -> PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(json)).getOrThrow(),
-				planet -> PlanetDefinition.CODEC.encodeStart(JsonOps.INSTANCE, planet).getOrThrow().toString());
+				planet -> {
+					var json = PlanetDefinition.CODEC.encodeStart(JsonOps.INSTANCE, planet).getOrThrow().getAsJsonObject();
+					json.remove("seed");
+					return json.toString();
+				});
 		public static final StreamCodec<ByteBuf, Definition> STREAM_CODEC = StreamCodec.composite(
 			ResourceLocation.STREAM_CODEC, Definition::id, SETTINGS_CODEC, definition -> java.util.Objects.requireNonNull(definition.custom()),
 			Definition::custom);

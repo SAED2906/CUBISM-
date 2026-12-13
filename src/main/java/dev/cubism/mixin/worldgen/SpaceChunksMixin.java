@@ -1,5 +1,6 @@
 package dev.cubism.mixin.worldgen;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.cubism.cube.SeamLayout;
 import dev.cubism.cube.TerminusTerrain;
 import dev.cubism.worldgen.MoonDust;
@@ -41,6 +42,15 @@ public abstract class SpaceChunksMixin {
 			binding.generator().applyBiomeDecoration(level, chunk, structureManager);
 		}
 		ci.cancel();
+	}
+
+	@ModifyExpressionValue(method = "applyBiomeDecoration", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/WorldGenLevel;getSeed()J"))
+	private long cubism$decorationSeed(long original) {
+		SeamLayout layout = SeamLayout.of((ChunkGenerator) (Object) this);
+		if (layout == null || !layout.isCompanion()) return original;
+		var binding = GridWorldgen.of(layout);
+		return binding == null ? original : binding.seed();
 	}
 
 	@Inject(method = "createStructures", at = @At("HEAD"), cancellable = true)

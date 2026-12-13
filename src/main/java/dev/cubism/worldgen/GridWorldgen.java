@@ -24,9 +24,10 @@ public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState rando
 		var registries = level.registryAccess();
 		for (SeamLayout grid : root.grids()) {
 			var definition = java.util.Objects.requireNonNull(grid.celestialDefinition());
+			long seed = definition.custom() == null ? level.getSeed() : definition.custom().seed().orElseGet(level::getSeed);
 			var noise = registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(definition.noiseSettings());
 			BiomeSource biomes = TerminusTerrain.isTerminus(grid)
-				? new TerminusBiomeSource(grid, level.getSeed(), registries.lookupOrThrow(Registries.BIOME))
+				? new TerminusBiomeSource(grid, seed, registries.lookupOrThrow(Registries.BIOME))
 				: MarsTerrain.isMars(grid)
 				? new MarsBiomeSource(grid, registries.lookupOrThrow(Registries.BIOME))
 				: definition.custom() == null
@@ -34,10 +35,10 @@ public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState rando
 				: BiomeSource.CODEC.parse(RegistryOps.create(JsonOps.INSTANCE, registries), definition.custom().biomeSource())
 					.getOrThrow(message -> new IllegalArgumentException("Invalid biome_source for " + definition.id() + ": " + message));
 			var generator = new NoiseBasedChunkGenerator(biomes, noise);
-			var state = RandomState.create(noise.value(), registries.lookupOrThrow(Registries.NOISE), level.getSeed());
+			var state = RandomState.create(noise.value(), registries.lookupOrThrow(Registries.NOISE), seed);
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(grid);
 			((SeamRandomState) (Object) state).cubism$enableSeams(grid);
-			GENERATORS.put(grid, new GridWorldgen(generator, state, level.getSeed()));
+			GENERATORS.put(grid, new GridWorldgen(generator, state, seed));
 		}
 	}
 
