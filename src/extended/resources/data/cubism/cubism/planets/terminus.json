@@ -8,7 +8,6 @@
     "phase_degrees": 63,
     "inclination_degrees": 3
   },
-  "gravity": 0.67,
   "gravity_range": 10400,
   "noise_settings": "minecraft:overworld",
   "biome_source": {

@@ -54,6 +54,7 @@ public abstract class LivingEntityMixin extends Entity {
 	}
 
 	@Unique private double cubism$coastingWeight;
+	@Unique private double cubism$surfaceGravity = 1.0;
 	@Unique private boolean cubism$usesSpaceGravity;
 
 	@Inject(method = "travelInAir", at = @At("HEAD"))
@@ -75,7 +76,16 @@ public abstract class LivingEntityMixin extends Entity {
 	@WrapOperation(method = "travelInAir", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/entity/LivingEntity;getEffectiveGravity()D"))
 	private double cubism$useSharedGravity(LivingEntity entity, Operation<Double> original) {
-		return this.cubism$usesSpaceGravity ? 0.0 : original.call(entity);
+		SeamLayout layout = SeamLayout.of(entity);
+		this.cubism$surfaceGravity = layout == null ? 1.0 : layout.gravity.surfaceGravity();
+		return this.cubism$usesSpaceGravity ? 0.0 : original.call(entity) * this.cubism$surfaceGravity;
+	}
+
+	@WrapOperation(method = {"travelInFluid", "updateFallFlyingMovement"}, at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/LivingEntity;getEffectiveGravity()D"))
+	private double cubism$sizeGravity(LivingEntity entity, Operation<Double> original) {
+		SeamLayout layout = SeamLayout.of(entity);
+		return original.call(entity) * (layout == null ? 1.0 : layout.gravity.surfaceGravity());
 	}
 
 	@ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE",
@@ -141,7 +151,7 @@ public abstract class LivingEntityMixin extends Entity {
 				double gravity = this.getEffectiveGravity();
 				double xzDrag = this.cubism$airDrag(0.91F);
 				double yDrag = this.cubism$airDrag(0.98F);
-				double vanillaDown = this.cubism$usesSpaceGravity ? 0.0 : 1.0;
+				double vanillaDown = this.cubism$usesSpaceGravity ? 0.0 : this.cubism$surfaceGravity;
 				Vec3 acceleration = new Vec3(gravity * space.x * xzDrag, gravity * (space.y + vanillaDown) * yDrag,
 					gravity * space.z * xzDrag);
 				this.setDeltaMovement(this.getDeltaMovement().add(acceleration));
@@ -174,7 +184,7 @@ public abstract class LivingEntityMixin extends Entity {
 		if (direction == null || !this.level().noCollision(this, this.getBoundingBox().expandTowards(direction.scale(EDGE_GRAVITY_GROUND_GAP)))) {
 			return;
 		}
-		double gravity = this.getEffectiveGravity();
+		double gravity = this.getEffectiveGravity() * this.cubism$surfaceGravity;
 		this.setDeltaMovement(this.getDeltaMovement().add(gravity * direction.x * 0.91, gravity * (direction.y + 1.0) * 0.98, gravity * direction.z * 0.91));
 	}
 }

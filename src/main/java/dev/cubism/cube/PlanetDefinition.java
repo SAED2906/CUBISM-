@@ -9,7 +9,7 @@ import net.minecraft.util.ExtraCodecs;
 import java.util.Optional;
 
 /** Data-pack settings. The resource location of the file supplies the planet's stable ID. */
-public record PlanetDefinition(int slot, int radius, int rounding, double polarScale, Orbit orbit, double gravity, double gravityRange,
+public record PlanetDefinition(int slot, int radius, int rounding, double polarScale, Orbit orbit, Optional<Double> gravity, double gravityRange,
 	Identifier noiseSettings, JsonElement biomeSource, Optional<Atmosphere> atmosphere, Optional<PlanetTerrain> terrain, Optional<Rings> rings) {
 	public static final int MAX_PLANETS = 33;
 
@@ -19,7 +19,7 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 		Codec.intRange(0, 192).optionalFieldOf("rounding", 8).forGetter(PlanetDefinition::rounding),
 		Codec.doubleRange(0.35, 1.0).optionalFieldOf("polar_scale", 1.0).forGetter(PlanetDefinition::polarScale),
 		Orbit.CODEC.fieldOf("orbit").forGetter(PlanetDefinition::orbit),
-		Codec.doubleRange(0.0, 8.0).optionalFieldOf("gravity", 1.0).forGetter(PlanetDefinition::gravity),
+		Codec.doubleRange(0.0, 8.0).optionalFieldOf("gravity").forGetter(PlanetDefinition::gravity),
 		Codec.doubleRange(512.0, 3_000_000.0).optionalFieldOf("gravity_range", 2048.0).forGetter(PlanetDefinition::gravityRange),
 		Identifier.CODEC.fieldOf("noise_settings").forGetter(PlanetDefinition::noiseSettings),
 		ExtraCodecs.JSON.fieldOf("biome_source").forGetter(PlanetDefinition::biomeSource),

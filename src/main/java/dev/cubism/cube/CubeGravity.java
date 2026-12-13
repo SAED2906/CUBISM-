@@ -23,15 +23,18 @@ public final class CubeGravity {
 
 	private record Source(@Nullable CubeGravity gravity, CelestialPose pose, CelestialBody body) {
 		Vec3 pull(Vec3 position) {
-			Vec3 delta = position.subtract(body.center());
-			if (delta.lengthSqr() >= body.fadeEnd() * body.fadeEnd()) {
+			double x = position.x - body.center().x;
+			double y = position.y - body.center().y;
+			double z = position.z - body.center().z;
+			double distanceSquared = x * x + y * y + z * z;
+			if (distanceSquared >= body.fadeEnd() * body.fadeEnd()) {
 				return Vec3.ZERO;
 			}
 			// The rounded box matters only near the body. The outer field needs no rotation.
-			if (gravity == null || boxLevel(delta) >= gravity.radialTransitionEnd() * BOX_DIAGONAL) {
-				return body.radialPull(position);
+			if (gravity == null || Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z))) >= gravity.radialTransitionEnd() * BOX_DIAGONAL) {
+				return body.radialPullOffset(-x, -y, -z, distanceSquared);
 			}
-			return pose.toSpaceDirection(gravity.homePull(pose.toLocalDirection(delta)));
+			return pose.toSpaceDirection(gravity.homePull(pose.toLocalDirection(new Vec3(x, y, z))));
 		}
 	}
 
@@ -42,6 +45,10 @@ public final class CubeGravity {
 	CubeGravity(SeamLayout layout, SolarSystem solarSystem) {
 		this.layout = layout;
 		this.solarSystem = solarSystem;
+	}
+
+	public double surfaceGravity() {
+		return this.solarSystem.home().gravity();
 	}
 
 	public SolarSystem solarSystem() {
@@ -149,14 +156,14 @@ public final class CubeGravity {
 	public Vec3 spacePull(Vec3 position, double ticks) {
 		CelestialPose observer = this.layout.pose(ticks);
 		Vec3 global = observer.toSpace(position);
-		Vec3 sum = Vec3.ZERO;
+		double x = 0.0, y = 0.0, z = 0.0;
 		for (Source source : this.sources(ticks)) {
 			Vec3 pull = source.pull(global);
-			if (pull != Vec3.ZERO) {
-				sum = sum.add(pull);
-			}
+			x += pull.x;
+			y += pull.y;
+			z += pull.z;
 		}
-		return observer.toLocalDirection(sum);
+		return x == 0.0 && y == 0.0 && z == 0.0 ? Vec3.ZERO : observer.toLocalDirection(new Vec3(x, y, z));
 	}
 
 	public List<Contribution> contributions(Vec3 position, double ticks) {
@@ -255,7 +262,7 @@ public final class CubeGravity {
 		Vec3 pull = this.spacePull(position, ticks);
 		if (!gravityStone && altitude < SURFACE_FIELD_BLEND) {
 			int[] rotation = this.layout.rotation(region);
-			Vec3 down = new Vec3(-rotation[1], -rotation[4], -rotation[7]);
+			Vec3 down = new Vec3(-rotation[1], -rotation[4], -rotation[7]).scale(this.surfaceGravity());
 			pull = down.lerp(pull, CelestialBody.smoothstep(altitude / SURFACE_FIELD_BLEND));
 		}
 		int[] m = this.layout.rotation(region);
@@ -291,7 +298,8 @@ public final class CubeGravity {
 		if (mid <= max - radius) {
 			return max - radius;
 		}
-		if (power(ax) + power(ay) + power(az) <= power(radius)) {
+		double target = power(radius);
+		if (power(ax) + power(ay) + power(az) <= target) {
 			return 0.0;
 		}
 		// The distance to the box falls as the box grows: it is at least the radius at the low end, 0 at the high end.
@@ -299,7 +307,7 @@ public final class CubeGravity {
 		double high = max;
 		for (int i = 0; i < 40; i++) {
 			double half = (low + high) * 0.5;
-			if (boxPower(ax, ay, az, half) > power(radius)) {
+			if (boxPower(ax, ay, az, half) > target) {
 				low = half;
 			} else {
 				high = half;

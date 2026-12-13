@@ -33,14 +33,15 @@ public abstract class AbstractBoatMixin {
 			return;
 		}
 		SeamLayout layout = SeamLayout.of(self);
-		Vec3 pull = layout == null ? null : SeamCrossing.spacePull(layout, self);
+		if (layout == null) return;
+		double gravity = self.getGravity();
+		Vec3 pull = SeamCrossing.spacePull(layout, self);
 		if (pull == null) {
-			pull = ((GravityEntityAccess) self).cubism$edgePull();
+			Vec3 direction = ((GravityEntityAccess) self).cubism$edgePull();
+			double strength = layout.gravity.surfaceGravity();
+			pull = direction == null ? new Vec3(0.0, -strength, 0.0) : direction.scale(strength);
 		}
-		if (pull != null) {
-			double gravity = self.getGravity();
-			self.setDeltaMovement(self.getDeltaMovement().add(pull.x * gravity, (pull.y + 1.0) * gravity, pull.z * gravity));
-		}
+		self.setDeltaMovement(self.getDeltaMovement().add(pull.x * gravity, (pull.y + 1.0) * gravity, pull.z * gravity));
 	}
 
 	/**

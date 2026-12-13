@@ -95,16 +95,22 @@ public abstract class EntityMixin implements GravityEntityAccess, dev.cubism.end
 	@Inject(method = "applyGravity", at = @At("HEAD"), cancellable = true)
 	private void cubism$edgeGravity(CallbackInfo ci) {
 		SeamLayout layout = SeamLayout.of((Entity) (Object) this);
-		Vec3 space = layout == null ? null : SeamCrossing.spacePull(layout, (Entity) (Object) this);
+		if (layout == null) return;
+		double gravity = this.getGravity();
+		if (gravity == 0.0) return;
+		Vec3 space = SeamCrossing.spacePull(layout, (Entity) (Object) this);
 		if (space != null) {
-			this.setDeltaMovement(this.getDeltaMovement().add(space.scale(this.getGravity())));
+			this.setDeltaMovement(this.getDeltaMovement().add(space.scale(gravity)));
 			ci.cancel();
 			return;
 		}
 		Vec3 pull = this.cubism$edgePull();
-		double gravity = this.getGravity();
-		if (pull != null && gravity != 0.0) {
-			this.setDeltaMovement(this.getDeltaMovement().add(pull.scale(gravity)));
+		double scale = layout.gravity.surfaceGravity();
+		if (pull != null) {
+			this.setDeltaMovement(this.getDeltaMovement().add(pull.scale(gravity * scale)));
+			ci.cancel();
+		} else if (scale != 1.0) {
+			this.setDeltaMovement(this.getDeltaMovement().add(0.0, -gravity * scale, 0.0));
 			ci.cancel();
 		}
 	}

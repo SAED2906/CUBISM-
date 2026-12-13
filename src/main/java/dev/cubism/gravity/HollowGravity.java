@@ -224,8 +224,12 @@ public final class HollowGravity extends SavedData {
 			HollowGravity data = level instanceof ServerLevel server ? get(server, id)
 				: CLIENT.computeIfAbsent(id, key -> new HollowGravity());
 			Vec3 local = data.pull(new Body(HollowTerrain.DRIFT.equals(id), source.radius), query);
-			pull = pull.add(source == layout ? local : observer.toLocalDirection(pose.toSpaceDirection(local)));
+			if (local.lengthSqr() != 0.0) {
+				Vec3 contribution = source == layout ? local : observer.toLocalDirection(pose.toSpaceDirection(local));
+				pull = pull == Vec3.ZERO ? contribution : pull.add(contribution);
+			}
 		}
+		if (pull == Vec3.ZERO) return Vec3.ZERO;
 		int[] m = layout.rotation(region);
 		return new Vec3(m[0] * pull.x + m[3] * pull.y + m[6] * pull.z,
 			m[1] * pull.x + m[4] * pull.y + m[7] * pull.z, m[2] * pull.x + m[5] * pull.y + m[8] * pull.z);

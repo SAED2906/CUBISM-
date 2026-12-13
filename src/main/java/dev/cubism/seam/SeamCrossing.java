@@ -602,7 +602,7 @@ public final class SeamCrossing {
 		int region = layout.regionAt(Mth.floor(entity.getX()), Mth.floor(entity.getZ()));
 		int lock = GravityLock.lockFace(layout, entity);
 		if (lock >= 0) {
-			return region == SeamLayout.SPACE ? layout.faceDown(lock) : null;
+			return region == SeamLayout.SPACE ? layout.faceDown(lock).scale(layout.gravity.surfaceGravity()) : null;
 		}
 		Vec3 center = entity.getBoundingBox().getCenter();
 		long ticks = entity.level().getGameTime();
@@ -611,7 +611,7 @@ public final class SeamCrossing {
 			return null;
 		}
 		Vec3 stone = HollowGravity.inStorage(entity.level(), layout, region, center, ticks);
-		return standard.add(stone);
+		return stone == Vec3.ZERO ? standard : standard.add(stone);
 	}
 
 	/** Within Hollow's chamber and crust the field, rather than the block owner, chooses the standing frame. */

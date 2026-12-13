@@ -10,7 +10,6 @@
     "inclination_degrees": 8,
     "rotation_ticks": 25000
   },
-  "gravity": 0.78,
   "gravity_range": 17500,
   "noise_settings": "cubism:lethe",
   "biome_source": {
