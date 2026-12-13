@@ -94,6 +94,7 @@ public final class PlanetCatalog {
 				|| (settings.orbit().radius() > 0.0) == (settings.orbit().earthOrbitScale() > 0.0)) {
 				throw new IllegalArgumentException("Invalid rounding, gravity range, or orbit radius for planet " + id);
 			}
+			PhysicalRings.validate(definition);
 			if (settings.startingWorld()) {
 				if (hasStartingWorld || settings.terrain().isPresent()) {
 					throw new IllegalArgumentException("Choose one noise-generated starting world: " + id);

@@ -67,12 +67,13 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 	}
 
 	/** An annulus in the body's rotating frame. Radii are multiples of the planet radius. */
-	public record Rings(float innerRadius, float outerRadius, float tiltDegrees, int color) {
+	public record Rings(float innerRadius, float outerRadius, float tiltDegrees, int color, boolean physical) {
 		public static final Codec<Rings> CODEC = RecordCodecBuilder.<Rings>create(i -> i.group(
 			Codec.floatRange(1.6F, 5.0F).fieldOf("inner_radius").forGetter(Rings::innerRadius),
 			Codec.floatRange(1.7F, 6.0F).fieldOf("outer_radius").forGetter(Rings::outerRadius),
 			Codec.floatRange(-90.0F, 90.0F).optionalFieldOf("tilt_degrees", 0.0F).forGetter(Rings::tiltDegrees),
-			Codec.intRange(0, 0xFFFFFF).optionalFieldOf("color", 0xDCC9A2).forGetter(Rings::color)
+			Codec.intRange(0, 0xFFFFFF).optionalFieldOf("color", 0xDCC9A2).forGetter(Rings::color),
+			Codec.BOOL.optionalFieldOf("physical", false).forGetter(Rings::physical)
 		).apply(i, Rings::new)).validate(rings -> rings.outerRadius > rings.innerRadius
 			? com.mojang.serialization.DataResult.success(rings)
 			: com.mojang.serialization.DataResult.error(() -> "outer_radius must exceed inner_radius"));

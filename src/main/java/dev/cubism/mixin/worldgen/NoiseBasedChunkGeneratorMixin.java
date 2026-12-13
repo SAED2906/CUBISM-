@@ -430,6 +430,8 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 		int z = chunk.getPos().getMiddleBlockZ();
 		SeamLayout grid = layout.gridAt(x, z);
 		if (grid.emptyChunk(chunk.getPos())) {
+			var ring = grid.physicalRings();
+			if (ring != null && grid.inSpace(x, z)) ring.generate(chunk, grid);
 			cir.setReturnValue(CompletableFuture.completedFuture(chunk));
 			return;
 		}
@@ -480,7 +482,9 @@ public abstract class NoiseBasedChunkGeneratorMixin implements CubeSettings.Hold
 				GridWorldgen binding = GridWorldgen.of(grid);
 				if (binding != null) cubism$carveLunarTubes(chunk, grid, binding.seed());
 			}
-			clearOutsideWedge(chunk, grid);
+			if (!grid.inSpace(chunk.getPos().getMiddleBlockX(), chunk.getPos().getMiddleBlockZ())) {
+				clearOutsideWedge(chunk, grid);
+			}
 			return chunk;
 		});
 	}

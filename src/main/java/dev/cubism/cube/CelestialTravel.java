@@ -40,7 +40,8 @@ public final class CelestialTravel {
 			Vec3 pos = entity.position();
 			Vec3 local = source.cubeOffset(SeamLayout.SPACE, pos.x, pos.y, pos.z);
 			if (source != home) {
-				if (boxLevel(local) >= source.radius + DEPARTURE_ALTITUDE) {
+				var ring = source.physicalRings();
+				if (boxLevel(local) >= source.radius + DEPARTURE_ALTITUDE && (ring == null || !ring.near(local, 96))) {
 					ServerLevel destination = level.getServer().overworld();
 					if (entity.canChangeDimensions(level, destination)) {
 						transfers.add(new Transfer(entity, destination, source, home, local));
@@ -54,7 +55,9 @@ public final class CelestialTravel {
 			for (SeamLayout grid : home.grids()) {
 				Vec3 destination = grid.pose(ticks).toLocal(shared);
 				double distance = destination.lengthSqr();
-				if (distance < nearest && boxLevel(destination) <= grid.radius + ARRIVAL_ALTITUDE) {
+				var ring = grid.physicalRings();
+				boolean nearRing = ring != null && ring.near(destination, 72);
+				if (distance < nearest && (nearRing || boxLevel(destination) <= grid.radius + ARRIVAL_ALTITUDE)) {
 					arrival = grid;
 					nearest = distance;
 				}
