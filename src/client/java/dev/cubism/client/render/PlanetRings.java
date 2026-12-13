@@ -1,6 +1,12 @@
 package dev.cubism.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.HashMap;
+import java.util.Map;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -28,6 +34,7 @@ final class PlanetRings {
 	private static final RenderPipeline PIPELINE = RenderPipelines.register(
 		RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
 			.withLocation(Identifier.fromNamespaceAndPath("cubism", "pipeline/planet_rings"))
+			.withBindGroupLayout(BindGroupLayout.builder().withUniform("RingStyle", UniformType.UNIFORM_BUFFER).build())
 			.withVertexShader(SHADER)
 			.withFragmentShader(SHADER)
 			.withVertexBinding(0, DefaultVertexFormat.POSITION)
@@ -37,10 +44,18 @@ final class PlanetRings {
 			.build()
 	);
 	private static @Nullable GpuBuffer mesh;
+	private static final Map<PlanetDefinition.Rings, GpuBuffer> STYLES = new HashMap<>();
 
 	private PlanetRings() {}
 
-	static void prepare() {
+	static void prepare(PlanetDefinition.Rings rings) {
+		STYLES.computeIfAbsent(rings, style -> {
+			ByteBuffer data = ByteBuffer.allocateDirect(48).order(ByteOrder.nativeOrder());
+			putColor(data, style.innerColor().orElse(style.color()), style.innerColor().isPresent());
+			putColor(data, style.outerColor().orElse(style.color()), style.outerColor().isPresent());
+			data.putFloat(style.opacity()).putFloat(style.fill()).putFloat(0.0F).putFloat(0.0F).flip();
+			return RenderSystem.getDevice().createBuffer(() -> "Ring appearance", GpuBuffer.USAGE_UNIFORM, data);
+		});
 		if (mesh != null && !mesh.isClosed()) {
 			return;
 		}
@@ -65,9 +80,20 @@ final class PlanetRings {
 		}
 	}
 
+	static void closeStyles() {
+		STYLES.values().forEach(GpuBuffer::close);
+		STYLES.clear();
+	}
+
+	private static void putColor(ByteBuffer data, int color, boolean specified) {
+		data.putFloat(ARGB.redFloat(color)).putFloat(ARGB.greenFloat(color)).putFloat(ARGB.blueFloat(color))
+			.putFloat(specified ? 1.0F : 0.0F);
+	}
+
 	static void draw(RenderPass pass, Matrix4f frame, Vector3f sun, SeamLayout layout, PlanetDefinition.Rings rings, boolean foreground) {
 		GpuBuffer vertices = mesh;
-		if (vertices == null || vertices.isClosed()) {
+		var style = STYLES.get(rings);
+		if (style == null || vertices == null || vertices.isClosed()) {
 			return;
 		}
 		var ringFrame = new Matrix4f(frame).m03(rings.innerRadius() * layout.radius).m13(rings.outerRadius() * layout.radius)
@@ -79,6 +105,7 @@ final class PlanetRings {
 		pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
 		RenderSystem.bindDefaultUniforms(pass);
 		pass.setUniform("DynamicTransforms", transforms);
+		pass.setUniform("RingStyle", style);
 		pass.setVertexBuffer(0, vertices.slice());
 		pass.draw(VERTICES, 1, 0, 0);
 		pass.popDebugGroup();

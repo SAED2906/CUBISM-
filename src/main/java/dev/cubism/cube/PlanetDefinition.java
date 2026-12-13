@@ -67,13 +67,18 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 	}
 
 	/** An annulus in the body's rotating frame. Radii are multiples of the planet radius. */
-	public record Rings(float innerRadius, float outerRadius, float tiltDegrees, int color, boolean physical) {
+	public record Rings(float innerRadius, float outerRadius, float tiltDegrees, int color, boolean physical,
+		Optional<Integer> innerColor, Optional<Integer> outerColor, float opacity, float fill) {
 		public static final Codec<Rings> CODEC = RecordCodecBuilder.<Rings>create(i -> i.group(
 			Codec.floatRange(1.6F, 5.0F).fieldOf("inner_radius").forGetter(Rings::innerRadius),
 			Codec.floatRange(1.7F, 6.0F).fieldOf("outer_radius").forGetter(Rings::outerRadius),
 			Codec.floatRange(-90.0F, 90.0F).optionalFieldOf("tilt_degrees", 0.0F).forGetter(Rings::tiltDegrees),
 			Codec.intRange(0, 0xFFFFFF).optionalFieldOf("color", 0xDCC9A2).forGetter(Rings::color),
-			Codec.BOOL.optionalFieldOf("physical", false).forGetter(Rings::physical)
+			Codec.BOOL.optionalFieldOf("physical", false).forGetter(Rings::physical),
+			Codec.intRange(0, 0xFFFFFF).optionalFieldOf("inner_color").forGetter(Rings::innerColor),
+			Codec.intRange(0, 0xFFFFFF).optionalFieldOf("outer_color").forGetter(Rings::outerColor),
+			Codec.floatRange(0.0F, 1.0F).optionalFieldOf("opacity", 1.0F).forGetter(Rings::opacity),
+			Codec.floatRange(0.0F, 1.0F).optionalFieldOf("fill", 0.0F).forGetter(Rings::fill)
 		).apply(i, Rings::new)).validate(rings -> rings.outerRadius > rings.innerRadius
 			? com.mojang.serialization.DataResult.success(rings)
 			: com.mojang.serialization.DataResult.error(() -> "outer_radius must exceed inner_radius"));

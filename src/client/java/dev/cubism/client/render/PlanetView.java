@@ -213,6 +213,7 @@ public final class PlanetView {
 	}
 
 	public static void close() {
+		PlanetRings.closeStyles();
 		if (upload != null) {
 			try {
 				upload.cancel();

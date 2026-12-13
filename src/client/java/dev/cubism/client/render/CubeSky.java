@@ -655,8 +655,9 @@ public final class CubeSky {
 	}
 
 	private static void prepareBodyMesh(SeamLayout layout) {
-		if (rings(layout) != null) {
-			PlanetRings.prepare();
+		var rings = rings(layout);
+		if (rings != null) {
+			PlanetRings.prepare(rings);
 		}
 		if (layout == cameraGrid) {
 			Vec3 local = cameraPose.toLocal(spaceCamera);

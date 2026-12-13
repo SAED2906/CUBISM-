@@ -20,7 +20,7 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 ## Versioning
 
 The Fabric filename ends in `<Celestial Cubism version>-<required Cubism version>`. For example,
-`celestial-cubism-0.5.11-0.5.0.jar` requires Cubism 0.5.0.
+`celestial-cubism-0.5.12-0.5.0.jar` requires Cubism 0.5.0.
 
 ## Install Celestial Cubism
 
@@ -126,7 +126,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.5.0.jar"
 ```
 
-Copy `build/libs/celestial-cubism-0.5.11-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/celestial-cubism-0.5.12-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
 
 Surface gravity scales with body radius, from 0.25× to 2× normal Minecraft gravity.
 A standard Earth with a radius of 192 blocks has 1× gravity. The Moon always has half the current
@@ -163,7 +163,8 @@ its name, seed, gravity, orbital period, atmosphere or rings. **Apply to world**
 world-local data pack, saves the current Cubism settings and returns to world creation. Use **Add planet** to create an overworld-style body or **Add moon** to create an airless body orbiting the selected planet.
 The Orbit tab accepts a parent ID and either a radius in blocks or a multiple of Earth's orbit. **Orbit shape**
 sets the starting angle, inclination, eccentricity and body rotation. **Color…** opens a hue wheel and brightness slider
-for atmospheres and rings. On the Rings tab, **Mineable rocks** generates a thin, tilted ring of rock clusters in
+for atmospheres and rings. **Ring appearance** sets inner and outer colors around the main ring color,
+plus opacity and the amount that gaps are filled. On the Rings tab, **Mineable rocks** generates a thin, tilted ring of rock clusters in
 normal chunks. The ring must fit the body's space storage. For example, start with a radius-64 body and set ring
 radii to 2 and 3.2 and tilt to 8 degrees. Set the ring before world creation so all ring chunks generate consistently.
 **System map** animates the current draft orbits and lets you inspect a planet or moon before applying the pack.
