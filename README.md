@@ -145,8 +145,9 @@ This mod was heavily assisted by AI code. I extensively test every new feature b
 
 When creating a Cubism world, open **Customize → Planet Workshop**. Choose a built-in planet and edit
 its name, seed, gravity, orbital period, atmosphere or rings. **Apply to world** adds the changes as a
-world-local data pack, saves the current Cubism settings and returns to world creation. The Workshop edits the
-shipped custom planets and keeps their storage slots and terrain types fixed.
+world-local data pack, saves the current Cubism settings and returns to world creation. Use **Add planet** to create an overworld-style body or **Add moon** to create an airless body orbiting the selected planet.
+The Orbit tab accepts a parent ID and either a radius in blocks or a multiple of Earth's orbit.
+New bodies have editable sizes and reuse the atmosphere and ring controls. Shipped bodies retain their terrain types and sizes.
 
 ## Custom planets
 
