@@ -113,6 +113,11 @@ Run `./gradlew compileJava processResources` with a Java 21 JDK to check the por
 `processResources` checks the combined resource set and expands the NeoForge metadata.
 `compileJava` currently fails on Minecraft API differences.
 
+Surface gravity scales with body radius, from 0.25× to 2× normal Minecraft gravity.
+A standard Earth with a radius of 192 blocks has 1× gravity. The Moon always has half the current
+Earth's surface gravity. Custom planet definitions can still set an explicit `gravity` value.
+Hollow and Drift keep their gravity-stone fields.
+
 ## Star gates
 
 Build an upright 4-block-wide, 5-block-tall rectangle of titanium blocks, with a clear 2-by-3 opening.

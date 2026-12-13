@@ -53,6 +53,7 @@ public abstract class LivingEntityMixin extends Entity {
 	}
 
 	@Unique private double cubism$coastingWeight;
+	@Unique private double cubism$surfaceGravity = 1.0;
 	@Unique private boolean cubism$travelsInAir;
 
 	@Inject(method = "travel", at = @At("HEAD"))
@@ -66,6 +67,23 @@ public abstract class LivingEntityMixin extends Entity {
 	private void cubism$sampleAirDrag(Vec3 input, CallbackInfo ci) {
 		this.cubism$travelsInAir = true;
 		this.cubism$coastingWeight = CelestialTravel.coastingWeight(this);
+	}
+
+	@Unique private double cubism$baseGravity;
+	@Unique private double cubism$vanillaDownGravity;
+
+	@WrapOperation(method = "travel", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/entity/LivingEntity;getGravity()D"))
+	private double cubism$sizeGravity(LivingEntity entity, Operation<Double> original) {
+		SeamLayout layout = SeamLayout.of(entity);
+		this.cubism$surfaceGravity = layout == null ? 1.0 : layout.gravity.surfaceGravity();
+		double base = original.call(entity);
+		double scaled = base * this.cubism$surfaceGravity;
+		boolean slowFall = entity.getDeltaMovement().y <= 0.0 && entity.hasEffect(MobEffects.SLOW_FALLING);
+		// Use the same cap as travel when replacing its vertical pull at the end of the tick.
+		this.cubism$baseGravity = slowFall ? Math.min(base, 0.01) : base;
+		this.cubism$vanillaDownGravity = slowFall ? Math.min(scaled, 0.01) : scaled;
+		return scaled;
 	}
 
 	@ModifyConstant(method = "travel", constant = {@Constant(floatValue = 0.91F), @Constant(floatValue = 0.98F)})
@@ -130,10 +148,10 @@ public abstract class LivingEntityMixin extends Entity {
 		Vec3 space = SeamCrossing.spacePull(layout, this);
 		if (space != null) {
 			if (!this.isNoGravity() && !((LivingEntity) (Object) this).hasEffect(MobEffects.LEVITATION) && !((Object) this instanceof Player player && player.getAbilities().flying)) {
-				double gravity = this.getGravity();
+				double gravity = this.cubism$baseGravity;
 				double xzDrag = this.cubism$airDrag(0.91F);
 				double yDrag = this.cubism$airDrag(0.98F);
-				Vec3 acceleration = new Vec3(gravity * space.x * xzDrag, gravity * (space.y + 1.0) * yDrag,
+				Vec3 acceleration = new Vec3(gravity * space.x * xzDrag, (gravity * space.y + this.cubism$vanillaDownGravity) * yDrag,
 					gravity * space.z * xzDrag);
 				this.setDeltaMovement(this.getDeltaMovement().add(acceleration));
 			}
@@ -165,7 +183,7 @@ public abstract class LivingEntityMixin extends Entity {
 		if (direction == null || !this.level().noCollision(this, this.getBoundingBox().expandTowards(direction.scale(EDGE_GRAVITY_GROUND_GAP)))) {
 			return;
 		}
-		double gravity = this.getGravity();
+		double gravity = this.cubism$vanillaDownGravity;
 		this.setDeltaMovement(this.getDeltaMovement().add(gravity * direction.x * 0.91, gravity * (direction.y + 1.0) * 0.98, gravity * direction.z * 0.91));
 	}
 }

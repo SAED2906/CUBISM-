@@ -18,7 +18,8 @@ public record SolarSystem(CelestialBody home, List<CelestialBody> companions) {
 			? definitions.stream().map(definition -> definition.body(layout)).toList() : List.of();
 		double separation = companions.stream().mapToDouble(body -> body.center().length()).max().orElse(3.5 * top + 640.0);
 		int largestCompanion = companions.stream().mapToInt(CelestialBody::radius).max().orElse(96);
-		CelestialBody home = new CelestialBody("home", Vec3.ZERO, layout.radius, 1.0,
+		CelestialBody home = new CelestialBody("home", Vec3.ZERO, layout.radius,
+			layout.hasSpace() && CelestialWorlds.EXTENSION != null ? CelestialBody.gravityForRadius(layout.radius) : 1.0,
 			transitionEnd, separation, separation + 6.0 * largestCompanion);
 		return new SolarSystem(home, companions);
 	}

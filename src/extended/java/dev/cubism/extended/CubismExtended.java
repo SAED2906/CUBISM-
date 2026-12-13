@@ -22,7 +22,7 @@ public final class CubismExtended implements CelestialExtension {
 	private static final int EARTH_YEAR = 2_400_000;
 	private static final CelestialWorlds.Definition MOON = new CelestialWorlds.Definition(
 		"moon", 96, 8, 1_048_576, "lunar_highlands", false, new Vec3(1.0, 0.75, 0.5), 1.0, 48_000);
-	private static final SolarPrimary SUN = new SolarPrimary(384, 2048.0, 96.0, 2.0);
+	private static final SolarPrimary SUN = new SolarPrimary(384, 2048.0, 96.0, dev.cubism.cube.CelestialBody.gravityForRadius(384));
 
 	public static void register(IEventBus bus) {
 		PlanetMaterials.register(bus);

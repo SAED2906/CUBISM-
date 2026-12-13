@@ -10,7 +10,6 @@
     "inclination_degrees": 5,
     "rotation_ticks": 25000
   },
-  "gravity": 0.52,
   "gravity_range": 12500,
   "noise_settings": "cubism:cinder",
   "biome_source": {

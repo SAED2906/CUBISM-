@@ -73,7 +73,7 @@ public final class CelestialWorlds {
 		public CelestialBody body(SeamLayout home) {
 			if (this.custom != null) {
 				double range = this.custom.gravityRange();
-				return new CelestialBody(this.name, Vec3.ZERO, this.radius, this.custom.gravity(), this.radius + 48.0,
+				return new CelestialBody(this.name, Vec3.ZERO, this.radius, this.custom.gravity().orElseGet(() -> CelestialBody.gravityForRadius(this.radius)), this.radius + 48.0,
 					range * 0.75, range);
 			}
 			double top = home.stratosphereTop();
@@ -81,7 +81,9 @@ public final class CelestialWorlds {
 			double range = separation - Math.sqrt(3.0) * (top + SolarSystem.RADIAL_TRANSITION_SPAN);
 			Vec3 point = this.direction.normalize().scale(separation);
 			Vec3 center = new Vec3(Math.round(point.x), Math.round(point.y), Math.round(point.z));
-			return new CelestialBody(this.name, center, this.radius, 1.0, this.radius, range * 0.65, range);
+			return new CelestialBody(this.name, center, this.radius,
+				this.name.equals("moon") ? 0.5 * CelestialBody.gravityForRadius(home.radius) : CelestialBody.gravityForRadius(this.radius),
+				this.radius, range * 0.65, range);
 		}
 	}
 

@@ -10,6 +10,11 @@ public record CelestialBody(
 	String id, Vec3 center, int radius, double gravity,
 	double referenceDistance, double fadeStart, double fadeEnd
 ) {
+	/** The default surface pull, normalized to a 192-block Earth. */
+	public static double gravityForRadius(int radius) {
+		return Math.clamp(radius / 192.0, 0.25, 2.0);
+	}
+
 	CelestialBody at(Vec3 position) {
 		return new CelestialBody(this.id, position, this.radius, this.gravity,
 			this.referenceDistance, this.fadeStart, this.fadeEnd);
@@ -17,9 +22,14 @@ public record CelestialBody(
 
 	/** An inverse-square field with a bounded core and a smooth finite range. */
 	public Vec3 radialPull(Vec3 position) {
-		Vec3 offset = this.center.subtract(position);
-		double distanceSquared = offset.lengthSqr();
-		if (distanceSquared == 0.0 || distanceSquared >= this.fadeEnd * this.fadeEnd) {
+		double x = this.center.x - position.x;
+		double y = this.center.y - position.y;
+		double z = this.center.z - position.z;
+		return this.radialPullOffset(x, y, z, x * x + y * y + z * z);
+	}
+
+	Vec3 radialPullOffset(double x, double y, double z, double distanceSquared) {
+		if (this.gravity == 0.0 || distanceSquared == 0.0 || distanceSquared >= this.fadeEnd * this.fadeEnd) {
 			return Vec3.ZERO;
 		}
 		double distance = Math.sqrt(distanceSquared);
@@ -27,7 +37,8 @@ public record CelestialBody(
 		// Inside the reference sphere the pull drops linearly to zero, so the center has no singularity.
 		double strength = ratio < 1.0 ? ratio : 1.0 / (ratio * ratio);
 		double fade = smoothstep((distance - this.fadeStart) / (this.fadeEnd - this.fadeStart));
-		return offset.scale(this.gravity * strength * (1.0 - fade) / distance);
+		double scale = this.gravity * strength * (1.0 - fade) / distance;
+		return new Vec3(x * scale, y * scale, z * scale);
 	}
 
 	static double smoothstep(double value) {

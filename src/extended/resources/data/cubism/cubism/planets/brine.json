@@ -10,7 +10,6 @@
     "inclination_degrees": 5,
     "rotation_ticks": 28000
   },
-  "gravity": 0.61,
   "gravity_range": 15500,
   "noise_settings": "minecraft:overworld",
   "biome_source": {
