@@ -3,6 +3,7 @@ package dev.cubism.cube;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.cubism.worldgen.PlanetClimate;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.ExtraCodecs;
 
@@ -11,7 +12,7 @@ import java.util.Optional;
 /** Data-pack settings. The resource location of the file supplies the planet's stable ID. */
 public record PlanetDefinition(int slot, int radius, int rounding, double polarScale, Orbit orbit, Optional<Double> gravity, double gravityRange,
 	ResourceLocation noiseSettings, JsonElement biomeSource, Optional<Atmosphere> atmosphere, Optional<PlanetTerrain> terrain, Optional<Rings> rings,
-	Optional<String> displayName, Optional<Long> seed) {
+	Optional<String> displayName, Optional<Long> seed, Optional<PlanetClimate> climate, boolean startingWorld) {
 	public static final int MAX_PLANETS = 33;
 	private static final Codec<String> NAME_CODEC = Codec.STRING.validate(name -> !name.isBlank() && name.length() <= 48
 		? com.mojang.serialization.DataResult.success(name)
@@ -31,7 +32,9 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 		PlanetTerrain.CODEC.optionalFieldOf("terrain").forGetter(PlanetDefinition::terrain),
 		Rings.CODEC.optionalFieldOf("rings").forGetter(PlanetDefinition::rings),
 		NAME_CODEC.optionalFieldOf("display_name").forGetter(PlanetDefinition::displayName),
-		Codec.LONG.optionalFieldOf("seed").forGetter(PlanetDefinition::seed)
+		Codec.LONG.optionalFieldOf("seed").forGetter(PlanetDefinition::seed),
+		PlanetClimate.CODEC.optionalFieldOf("climate").forGetter(PlanetDefinition::climate),
+		Codec.BOOL.optionalFieldOf("starting_world", false).forGetter(PlanetDefinition::startingWorld)
 	).apply(i, PlanetDefinition::new));
 
 	PlanetDefinition withOrbitScale(double scale) {
@@ -40,7 +43,7 @@ public record PlanetDefinition(int slot, int radius, int rounding, double polarS
 		// Server overrides must also fit the codec used to send planet definitions to clients.
 		Orbit.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, adjusted).getOrThrow();
 		return new PlanetDefinition(this.slot, this.radius, this.rounding, this.polarScale, adjusted,
-			this.gravity, this.gravityRange, this.noiseSettings, this.biomeSource, this.atmosphere, this.terrain, this.rings, this.displayName, this.seed);
+			this.gravity, this.gravityRange, this.noiseSettings, this.biomeSource, this.atmosphere, this.terrain, this.rings, this.displayName, this.seed, this.climate, this.startingWorld);
 	}
 
 	public int storageX() {

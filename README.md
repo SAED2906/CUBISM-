@@ -148,6 +148,12 @@ its name, seed, gravity, orbital period, atmosphere or rings. **Apply to world**
 world-local data pack, saves the current Cubism settings and returns to world creation. Use **Add planet** to create an overworld-style body or **Add moon** to create an airless body orbiting the selected planet.
 The Orbit tab accepts a parent ID and either a radius in blocks or a multiple of Earth's orbit.
 New bodies have editable sizes and reuse the atmosphere and ring controls. Shipped bodies retain their terrain types and sizes.
+The Terrain tab sets temperature, humidity and land coverage from −100 to 100. Polar climate cools opposite corners,
+and a comma-separated surface biome palette applies to all six faces while retaining water and cave zones.
+**3D terrain** previews the surface biomes for the current settings and seed on a rotating cube.
+Use **Use mixed terrain** on a Workshop moon to switch from its rocky terrain profile to configurable overworld terrain.
+**Start on this body** sets the starting and shared respawn location on a noise-generated body. If the spawn search
+finds only ocean, a wooden platform provides a dry start. Choose **Restore Earth spawn** to use Earth's spawn again.
 
 ## Custom planets
 

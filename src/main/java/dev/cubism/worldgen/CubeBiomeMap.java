@@ -67,9 +67,14 @@ public final class CubeBiomeMap {
 		public Sampler(
 			HolderGetter<NormalNoise.NoiseParameters> noises, NoiseGeneratorSettings settings, MultiNoiseBiomeSource biomes, CubeSettings cube, long seed
 		) {
+			this(noises, settings, biomes, cube, seed, SeamLayout.of(cube));
+		}
+
+		public Sampler(HolderGetter<NormalNoise.NoiseParameters> noises, NoiseGeneratorSettings settings, MultiNoiseBiomeSource biomes,
+			CubeSettings cube, long seed, SeamLayout layout) {
 			this.biomes = biomes;
 			this.seed = seed;
-			this.layout = SeamLayout.of(cube);
+			this.layout = layout;
 			this.rules = CubeClimate.of(cube, ((CubeClimate.Source) biomes).cubism$parameters(), this.layout);
 			this.randomState = RandomState.create(settings, noises, seed);
 			this.climate = CubeDensityFunctions.sampler(this.randomState.sampler(), this.layout, false,

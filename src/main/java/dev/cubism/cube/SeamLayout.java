@@ -153,6 +153,9 @@ public final class SeamLayout {
 		this.nether = nether;
 		this.edgeRounding = Math.clamp(edgeRounding, CubePlanetMath.MIN_EDGE_ROUNDING, CubePlanetMath.MAX_EDGE_ROUNDING);
 		this.celestialWorld = celestialWorld;
+		if (celestialWorld != null && celestialWorld.custom() != null) {
+			this.land = celestialWorld.custom().climate().map(dev.cubism.worldgen.PlanetClimate::land).orElse(0);
+		}
 		this.radius = radius;
 		this.overworldRadius = radius;
 		this.surfaceY = surfaceY;

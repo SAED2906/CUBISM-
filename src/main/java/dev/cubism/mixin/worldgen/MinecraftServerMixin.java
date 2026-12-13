@@ -5,6 +5,10 @@ import dev.cubism.worldgen.CubePregen;
 import dev.cubism.worldgen.CubeSettings;
 import dev.cubism.worldgen.PlanetMap;
 import dev.cubism.cube.SeamLayout;
+import dev.cubism.cube.PlanetStartingPoint;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.worldgen.features.MiscOverworldFeatures;
+import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.progress.ChunkProgressListener;
@@ -74,6 +78,19 @@ public abstract class MinecraftServerMixin {
 		if (layout != null && CubePregen.supports(settings)) {
 			CubePregen.track(this.overworld(), layout, settings).pregenTotal = CubePregen.count(settings);
 		}
+	}
+
+	@Inject(method = "setInitialSpawn", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/biome/Climate$Sampler;findSpawnPosition()Lnet/minecraft/core/BlockPos;"), cancellable = true)
+	private static void cubism$startingWorld(ServerLevel level, ServerLevelData data, boolean bonusChest, boolean debug, CallbackInfo ci) {
+		var spawn = PlanetStartingPoint.choose(level);
+		if (spawn == null) return;
+		data.setSpawn(spawn, 0.0F);
+		if (bonusChest) {
+			level.registryAccess().lookupOrThrow(Registries.CONFIGURED_FEATURE).get(MiscOverworldFeatures.BONUS_CHEST)
+				.ifPresent(chest -> chest.value().place(level, level.getChunkSource().getGenerator(), level.getRandom(), spawn));
+		}
+		ci.cancel();
 	}
 
 	@Inject(method = "createLevels", at = @At("TAIL"))

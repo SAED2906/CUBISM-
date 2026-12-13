@@ -79,6 +79,7 @@ public final class PlanetCatalog {
 		var byId = new HashMap<ResourceLocation, CelestialWorlds.Definition>();
 		all.forEach(definition -> byId.put(definition.id(), definition));
 		var slots = new HashSet<Integer>();
+		boolean hasStartingWorld = false;
 		for (var definition : custom) {
 			ResourceLocation id = definition.id();
 			var settings = java.util.Objects.requireNonNull(definition.custom());
@@ -92,6 +93,12 @@ public final class PlanetCatalog {
 			if (settings.rounding() >= settings.radius() || settings.gravityRange() <= settings.radius() + 288
 				|| (settings.orbit().radius() > 0.0) == (settings.orbit().earthOrbitScale() > 0.0)) {
 				throw new IllegalArgumentException("Invalid rounding, gravity range, or orbit radius for planet " + id);
+			}
+			if (settings.startingWorld()) {
+				if (hasStartingWorld || settings.terrain().isPresent()) {
+					throw new IllegalArgumentException("Choose one noise-generated starting world: " + id);
+				}
+				hasStartingWorld = true;
 			}
 			settings.terrain().ifPresent(terrain -> {
 				for (var crater : terrain.craters()) {

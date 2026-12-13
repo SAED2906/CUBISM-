@@ -17,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.portal.DimensionTransition;
@@ -142,7 +143,7 @@ public final class PlanetTeleport {
 		return 1;
 	}
 
-	static @Nullable Vec3 findLanding(ServerLevel level, SeamLayout grid, ServerPlayer player) {
+	static @Nullable Vec3 findLanding(ServerLevel level, SeamLayout grid, @Nullable ServerPlayer player) {
 		for (int dx : LANDING_OFFSETS) {
 			for (int dz : LANDING_OFFSETS) {
 				Vec3 landing = landingAt(level, grid, player, dx, dz);
@@ -168,7 +169,7 @@ public final class PlanetTeleport {
 		return null;
 	}
 
-	private static @Nullable Vec3 landingAt(ServerLevel level, SeamLayout grid, ServerPlayer player, int dx, int dz) {
+	private static @Nullable Vec3 landingAt(ServerLevel level, SeamLayout grid, @Nullable ServerPlayer player, int dx, int dz) {
 		int x = grid.offsetX(0) + dx;
 		// Explicitly load the chunk before querying the heightmap.
 		level.getChunkAt(new BlockPos(x, grid.surfaceY, dz));
@@ -179,10 +180,11 @@ public final class PlanetTeleport {
 		BlockPos feet = new BlockPos(x, y, dz);
 		BlockPos floor = feet.below();
 		BlockState support = level.getBlockState(floor);
+		var dimensions = player == null ? EntityType.PLAYER.getDimensions() : player.getDimensions(Pose.STANDING);
 		Vec3 centre = Vec3.atBottomCenterOf(feet);
 		if (support.getFluidState().isEmpty() && support.isFaceSturdy(level, floor, Direction.UP)
 			&& level.getFluidState(feet).isEmpty() && level.getFluidState(feet.above()).isEmpty()
-			&& level.noCollision(player, player.getDimensions(Pose.STANDING).makeBoundingBox(centre))) {
+			&& level.noCollision(player, dimensions.makeBoundingBox(centre))) {
 			return centre;
 		}
 		return null;

@@ -37,7 +37,15 @@ public record GridWorldgen(NoiseBasedChunkGenerator generator, RandomState rando
 			var generator = new NoiseBasedChunkGenerator(biomes, noise);
 			var state = RandomState.create(noise.value(), registries.lookupOrThrow(Registries.NOISE), seed);
 			((CubeSettings.Holder) (Object) generator).cubism$setLayout(grid);
-			((SeamRandomState) (Object) state).cubism$enableSeams(grid);
+			var climate = definition.custom() == null ? null : definition.custom().climate().orElse(null);
+			if (climate == null) {
+				((SeamRandomState) (Object) state).cubism$enableSeams(grid);
+			} else {
+				if (grid.planetTerrain() != null || !(biomes instanceof CubeClimate.Source source)) {
+					throw new IllegalArgumentException("Climate requires multi-noise terrain on " + definition.id());
+				}
+				SeamRandomState.setUp(state, climate.settings(source), grid, noise.value(), biomes);
+			}
 			GENERATORS.put(grid, new GridWorldgen(generator, state, seed));
 		}
 	}
