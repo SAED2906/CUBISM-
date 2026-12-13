@@ -49,10 +49,15 @@ public final class PlanetEditorScreen extends Screen {
 		List.of(new Field("Temperature", "climate", "temperature", Kind.INTEGER),
 			new Field("Humidity", "climate", "humidity", Kind.INTEGER),
 			new Field("Land / ocean", "climate", "land", Kind.INTEGER),
-			new Field("Surface biomes", "climate", "biomes", Kind.BIOMES))
+			new Field("Surface biomes", "climate", "biomes", Kind.BIOMES)),
+		List.of(new Field("Starting angle (°)", "orbit", "phase_degrees", Kind.DECIMAL),
+			new Field("Inclination (°)", "orbit", "inclination_degrees", Kind.DECIMAL),
+			new Field("Eccentricity", "orbit", "eccentricity", Kind.DECIMAL),
+			new Field("Rotation (ticks)", "orbit", "rotation_ticks", Kind.INTEGER))
 	);
 	private static final List<String> TABS = List.of("Body", "Orbit", "Atmosphere", "Rings", "Terrain");
 	private static final int TERRAIN_PAGE = 4;
+	private static final int ORBIT_SHAPE_PAGE = 5;
 
 	public interface Host {
 		Path cubism$editorPack() throws IOException;
@@ -125,7 +130,7 @@ public final class PlanetEditorScreen extends Screen {
 		button("›", left + 274, top, 24, () -> switchTo((body + 1) % bodies.size(), page));
 		for (int i = 0; i < TABS.size(); i++) {
 			int next = i;
-			button(TABS.get(i), left + i * 60, top + 25, 58, () -> switchTo(body, next)).active = i != page;
+			button(TABS.get(i), left + i * 60, top + 25, 58, () -> switchTo(body, next)).active = i != (page == ORBIT_SHAPE_PAGE ? 1 : page);
 		}
 		JsonObject planet = selected();
 		button("Add planet", left, top + 48, 73, () -> addBody(false));
@@ -136,7 +141,9 @@ public final class PlanetEditorScreen extends Screen {
 		int row = 0;
 		for (Field field : PAGES.get(page)) {
 			JsonObject section = field.section().isEmpty() ? planet : planet.getAsJsonObject(field.section());
-			var box = new EditBox(font, left + 133, top + 71 + row++ * 22, 164, 20, Component.literal(field.label()));
+			boolean hasPicker = field.kind() == Kind.COLOR && section != null;
+			int y = top + 71 + row++ * 22;
+			var box = new EditBox(font, left + 133, y, hasPicker ? 105 : 164, 20, Component.literal(field.label()));
 			box.setMaxLength(field.kind() == Kind.BIOMES ? 2048 : 48);
 			if (section != null && section.has(field.key())) {
 				var value = section.get(field.key());
@@ -150,11 +157,19 @@ public final class PlanetEditorScreen extends Screen {
 			box.setEditable((page != TERRAIN_PAGE || editableTerrain)
 				&& (!field.key().equals("radius") || !field.section().isEmpty() || !BUILT_IN.contains(bodies.get(body))));
 			boxes.put(field, addRenderableWidget(box));
+			if (hasPicker) {
+				button("Color…", left + 243, y, 54, () -> pickColor(field));
+			}
 		}
 		if (page == 2 || page == 3) {
 			String section = page == 2 ? "atmosphere" : "rings";
 			button(planet.has(section) ? "Remove " + TABS.get(page) : "Add " + TABS.get(page),
 				left + 93, top + 178, 112, () -> toggle(section));
+		}
+		if (page == 1 || page == ORBIT_SHAPE_PAGE) {
+			boolean shape = page == ORBIT_SHAPE_PAGE;
+			button(shape ? "Distance and period" : "Orbit shape", left + 93, top + 178, 112,
+				() -> switchTo(body, shape ? 1 : ORBIT_SHAPE_PAGE));
 		}
 		if (page == 0 && !planet.has("terrain")) {
 			boolean starting = isStartingWorld(planet);
@@ -251,6 +266,18 @@ public final class PlanetEditorScreen extends Screen {
 			definitions.add(CelestialWorlds.Definition.custom(Identifier.fromNamespaceAndPath("cubism", id), definition));
 		}
 		PlanetCatalog.validate(definitions);
+	}
+
+	private void pickColor(Field field) {
+		if (!capture()) return;
+		var section = selected().getAsJsonObject(field.section());
+		int original = section.has(field.key()) ? section.get(field.key()).getAsInt()
+			: field.section().equals("rings") ? 0xDCC9A2 : 0xFFFFFF;
+		minecraft.gui.setScreen(new PlanetColorPickerScreen(this, field.label(), original, color -> {
+			var planet = selected().deepCopy();
+			planet.getAsJsonObject(field.section()).addProperty(field.key(), color);
+			edits.put(bodies.get(body), planet);
+		}));
 	}
 
 	private void previewTerrain() {
@@ -364,7 +391,11 @@ public final class PlanetEditorScreen extends Screen {
 						if (!Double.isFinite(value)) throw new IllegalArgumentException("Enter a finite number.");
 						section.addProperty(field.key(), value);
 					}
-					case COLOR -> section.addProperty(field.key(), Integer.parseInt(text.replaceFirst("^#", ""), 16));
+					case COLOR -> {
+						String hex = text.startsWith("#") ? text.substring(1) : text;
+						if (!hex.matches("[0-9a-fA-F]{6}")) throw new IllegalArgumentException("Enter a six-digit hex color.");
+						section.addProperty(field.key(), Integer.parseInt(hex, 16));
+					}
 					case BOOLEAN -> {
 						if (!text.equalsIgnoreCase("true") && !text.equalsIgnoreCase("false"))
 							throw new IllegalArgumentException("Clouds must be true or false.");
