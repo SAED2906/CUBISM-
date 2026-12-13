@@ -20,7 +20,7 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 ## Versioning
 
 The Fabric filename ends in `<Celestial Cubism version>-<required Cubism version>`. For example,
-`celestial-cubism-0.5.6-0.5.0.jar` requires Cubism 0.5.0.
+`celestial-cubism-0.5.7-0.5.0.jar` requires Cubism 0.5.0.
 
 ## Install Celestial Cubism
 
@@ -126,7 +126,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.5.0.jar"
 ```
 
-Copy `build/libs/celestial-cubism-0.5.6-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/celestial-cubism-0.5.7-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
 
 Surface gravity scales with body radius, from 0.25× to 2× normal Minecraft gravity.
 A standard Earth with a radius of 192 blocks has 1× gravity. The Moon always has half the current
@@ -155,6 +155,13 @@ MIT. See [LICENSE](LICENSE).
 ## AI
 
 This mod was heavily assisted by AI code. I extensively test every new feature by hand, and always respond to issues and feedback myself. All of the assets, currently just a few textures, were and will in the future always be human-made.
+
+## Planet Workshop
+
+When creating a Cubism world, open **Customize → Planet Workshop**. Choose a built-in planet and edit
+its name, seed, gravity, orbital period, atmosphere or rings. **Apply to world** adds the changes as a
+world-local data pack, saves the current Cubism settings and returns to world creation. The Workshop edits the
+shipped custom planets and keeps their storage slots and terrain types fixed.
 
 ## Custom planets
 
