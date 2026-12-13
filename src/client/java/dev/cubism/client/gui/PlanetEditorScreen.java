@@ -166,6 +166,18 @@ public final class PlanetEditorScreen extends Screen {
 			button(planet.has(section) ? "Remove " + TABS.get(page) : "Add " + TABS.get(page),
 				left + 93, top + 178, 112, () -> toggle(section));
 		}
+		button("System map", left, top + 201, 89, this::openSystemMap);
+		if (page == 3 && planet.has("rings")) {
+			var ring = planet.getAsJsonObject("rings");
+			boolean physical = ring.has("physical") && ring.get("physical").getAsBoolean();
+			button(physical ? "Mineable rocks: on" : "Mineable rocks: off", left + 93, top + 201, 112, () -> {
+				if (!capture()) return;
+				var edited = selected().deepCopy();
+				edited.getAsJsonObject("rings").addProperty("physical", !physical);
+				edits.put(bodies.get(body), edited);
+				rebuildWidgets();
+			});
+		}
 		if (page == 1 || page == ORBIT_SHAPE_PAGE) {
 			boolean shape = page == ORBIT_SHAPE_PAGE;
 			button(shape ? "Distance and period" : "Orbit shape", left + 93, top + 178, 112,
@@ -258,14 +270,28 @@ public final class PlanetEditorScreen extends Screen {
 		rebuildWidgets();
 	}
 
-	private void validateSystem() {
+	private List<CelestialWorlds.Definition> validateSystem() {
 		var definitions = new ArrayList<CelestialWorlds.Definition>();
 		for (String id : bodies) {
 			var planet = edits.getOrDefault(id, originals.get(id));
 			var definition = PlanetDefinition.CODEC.parse(JsonOps.INSTANCE, planet).getOrThrow();
 			definitions.add(CelestialWorlds.Definition.custom(Identifier.fromNamespaceAndPath("cubism", id), definition));
 		}
-		PlanetCatalog.validate(definitions);
+		return PlanetCatalog.validate(definitions);
+	}
+
+	private void openSystemMap() {
+		if (!capture()) return;
+		try {
+			var layout = dev.cubism.cube.SeamLayout.of(earthSettings, validateSystem());
+			var current = Identifier.fromNamespaceAndPath("cubism", bodies.get(body));
+			minecraft.gui.setScreen(new WorkshopSystemMap(this, layout, current, id -> {
+				int index = bodies.indexOf(id.getPath());
+				if (id.getNamespace().equals("cubism") && index >= 0) body = index;
+			}));
+		} catch (RuntimeException failure) {
+			error = failure.getMessage();
+		}
 	}
 
 	private void pickColor(Field field) {

@@ -104,6 +104,7 @@ public final class SeamLayout {
 	private record TimedPose(double ticks, double solarTicks, double solarRate, MoonOrbit.Clock clock, CelestialPose pose) {}
 	private final BlockPos spaceOrigin;
 	private final int spaceHalf;
+	private final @Nullable PhysicalRings physicalRings;
 	private final List<SeamLayout> grids;
 	private final int firstEmbeddedX;
 	private final int edgeRounding;
@@ -176,6 +177,7 @@ public final class SeamLayout {
 		CelestialWorlds.@Nullable Definition celestialWorld, @Nullable SeamLayout home, int firstFaceX, List<CelestialWorlds.Definition> definitions) {
 		this.nether = nether;
 		this.celestialWorld = celestialWorld;
+		this.physicalRings = PhysicalRings.of(celestialWorld);
 		if (celestialWorld != null && celestialWorld.custom() != null) {
 			this.land = celestialWorld.custom().climate().map(dev.cubism.worldgen.PlanetClimate::land).orElse(0);
 		}
@@ -560,6 +562,10 @@ public final class SeamLayout {
 
 	public int offsetZ(int face) {
 		return face == SPACE ? this.spaceOrigin.getZ() : 0;
+	}
+
+	public @Nullable PhysicalRings physicalRings() {
+		return this.physicalRings;
 	}
 
 	public int spaceHalf() {
@@ -969,6 +975,9 @@ public final class SeamLayout {
 			return -1;
 		}
 		Vec3 p = this.cubeOffset(region, x, y, z);
+		if (this.physicalRings != null && this.physicalRings.near(p, region == SPACE ? 48 : 32)) {
+			return region == SPACE ? -1 : SPACE;
+		}
 		double level = Math.max(Math.abs(p.x), Math.max(Math.abs(p.y), Math.abs(p.z)));
 		if (region != SPACE) {
 			return level > this.stratosphereTop() + SPACE_LEAVE_HEIGHT + slack || !this.storable(region, p, STRIP_LEAVE_MARGIN - slack) ? SPACE : -1;

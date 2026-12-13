@@ -884,6 +884,8 @@ public final class CubeSky {
 				}
 				Vec3 local = pose.toLocal(spaceCamera);
 				var rings = rings(grid);
+				var physical = grid.physicalRings();
+				if (physical != null && grid == activeGrid && physical.near(local, 64)) rings = null;
 				Matrix4f ringFrame = rings == null ? null : bodyFrame(pose, local);
 				if (ringFrame != null && !SeamClient.IRIS) {
 					float extent = rings.outerRadius() * grid.radius + 2.0F;
