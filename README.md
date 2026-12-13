@@ -146,7 +146,9 @@ This mod was heavily assisted by AI code. I extensively test every new feature b
 When creating a Cubism world, open **Customize → Planet Workshop**. Choose a built-in planet and edit
 its name, seed, gravity, orbital period, atmosphere or rings. **Apply to world** adds the changes as a
 world-local data pack, saves the current Cubism settings and returns to world creation. Use **Add planet** to create an overworld-style body or **Add moon** to create an airless body orbiting the selected planet.
-The Orbit tab accepts a parent ID and either a radius in blocks or a multiple of Earth's orbit.
+The Orbit tab accepts a parent ID and either a radius in blocks or a multiple of Earth's orbit. **Orbit shape**
+sets the starting angle, inclination, eccentricity and body rotation. **Color…** opens a hue wheel and brightness slider
+for atmospheres and rings.
 New bodies have editable sizes and reuse the atmosphere and ring controls. Shipped bodies retain their terrain types and sizes.
 The Terrain tab sets temperature, humidity and land coverage from −100 to 100. Polar climate cools opposite corners,
 and a comma-separated surface biome palette applies to all six faces while retaining water and cave zones.
