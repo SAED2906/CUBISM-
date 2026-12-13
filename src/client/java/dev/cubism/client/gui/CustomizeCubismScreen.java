@@ -335,6 +335,10 @@ public class CustomizeCubismScreen extends Screen {
 		topButtons.addChild(Button.builder(Component.translatable("cubism.customize.presets"), button ->
 			this.minecraft.setScreen(new PresetScreen(this, PRESETS, this.currentPreset(), this::usePreset))
 		).build());
+		if (dev.cubism.cube.CelestialWorlds.EXTENSION != null) {
+			footer.addChild(Button.builder(Component.literal("Planet Workshop"), button ->
+				this.minecraft.setScreen(new PlanetEditorScreen(this.parent, this, this::applySettings))).build());
+		}
 		bottomButtons.addChild(Button.builder(CommonComponents.GUI_DONE, button -> {
 			this.applySettings();
 			this.onClose();

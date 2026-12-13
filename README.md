@@ -141,6 +141,13 @@ MIT. See [LICENSE](LICENSE).
 
 This mod was heavily assisted by AI code. I extensively test every new feature by hand, and always respond to issues and feedback myself. All of the assets, currently just a few textures, were and will in the future always be human-made.
 
+## Planet Workshop
+
+When creating a Cubism world, open **Customize → Planet Workshop**. Choose a built-in planet and edit
+its name, seed, gravity, orbital period, atmosphere or rings. **Apply to world** adds the changes as a
+world-local data pack, saves the current Cubism settings and returns to world creation. The Workshop edits the
+shipped custom planets and keeps their storage slots and terrain types fixed.
+
 ## Custom planets
 
 Add a datapack to the Cubism world's `datapacks` folder. Define each planet in
