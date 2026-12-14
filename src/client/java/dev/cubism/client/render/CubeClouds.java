@@ -5,8 +5,10 @@ import dev.cubism.seam.SeamInteraction;
 import dev.cubism.cube.SeamLayout;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.renderer.CloudRenderer;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -35,6 +37,8 @@ public final class CubeClouds {
 	public record Placement(int face, Matrix4f rotation, Vector3f cameraInFace) {}
 
 	private static final int CELL = 12;
+	/** Bounds include vanilla's four-block cloud thickness and leave room for the wedge cut at the edges. */
+	private static final double CLOUD_CULL_PAD = 8.0;
 	/** Cells per side of the texture of a layer. A face at the cloud height is about 54 cells wide. */
 	private static final int SIZE = 64;
 	/** Vanilla clouds move this many blocks per tick. */
@@ -66,6 +70,7 @@ public final class CubeClouds {
 	/** The cloud cells of the unrolled belt: rows along X from {@link #firstRow}, columns along the loop. */
 	private static boolean @Nullable [][] pattern;
 	private static int firstRow;
+	private static boolean active;
 
 	static {
 		Arrays.fill(TEXTURE_KEYS, Long.MIN_VALUE);
@@ -73,9 +78,9 @@ public final class CubeClouds {
 
 	private CubeClouds() {}
 
-	/** True while the cube draws its own layers in place of the one layer of vanilla. */
+	/** True while cube clouds replace the vanilla layer, including when every layer is offscreen. */
 	public static boolean active() {
-		return !SHOWN.isEmpty();
+		return active;
 	}
 
 	public static @Nullable Placement placement(Object renderer) {
@@ -106,9 +111,11 @@ public final class CubeClouds {
 	 * are those of {@link CloudRenderer#prepare}.
 	 */
 	public static boolean prepare(
-		@Nullable SeamLayout layout, int color, CloudStatus status, float bottomY, int range, Vec3 cameraPos, long gameTime, float partialTicks
+		@Nullable SeamLayout layout, int color, CloudStatus status, float bottomY, int range, Vec3 cameraPos, long gameTime, float partialTicks,
+		@Nullable Frustum frustum
 	) {
 		SHOWN.clear();
+		active = layout != null;
 		if (layout == null) {
 			return false;
 		}
@@ -136,6 +143,9 @@ public final class CubeClouds {
 		for (int face = 0; face < LAYERS.length; face++) {
 			int[] toCamera = layout.motion(face, cameraFace);
 			PLACEMENTS[face] = null;
+			if (frustum != null && !visible(frustum, layout, face, toCamera, layerY, height)) {
+				continue;
+			}
 			CloudRenderer layer = LAYERS[face];
 			if (layer == null) {
 				layer = new CloudRenderer();
@@ -174,9 +184,21 @@ public final class CubeClouds {
 			// on Z.
 			Vec3 cellOrigin = new Vec3(localX - shiftX - partialTicks * SPEED, camera.y, localZ - shiftZ - VANILLA_Z_OFFSET);
 			layer.prepare(color, status, layerY, range, cellOrigin, 0L, partialTicks);
-			SHOWN.add(layer);
+			if (access.cubism$quadCount() > 0) {
+				SHOWN.add(layer);
+			}
 		}
 		return true;
+	}
+
+	private static boolean visible(Frustum frustum, SeamLayout layout, int face, int[] toCamera, float layerY, double height) {
+		// Clouds outside the wedge are discarded by the shader. The seam motion only permutes and flips axes,
+		// so transforming opposite corners still encloses the entire visible layer in the camera's storage face.
+		double reach = height + CLOUD_CULL_PAD;
+		double x = layout.offsetX(face) + CENTER;
+		Vec3 first = SeamInteraction.move(toCamera, new Vec3(x - reach, layerY - CLOUD_CULL_PAD, CENTER - reach));
+		Vec3 second = SeamInteraction.move(toCamera, new Vec3(x + reach, layerY + CLOUD_CULL_PAD, CENTER + reach));
+		return frustum.isVisible(new AABB(first, second));
 	}
 
 	/**
@@ -306,5 +328,6 @@ public final class CubeClouds {
 		}
 		Arrays.fill(TEXTURE_KEYS, Long.MIN_VALUE);
 		SHOWN.clear();
+		active = false;
 	}
 }

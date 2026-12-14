@@ -26,11 +26,10 @@ const vec3 AXIS = vec3(0.57735027);
 const int STEPS = 16;
 const float MIN_TRANSMITTANCE = 1.0 / 255.0;
 
-vec2 atmosphereInterval(vec3 camera, vec3 direction, float halfExtent) {
+vec2 atmosphereInterval(vec3 camera, vec3 inverseDirection, float halfExtent) {
     // A box encloses the rounded atmosphere. Slab tests discard rays that never reach it.
-    vec3 inverse = mix(vec3(-1.0), vec3(1.0), step(vec3(0.0), direction)) / max(abs(direction), vec3(1.0e-8));
-    vec3 a = (-vec3(halfExtent) - camera) * inverse;
-    vec3 b = (vec3(halfExtent) - camera) * inverse;
+    vec3 a = (-vec3(halfExtent) - camera) * inverseDirection;
+    vec3 b = (vec3(halfExtent) - camera) * inverseDirection;
     vec3 entry = min(a, b);
     vec3 exit = max(a, b);
     return vec2(max(0.0, max(entry.x, max(entry.y, entry.z))), min(exit.x, min(exit.y, exit.z)));
@@ -198,16 +197,17 @@ void main() {
     uint rgb = uint(TextureMat[0].w);
     vec3 tint = vec3((rgb >> 16u) & 255u, (rgb >> 8u) & 255u, rgb & 255u) / 255.0;
     float inner = ColorModulator.x - edge;
-    vec2 interval = atmosphereInterval(camera, direction, ColorModulator.x + TOP);
-    vec2 core = atmosphereInterval(camera, direction, inner);
+    vec3 inverseDirection = mix(vec3(-1.0), vec3(1.0), step(vec3(0.0), direction)) / max(abs(direction), vec3(1.0e-8));
+    vec2 interval = atmosphereInterval(camera, inverseDirection, ColorModulator.x + TOP);
+    if (interval.y <= interval.x) {
+        fragColor = vec4(0.0);
+        return;
+    }
+    vec2 core = atmosphereInterval(camera, inverseDirection, inner);
     if (core.x > interval.x && core.y > core.x) {
         interval.y = min(interval.y, core.x);
     }
     float span = interval.y - interval.x;
-    if (span <= 0.0) {
-        fragColor = vec4(0.0);
-        return;
-    }
     float starMax = max(length(ModelOffset), 0.01);
     vec3 sun = ModelOffset / starMax;
     // The fog values of vanilla belong to the camera and change with the face under it, so they turn into the same

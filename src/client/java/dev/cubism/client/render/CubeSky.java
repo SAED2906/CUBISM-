@@ -122,11 +122,11 @@ public final class CubeSky {
 	private static @Nullable DynamicTexture table;
 	private static @Nullable SeamLayout paletteLayout;
 	private static long paletteTick = Long.MIN_VALUE;
-	private static @Nullable GpuTexture airTarget;
-	private static @Nullable GpuTextureView airTargetView;
-	private static int airTargetWidth;
-	private static int airTargetHeight;
-	private static boolean airReady;
+	private static final AirTarget SURFACE_AIR = new AirTarget();
+	private static final AirTarget ORBITAL_AIR = new AirTarget();
+	private static @Nullable GpuTextureView pendingAir;
+	private static int airFullWidth;
+	private static int airFullHeight;
 	// The colors of the table change at most once a tick. 96 times 4 attribute samples each frame were 7% of the
 	// render thread (#19).
 	private static long tableTick = Long.MIN_VALUE;
@@ -693,76 +693,99 @@ public final class CubeSky {
 		LEVEL_PROJECTION.set(projection);
 	}
 
+	private static final class AirTarget {
+		private @Nullable GpuTextureView view;
+
+		GpuTextureView get(int width, int height) {
+			if (this.view == null || this.view.isClosed() || this.view.texture().isClosed()) {
+				this.close();
+				GpuDevice device = RenderSystem.getDevice();
+				GpuTexture texture = device.createTexture(
+					"Cube air lowres",
+					GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING,
+					GpuFormat.RGBA16_FLOAT,
+					width, height, 1, 1
+				);
+				try {
+					this.view = device.createTextureView(texture);
+				} catch (RuntimeException | Error error) {
+					texture.close();
+					throw error;
+				}
+			}
+			return this.view;
+		}
+
+		void close() {
+			if (this.view != null) {
+				GpuTexture texture = this.view.texture();
+				this.view.close();
+				texture.close();
+				this.view = null;
+			}
+		}
+	}
+
 	public static void renderAirOffscreen(int fullWidth, int fullHeight) {
-		airReady = false;
+		pendingAir = null;
 		if (!active || !atmosphereVisible || cameraGrid == null || table == null || fullWidth <= 0 || fullHeight <= 0) {
 			return;
 		}
-		int scale = orbit > 0.1F ? 2 : 4;
-		int w = Math.max(1, (fullWidth + scale - 1) / scale);
-		int h = Math.max(1, (fullHeight + scale - 1) / scale);
-		if (airTarget == null || airTarget.isClosed() || airTargetWidth != w || airTargetHeight != h) {
+		if (airFullWidth != fullWidth || airFullHeight != fullHeight) {
 			closeOffscreenAir();
-			GpuDevice device = RenderSystem.getDevice();
-			airTarget = device.createTexture(
-				"Cube air lowres",
-				GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING,
-				GpuFormat.RGBA16_FLOAT,
-				w, h, 1, 1
-			);
-			airTargetView = device.createTextureView(airTarget);
-			airTargetWidth = w;
-			airTargetHeight = h;
+			airFullWidth = fullWidth;
+			airFullHeight = fullHeight;
 		}
+		// A player crossing the quality threshold can reuse both targets without reallocating GPU textures.
+		boolean orbital = orbit > 0.1F;
+		int scale = orbital ? 2 : 4;
+		int w = (fullWidth + scale - 1) / scale;
+		int h = (fullHeight + scale - 1) / scale;
+		GpuTextureView view = (orbital ? ORBITAL_AIR : SURFACE_AIR).get(w, h);
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-		try (RenderPass pass = encoder.createRenderPass(() -> "Cube air lowres", airTargetView, Optional.of(ZERO_CLEAR))) {
-			drawAtmospheres(pass, AIR_OFFSCREEN, false);
+		try (RenderPass pass = encoder.createRenderPass(() -> "Cube air lowres", view, Optional.of(ZERO_CLEAR))) {
+			drawAtmospheres(pass, AIR_OFFSCREEN, w, h);
 		}
-		airReady = true;
+		pendingAir = view;
 	}
 
-
 	public static void clearOffscreenAir() {
-		airReady = false;
+		pendingAir = null;
 	}
 
 	public static void closeOffscreenAir() {
-		airReady = false;
-		if (airTargetView != null) {
-			airTargetView.close();
-			airTargetView = null;
-		}
-		if (airTarget != null) {
-			airTarget.close();
-			airTarget = null;
-		}
-		airTargetWidth = 0;
-		airTargetHeight = 0;
+		pendingAir = null;
+		SURFACE_AIR.close();
+		ORBITAL_AIR.close();
+		airFullWidth = 0;
+		airFullHeight = 0;
 	}
 
 	/** Draws the air over the space and stars. */
 	public static void renderAir(RenderPass renderPass) {
-		if (airReady && airTargetView != null) {
-			airReady = false;
+		GpuTextureView view = pendingAir;
+		if (view != null) {
+			pendingAir = null;
 			renderPass.pushDebugGroup(() -> "Cube air blit");
 			renderPass.setPipeline(RenderSystem.getCompiledPipeline(AIR_BLIT));
 			RenderSystem.bindDefaultUniforms(renderPass);
-			renderPass.setUniform("InSampler", airTargetView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+			renderPass.setUniform("InSampler", view, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
 			renderPass.draw(3, 1, 0, 0);
 			renderPass.popDebugGroup();
 			return;
 		}
-		drawAtmospheres(renderPass, AIR, true);
+		var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		drawAtmospheres(renderPass, AIR, target.width, target.height);
 	}
 
-	private static void drawAtmospheres(RenderPass renderPass, RenderPipeline pipeline, boolean allowScissor) {
+	private static void drawAtmospheres(RenderPass renderPass, RenderPipeline pipeline, int targetWidth, int targetHeight) {
 		if (!atmosphereVisible || cameraGrid == null) {
 			return;
 		}
 		SeamLayout root = cameraGrid.systemRoot();
 		SKY_CLIP.set(LEVEL_PROJECTION).mul(RenderSystem.getModelViewStack());
 		// Clipping a directional sky box assumes the projection has no screen-space translation.
-		boolean boundAir = allowScissor && !SeamClient.IRIS
+		boolean boundAir = !SeamClient.IRIS
 			&& SKY_CLIP.m30() == 0 && SKY_CLIP.m31() == 0 && SKY_CLIP.m33() == 0;
 		var distant = java.util.stream.Stream.concat(java.util.stream.Stream.of(root), root.grids().stream())
 			.filter(grid -> grid != airGrid && grid.atmosphere() != null)
@@ -772,19 +795,19 @@ public final class CubeSky {
 			CelestialPose pose = grid.pose(orbitTicks);
 			Vector3f sun = new Vector3f();
 			setSun(sun, pose, grid);
-			drawAtmosphere(renderPass, pipeline, grid, bodyFrame(pose, pose.toLocal(spaceCamera)), 1.0F, sun, boundAir);
+			drawAtmosphere(renderPass, pipeline, grid, bodyFrame(pose, pose.toLocal(spaceCamera)), 1.0F, sun, boundAir, targetWidth, targetHeight);
 		}
 		if (airGrid != null && airGrid.atmosphere() != null) {
-			drawAtmosphere(renderPass, pipeline, airGrid, AIR_FRAME, airOrbit, AIR_SUN, boundAir);
+			drawAtmosphere(renderPass, pipeline, airGrid, AIR_FRAME, airOrbit, AIR_SUN, boundAir, targetWidth, targetHeight);
 		}
 	}
 
 	private static void drawAtmosphere(RenderPass pass, RenderPipeline pipeline, SeamLayout grid, Matrix4f frame, float orbit, Vector3f sun,
-		boolean boundAir) {
+		boolean boundAir, int targetWidth, int targetHeight) {
 		var air = java.util.Objects.requireNonNull(grid.atmosphere());
 		float extent = grid.radius + air.height();
 		// The ray marcher integrates only within this box. Restrict distant draws to its projected bounds.
-		int scissor = boundAir ? boundAtmosphere(pass, frame, extent + 2.0F) : 0;
+		int scissor = boundAir ? boundAtmosphere(pass, frame, extent + 2.0F, targetWidth, targetHeight) : 0;
 		if (scissor < 0) {
 			return;
 		}
@@ -800,7 +823,7 @@ public final class CubeSky {
 	}
 
 	/** Returns -1 for invisible air, 0 for a full draw, and 1 when a scissor was set. */
-	private static int boundAtmosphere(RenderPass pass, Matrix4f frame, float extent) {
+	private static int boundAtmosphere(RenderPass pass, Matrix4f frame, float extent, int targetWidth, int targetHeight) {
 		float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
 		float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
 		int front = 0;
@@ -828,15 +851,14 @@ public final class CubeSky {
 			// A box that straddles the eye plane can cover pixels outside its projected corners.
 			return front == 0 ? -1 : 0;
 		}
-		var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-		int left = Mth.floor(Mth.clamp((minX * 0.5F + 0.5F) * target.width - 2, 0, target.width));
-		int bottom = Mth.floor(Mth.clamp((minY * 0.5F + 0.5F) * target.height - 2, 0, target.height));
-		int right = Mth.ceil(Mth.clamp((maxX * 0.5F + 0.5F) * target.width + 2, 0, target.width));
-		int top = Mth.ceil(Mth.clamp((maxY * 0.5F + 0.5F) * target.height + 2, 0, target.height));
+		int left = Mth.floor(Mth.clamp((minX * 0.5F + 0.5F) * targetWidth - 2, 0, targetWidth));
+		int bottom = Mth.floor(Mth.clamp((minY * 0.5F + 0.5F) * targetHeight - 2, 0, targetHeight));
+		int right = Mth.ceil(Mth.clamp((maxX * 0.5F + 0.5F) * targetWidth + 2, 0, targetWidth));
+		int top = Mth.ceil(Mth.clamp((maxY * 0.5F + 0.5F) * targetHeight + 2, 0, targetHeight));
 		if (left >= right || bottom >= top) {
 			return -1;
 		}
-		if (left == 0 && right == target.width && bottom == 0 && top == target.height) {
+		if (left == 0 && right == targetWidth && bottom == 0 && top == targetHeight) {
 			return 0;
 		}
 		pass.enableScissor(left, bottom, right - left, top - bottom);

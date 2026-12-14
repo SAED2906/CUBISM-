@@ -228,7 +228,9 @@ public abstract class LevelRendererMixin {
 	private void cubism$prepareCubeClouds(
 		CloudRenderer renderer, int color, CloudStatus status, float bottomY, int range, Vec3 camera, long gameTime, float partialTicks, Operation<Void> original
 	) {
-		if (!CubeClouds.prepare(SeamClient.layout, color, status, bottomY, range, camera, gameTime, partialTicks)) {
+		var cameraState = this.levelRenderState.cameraRenderState;
+		var frustum = cameraState.isFrustumCaptured || SeamClient.IRIS ? null : cameraState.cullFrustum;
+		if (!CubeClouds.prepare(SeamClient.layout, color, status, bottomY, range, camera, gameTime, partialTicks, frustum)) {
 			original.call(renderer, color, status, bottomY, range, camera, gameTime, partialTicks);
 		}
 	}

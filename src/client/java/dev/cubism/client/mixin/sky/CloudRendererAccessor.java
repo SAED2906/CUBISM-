@@ -8,6 +8,9 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(CloudRenderer.class)
 public interface CloudRendererAccessor {
+	@Accessor("quadCount")
+	int cubism$quadCount();
+
 	@Accessor("texture")
 	CloudRenderer.@Nullable TextureData cubism$texture();
 
