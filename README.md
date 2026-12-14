@@ -20,7 +20,7 @@ To play, select the **Cubism** world type when you create a world. The mod must 
 ## Versioning
 
 The Fabric filename ends in `<Celestial Cubism version>-<required Cubism version>`. For example,
-`celestial-cubism-0.5.12-0.5.0.jar` requires Cubism 0.5.0.
+`celestial-cubism-0.5.13-0.5.0.jar` requires Cubism 0.5.0.
 
 ## Install Celestial Cubism
 
@@ -126,7 +126,7 @@ Each body definition declares a stable block-storage range and its position in s
 ./gradlew build packageExtended -Pcubism.upstreamJar="$HOME/Downloads/cubism-0.5.0.jar"
 ```
 
-Copy `build/libs/celestial-cubism-0.5.12-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
+Copy `build/libs/celestial-cubism-0.5.13-0.5.0.jar` into the instance's `mods` folder alongside the original JAR.
 
 Surface gravity scales with body radius, from 0.25× to 2× normal Minecraft gravity.
 A standard Earth with a radius of 192 blocks has 1× gravity. The Moon always has half the current

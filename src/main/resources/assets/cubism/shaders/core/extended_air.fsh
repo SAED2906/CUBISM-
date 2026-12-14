@@ -19,13 +19,9 @@ layout(location = 0) out vec4 fragColor;
 
 const float DAY = 24000.0;
 const float PI = 3.14159265;
-// The air ends this high above the surface, at the build limit.
-
-
 const float DENSITY = 0.15;
-// Where the sun stays lower than this at its highest, as a sine, the time follows the height of the sun as if it rose
-// this high. Same as CORNER_REACH in CubeTime.java.
-const float CORNER_REACH = 0.5;
+// The highest the sun stands over a face, as a sine: 54.7 degrees.
+const float SUN_REACH = 0.81649658;
 const vec3 AXIS = vec3(0.57735027);
 const int STEPS = 16;
 const float MIN_TRANSMITTANCE = 1.0 / 255.0;
@@ -104,7 +100,6 @@ vec3 proceduralNightSky(vec3 direction, float seed) {
     stars += 0.30 * skyStars(direction, seed + 53.0, 240.0, 0.075 + band * 0.29);
     return haze * clouds * (0.19 + 0.13 * bulge) + stars;
 }
-#endif
 
 // The fourth sky parameter carries three transitions and a wave, all keyed to the server deadline.
 vec3 expeditionSky(vec3 ray, float seed, float phase) {
@@ -175,6 +170,8 @@ vec3 novaRemnant(vec3 ray, float seed, float flash) {
         + vec3(0.74, 0.85, 1.0) * flash * (2.4 * exp(-17.0 * angle) + 0.80 * exp(-6.0 * angle));
 }
 
+#endif
+
 void main() {
 #ifdef SPACE
     vec3 direction = normalize(mat3(TextureMat) * faceDirection);
@@ -211,8 +208,8 @@ void main() {
         fragColor = vec4(0.0);
         return;
     }
-    float starMax = length(ModelOffset);
-    vec3 sun = ModelOffset / max(starMax, 0.01);
+    float starMax = max(length(ModelOffset), 0.01);
+    vec3 sun = ModelOffset / starMax;
     // The fog values of vanilla belong to the camera and change with the face under it, so they turn into the same
     // value for the whole planet as the camera rises.
     float skyEnd = mix(FogSkyEnd, ColorModulator.w, ColorModulator.z);
@@ -222,7 +219,7 @@ void main() {
     // The fog color of vanilla at the camera has extra tints, such as the blend toward the sky at a short render
     // distance, which also go onto the fog of the other times.
     // From orbit it goes away: the fog of vanilla then belongs to one face and would tint the whole planet with it.
-    vec3 fogTint = (FogColor.rgb - texture(Sampler0, vec2(TextureMat[3].w * INV_DAY, 0.5)).rgb) * (1.0 - ColorModulator.z);
+    vec3 fogTint = (FogColor.rgb - texture(Sampler0, vec2(TextureMat[3].w / DAY, 0.5)).rgb) * (1.0 - ColorModulator.z);
 
     vec3 q0 = camera - clamp(camera, -inner, inner);
     float ground = min(-48.0, length(q0) - edge - 16.0);
@@ -278,7 +275,7 @@ void main() {
 
         float weight = transmittance * opacity;
         color += weight * air;
-        starlight += weight * sky.a * invStarMax;
+        starlight += weight * sky.a / starMax;
         transmittance -= weight;
         if (transmittance <= MIN_TRANSMITTANCE) {
             break;
